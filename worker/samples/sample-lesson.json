@@ -1,0 +1,43 @@
+{
+  "title": "Feedback that lands",
+  "settings": { "voice": "en-US-JennyNeural", "speed": "normal", "captions": true },
+  "sections": [
+    {
+      "design": "cover", "heading": "Feedback that lands", "subtitle": "A 90-second lesson for new team leads.",
+      "points": ["A 90-second lesson for new team leads."],
+      "narration": "Most feedback never changes anything. Not because people don't care, but because it's delivered in a way that's easy to forget. In the next ninety seconds, you'll learn a simple structure that makes feedback land, and one thing to try this week."
+    },
+    {
+      "design": "cards", "heading": "Why feedback gets ignored", "subtitle": "Three common reasons", "points": [],
+      "cards": [
+        { "title": "Too vague", "body": "Be more proactive gives them nothing to act on.", "items": [] },
+        { "title": "Too late", "body": "Weeks later it feels like a verdict, not help.", "items": [] },
+        { "title": "Too long", "body": "Ten points means none of them stick.", "items": [] }
+      ],
+      "narration": "Feedback gets ignored for three reasons. First, it's too vague. Be more proactive gives nobody anything to act on. Second, it's too late. Weeks after the moment, it feels like a verdict, not help. Third, it's too long. Ten points means none of them stick."
+    },
+    {
+      "design": "steps", "heading": "A structure that works", "subtitle": "Four short steps", "points": [],
+      "cards": [
+        { "title": "", "body": "Start with the outcome you want, in one sentence.", "items": [] },
+        { "title": "", "body": "Name one specific behaviour you saw, not a trait.", "items": [] },
+        { "title": "", "body": "Ask what they make of it, then listen.", "items": [] },
+        { "title": "", "body": "Agree the next step together, with a date.", "items": [] }
+      ],
+      "narration": "Here's the structure. Start with the outcome you want, in one sentence. Then name one specific behaviour you saw, not a personality trait. Next, ask what they make of it, and really listen. Finally, agree the next step together, with a date."
+    },
+    {
+      "design": "checklists", "heading": "Check before you speak", "subtitle": "Two quick checks", "points": [],
+      "cards": [
+        { "title": "Content", "body": "", "items": ["One clear point", "A recent example", "Facts checked"] },
+        { "title": "Tone", "body": "", "items": ["Direct but kind", "No sarcasm", "Ready to listen"] }
+      ],
+      "note": "If you wouldn't say it face to face, rewrite it.",
+      "narration": "Before you speak, run two quick checks. First, the content: is it one clear point, with a recent example, and are your facts right? Second, your tone: direct but kind, no sarcasm, and ready to listen. And remember: if you wouldn't say it face to face, rewrite it."
+    },
+    {
+      "design": "bullets", "heading": "Recap", "points": ["Lead with the outcome", "Name one behaviour", "Ask before you tell", "Agree the next step"],
+      "narration": "To recap: lead with the outcome, name one behaviour, ask before you tell, and agree the next step. Try it in your next one-to-one this week, and notice how differently people respond."
+    }
+  ]
+}

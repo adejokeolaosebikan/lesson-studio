@@ -1,0 +1,23 @@
+# Secrets: never commit. Keys live in web/.env.local and in C:\Users\<you>\.lesson-studio\worker.env
+.env
+.env.*
+!.env.example
+**/.env.local
+
+# Dependencies and build output (rebuilt from package-lock.json and requirements.txt)
+node_modules/
+.next/
+
+# The video maker's output and Python caches
+worker/out/
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# Local logs and backups
+*.log
+*.zip
+
+# Operating system files
+.DS_Store
+Thumbs.db

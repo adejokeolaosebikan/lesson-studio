@@ -1,0 +1,65 @@
+// Reads for the video step: the lesson's video job (what the video maker reports) and its finished video.
+// They take a Supabase client so they work from pages and server actions; row-level security limits everything to the
+// signed-in user's own rows, and the storage policy limits files to the user's own folder.
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { VideoJob } from "@/lib/lesson-steps";
+
+/** How long a watch or download link works. It is private and short on purpose: anyone holding the link can open the file. */
+export const LINK_SECONDS = 60 * 60;
+
+/** The newest video job for a lesson, or null if there is none (or the job table isn't readable yet). */
+export async function fetchVideoJob(supabase: SupabaseClient, lessonId: string): Promise<VideoJob | null> {
+  const { data, error } = await supabase
+    .from("jobs").select("state, message, progress, created_at, updated_at").eq("lesson_id", lessonId).eq("kind", "video")
+    .order("created_at", { ascending: false }).limit(1);
+  if (error) {
+    // 42703: the `progress` column doesn't exist yet because 0004_video_jobs.sql hasn't been run. Read without it.
+    if (error.code === "42703") {
+      const retry = await supabase.from("jobs").select("state, message, created_at, updated_at").eq("lesson_id", lessonId).eq("kind", "video")
+        .order("created_at", { ascending: false }).limit(1);
+      const row = retry.data?.[0] as Omit<VideoJob, "progress"> | undefined;
+      return row ? { ...row, progress: null } : null;
+    }
+    console.error(`[fetchVideoJob] ${error.code} ${error.message}`);
+    return null;
+  }
+  return (data?.[0] as VideoJob | undefined) ?? null;
+}
+
+export type LessonVideo = {
+  id: string;
+  url: string;          // to watch
+  downloadUrl: string;  // to save as a file
+  seconds: number | null;
+  voice: string | null;
+  captions: boolean | null;
+  created_at: string;
+};
+
+/** A safe file name from a lesson title: letters, numbers and dashes only. */
+export const videoFileName = (title: string) =>
+  (title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "lesson") + ".mp4";
+
+/** The newest finished video for a lesson, with private links that expire after an hour. */
+export async function fetchLatestVideo(supabase: SupabaseClient, lessonId: string, title: string): Promise<LessonVideo | null> {
+  const { data, error } = await supabase
+    .from("videos").select("id, storage_path, seconds, voice, captions, created_at").eq("lesson_id", lessonId)
+    .order("created_at", { ascending: false }).limit(1);
+  if (error) {
+    console.error(`[fetchLatestVideo] ${error.code} ${error.message}`);
+    return null;
+  }
+  const v = data?.[0] as { id: string; storage_path: string; seconds: number | null; voice: string | null; captions: boolean | null; created_at: string } | undefined;
+  if (!v) return null;
+
+  const bucket = supabase.storage.from("videos");
+  const [watch, save] = await Promise.all([
+    bucket.createSignedUrl(v.storage_path, LINK_SECONDS),
+    bucket.createSignedUrl(v.storage_path, LINK_SECONDS, { download: videoFileName(title) }),
+  ]);
+  if (watch.error || !watch.data || save.error || !save.data) {
+    console.error(`[fetchLatestVideo] couldn't sign links: ${watch.error?.message ?? save.error?.message}`);
+    return null;
+  }
+  return { id: v.id, url: watch.data.signedUrl, downloadUrl: save.data.signedUrl, seconds: v.seconds, voice: v.voice, captions: v.captions, created_at: v.created_at };
+}

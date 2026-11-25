@@ -1,0 +1,239 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { aiErrorMessage } from "@/lib/ai/errors";
+import { aiLabel, logDone, seconds, startActivity } from "@/lib/events";
+import { getProvider, proposeIdeas, writePlan } from "@/lib/ai/provider";
+import { normalizePlan, type Plan, type Proposal } from "@/lib/ai/prompts";
+import type { IdeaState, LessonRow } from "@/lib/lesson-view";
+import { approvalProblems } from "@/lib/outline";
+import { createClient } from "@/lib/supabase/server";
+import { DEFAULTS, MAX_SECONDS, MIN_SECONDS, SPEEDS, words, type LessonSettings, type SpeedId } from "@/lib/timing";
+
+export type FormState = { error?: string } | null;
+
+const MAX_PROMPT = 2000;
+const MAX_SOURCES = 4000;
+
+async function loadLesson(id: string): Promise<{ row: LessonRow; supabase: Awaited<ReturnType<typeof createClient>> } | null> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("lessons").select("*").eq("id", id).maybeSingle();
+  return data ? { row: data as LessonRow, supabase } : null;
+}
+
+/** Asks the AI for three ideas and saves them on the lesson. Returns an error message, or null on success. */
+async function generateIdeas(row: LessonRow, feedback: string): Promise<string | null> {
+  const idea = (row.idea ?? {}) as Partial<IdeaState>;
+  const previous = idea.proposals ?? [];
+  const supabase = await createClient();
+  const started = Date.now();
+  const activity = await startActivity(supabase, row.id, "idea", previous.length ? "Asking the AI for new lesson ideas" : "Asking the AI for three lesson ideas");
+
+  let proposals: Proposal[] = [];
+  try {
+    proposals = await proposeIdeas(getProvider(), idea.prompt ?? row.title, previous, feedback);
+  } catch (e) {
+    console.error(`[generateIdeas] ${(e as Error).message}`);
+    const message = aiErrorMessage(e, "Couldn't get ideas just now. Try again in a moment.");
+    await activity.fail(message);
+    return message;
+  }
+  if (!proposals.length) {
+    await activity.fail("The AI didn't return any ideas.");
+    return "The AI didn't return any ideas. Try again.";
+  }
+
+  const next: IdeaState = {
+    prompt: idea.prompt ?? row.title, sources: idea.sources ?? "", proposals, chosen: null,
+    feedback, round: (idea.round ?? 0) + 1, approved: false,
+  };
+  const { error } = await supabase.from("lessons").update({ idea: next }).eq("id", row.id);
+  if (error) {
+    console.error(`[generateIdeas] save failed: ${error.code} ${error.message}`);
+    await activity.fail("The ideas were written but couldn't be saved.");
+    return "Couldn't save the ideas. Try again.";
+  }
+  await activity.done(`${proposals.length} ideas in ${seconds(started)} s · ${aiLabel()}`);
+  return null;
+}
+
+/** New lesson form: saves the brief, gets the first three ideas, then opens the lesson. */
+export async function createLesson(_prev: FormState, fd: FormData): Promise<FormState> {
+  const prompt = String(fd.get("prompt") ?? "").trim().slice(0, MAX_PROMPT);
+  const sources = String(fd.get("sources") ?? "").trim().slice(0, MAX_SOURCES);
+  if (!prompt) return { error: "Describe what the lesson should teach first." };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("lessons")
+    .insert({ title: prompt.slice(0, 70), stage: "idea", idea: { prompt, sources, proposals: [], chosen: null, feedback: "", round: 0, approved: false } })
+    .select("*")
+    .single();
+  if (error || !data) {
+    console.error(`[createLesson] ${error?.code} ${error?.message}`);
+    return { error: "Couldn't save the lesson. Check your connection and try again." };
+  }
+  await generateIdeas(data as LessonRow, ""); // if this fails the lesson still opens, with a "Suggest ideas" button
+  redirect(`/lessons/${data.id}`);
+}
+
+/** "Suggest ideas" / "Suggest new ideas" on the Idea step. */
+export async function suggestIdeas(_prev: FormState, fd: FormData): Promise<FormState> {
+  const found = await loadLesson(String(fd.get("lessonId") ?? ""));
+  if (!found) return { error: "That lesson wasn't found." };
+  if (found.row.stage !== "idea") return { error: "This idea is already approved." };
+  const feedback = String(fd.get("feedback") ?? "").trim().slice(0, 1000);
+  const error = await generateIdeas(found.row, feedback || (found.row.idea?.proposals?.length ? "Try three different angles." : ""));
+  if (error) return { error };
+  revalidatePath(`/lessons/${found.row.id}`);
+  return null;
+}
+
+/** "Approve this idea": names the lesson after it and moves on to the Outline step. */
+export async function approveIdea(_prev: FormState, fd: FormData): Promise<FormState> {
+  const found = await loadLesson(String(fd.get("lessonId") ?? ""));
+  if (!found) return { error: "That lesson wasn't found." };
+  const { row, supabase } = found;
+  if (row.stage !== "idea") return { error: "This idea is already approved." }; // never send a lesson back once it has moved on
+
+  const idea = (row.idea ?? {}) as Partial<IdeaState>;
+  const index = Number(fd.get("chosen"));
+  const proposal = Number.isInteger(index) ? idea.proposals?.[index] : undefined;
+  if (!proposal) return { error: "Pick one of the ideas first." };
+
+  const { error } = await supabase
+    .from("lessons")
+    .update({ title: proposal.title, stage: "outline", idea: { ...idea, chosen: index, approved: true, approvedProposal: proposal } })
+    .eq("id", row.id);
+  if (error) {
+    console.error(`[approveIdea] ${error.code} ${error.message}`);
+    return { error: "Couldn't save your choice. Try again." };
+  }
+  await logDone(supabase, row.id, "idea", "Idea approved", proposal.title);
+  revalidatePath(`/lessons/${row.id}`);
+  return null;
+}
+
+// ---------- Step 2: outline and script ----------
+
+const MAX_DRAFT_CHARS = 100_000;
+
+/** The editor's current text, sent along with a button press so the server never works from a stale copy. */
+function parseDraft(fd: FormData, fallbackTitle: string): Plan | null {
+  const raw = String(fd.get("draft") ?? "");
+  if (!raw || raw.length > MAX_DRAFT_CHARS) return null;
+  try {
+    return normalizePlan(JSON.parse(raw), fallbackTitle);
+  } catch {
+    return null;
+  }
+}
+
+function readSettings(fd: FormData, row: LessonRow): LessonSettings | string {
+  const durationSec = Math.round(Number(fd.get("durationSec")));
+  const speed = String(fd.get("speed"));
+  if (!(durationSec >= MIN_SECONDS && durationSec <= MAX_SECONDS)) return `Pick a length between ${MIN_SECONDS} and ${MAX_SECONDS} seconds.`;
+  if (!SPEEDS.some((s) => s.id === speed)) return "Pick a speaking pace.";
+  return { ...DEFAULTS, ...(row.settings ?? {}), durationSec, speed: speed as SpeedId };
+}
+
+/** Writes (or rewrites) the outline and script with the chosen length and pace. */
+export async function writeOutline(_prev: FormState, fd: FormData): Promise<FormState> {
+  const found = await loadLesson(String(fd.get("lessonId") ?? ""));
+  if (!found) return { error: "That lesson wasn't found." };
+  const { row, supabase } = found;
+  if (row.stage !== "outline" || row.plan?.approved) return { error: "This outline is already approved." };
+
+  const settings = readSettings(fd, row);
+  if (typeof settings === "string") return { error: settings };
+
+  const idea = (row.idea ?? {}) as Partial<IdeaState>;
+  const note = String(fd.get("note") ?? "").trim().slice(0, 1500);
+  const current = parseDraft(fd, row.title) ?? row.plan;
+
+  const started = Date.now();
+  const activity = await startActivity(supabase, row.id, "outline", row.plan ? "Rewriting the outline and script" : "Writing the outline and script");
+
+  let plan: Plan | null = null;
+  try {
+    plan = await writePlan(getProvider(), {
+      proposal: idea.approvedProposal ?? { title: row.title },
+      idea: idea.prompt ?? row.title,
+      settings,
+      note: note || undefined,
+      currentPlan: current,
+      sources: idea.sources || undefined,
+    });
+  } catch (e) {
+    console.error(`[writeOutline] ${(e as Error).message}`);
+    const message = aiErrorMessage(e, "Couldn't write the outline just now. Try again in a moment.");
+    await activity.fail(message);
+    return { error: message };
+  }
+  if (!plan) {
+    await activity.fail("The AI's answer came back in the wrong shape.");
+    return { error: "The AI's answer came back in the wrong shape. Try again." };
+  }
+
+  const { error } = await supabase
+    .from("lessons")
+    .update({ title: plan.title, settings, plan: { ...plan, rev: (row.plan?.rev ?? 0) + 1, approved: false } })
+    .eq("id", row.id);
+  if (error) {
+    console.error(`[writeOutline] save failed: ${error.code} ${error.message}`);
+    await activity.fail("The outline was written but couldn't be saved.");
+    return { error: "Couldn't save the outline. Try again." };
+  }
+  const totalWords = plan.sections.reduce((n, s) => n + words(s.narration), 0);
+  await activity.done(`${plan.sections.length} slides, ${totalWords} words, in ${seconds(started)} s · ${aiLabel()}`);
+  revalidatePath(`/lessons/${row.id}`);
+  return null;
+}
+
+/** Autosave while the user edits. Called straight from the editor, not from a form. */
+export async function savePlan(lessonId: string, draft: unknown): Promise<FormState> {
+  const found = await loadLesson(String(lessonId));
+  if (!found) return { error: "That lesson wasn't found." };
+  const { row, supabase } = found;
+  if (row.stage !== "outline" || !row.plan || row.plan.approved) return { error: "This outline can't be edited any more." };
+  if (JSON.stringify(draft ?? null).length > MAX_DRAFT_CHARS) return { error: "That's too much text to save." };
+
+  const plan = normalizePlan(draft, row.title);
+  if (!plan) return { error: "Couldn't read your edits." };
+
+  const { error } = await supabase
+    .from("lessons")
+    .update({ title: plan.title, plan: { ...plan, rev: row.plan.rev ?? 1, approved: false } })
+    .eq("id", row.id);
+  if (error) {
+    console.error(`[savePlan] ${error.code} ${error.message}`);
+    return { error: "Couldn't save." };
+  }
+  return null;
+}
+
+/** "Approve and build slides": locks the outline and moves on. */
+export async function approveOutline(_prev: FormState, fd: FormData): Promise<FormState> {
+  const found = await loadLesson(String(fd.get("lessonId") ?? ""));
+  if (!found) return { error: "That lesson wasn't found." };
+  const { row, supabase } = found;
+  if (row.stage !== "outline") return { error: "This outline is already approved." };
+
+  const plan = parseDraft(fd, row.title) ?? row.plan;
+  if (!plan) return { error: "Write the outline first." };
+  const problems = approvalProblems(plan);
+  if (problems.length) return { error: problems.join(" ") };
+
+  const { error } = await supabase
+    .from("lessons")
+    .update({ title: plan.title, stage: "slides", plan: { ...plan, rev: row.plan?.rev ?? 1, approved: true } })
+    .eq("id", row.id);
+  if (error) {
+    console.error(`[approveOutline] ${error.code} ${error.message}`);
+    return { error: "Couldn't approve the outline. Try again." };
+  }
+  await logDone(supabase, row.id, "outline", "Outline approved", `${plan.sections.length} slides`);
+  revalidatePath(`/lessons/${row.id}`);
+  return null;
+}

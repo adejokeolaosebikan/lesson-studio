@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+:root {
+  --blue: #2f6bea;
+  --blue-deep: #2557d6;
+  --blue-soft: #e8efff;
+  --ink: #131a2b;
+  --muted: #6b7690;
+  --line: #e6ebf5;
+  --card: #ffffff;
+  --ok: #1f9d63;
+  --warn: #c98a12;
+}
+
+@theme inline {
+  --color-blue: var(--blue);
+  --color-blue-deep: var(--blue-deep);
+  --color-blue-soft: var(--blue-soft);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --font-sans: var(--font-jakarta);
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  color: var(--ink);
+  font-family: var(--font-jakarta), system-ui, sans-serif;
+  background: linear-gradient(160deg, #a9c1ff 0%, #6f98f5 45%, #3f73ec 100%);
+  background-attachment: fixed;
+}
+
+/* soft shadow used on every white card, like the reference */
+.card-shadow {
+  box-shadow: 0 10px 30px -12px rgba(30, 60, 140, 0.25);
+}
+
+.hide-scrollbar {
+  scrollbar-width: none;
+}
+.hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

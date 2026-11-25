@@ -1,0 +1,222 @@
+r"""The video maker: waits for jobs from the app, makes each video, and reports what it is doing.
+
+Run it with worker\start-worker.bat (or `python -m render.worker`). It keeps running until you close the window.
+The app writes a job when someone clicks "Make the video"; this program picks it up, so nothing happens if it isn't running.
+"""
+from __future__ import annotations
+
+import os
+import sys
+import time
+import traceback
+from collections.abc import Callable
+from pathlib import Path
+from urllib.parse import urlparse
+
+from .pipeline import make_video
+from .store import StoreError, SupabaseStore
+
+POLL_SECONDS = 3
+STALE_JOB_SECONDS = 120
+REPORT_EVERY = 2.0  # seconds between progress updates, so the database isn't hammered 30 times a second
+
+
+# ---------- settings ----------
+
+def parse_env(text: str) -> dict[str, str]:
+    """KEY=VALUE lines. Blank lines and # comments are ignored; surrounding spaces and quotes are trimmed."""
+    out: dict[str, str] = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        out[key.strip()] = value.strip().strip('"').strip("'")
+    return out
+
+
+SECRET_FILE_NAME = "worker.env"
+
+
+def secret_file(home: Path | None = None) -> Path:
+    """Where the powerful service key is kept: a plain folder in the user's profile, NOT in OneDrive (which uploads files)."""
+    return (home or Path.home()) / ".lesson-studio" / SECRET_FILE_NAME
+
+
+def load_settings(root: Path | None = None, home: Path | None = None) -> dict[str, str]:
+    """Settings, later sources winning: the app's web/.env.local (only the two non-secret values it shares),
+    worker/.env (optional, for non-secrets), the secret file in the user's profile, then real environment variables."""
+    root = root or Path(__file__).resolve().parents[1]
+    settings: dict[str, str] = {}
+    web = root.parent / "web" / ".env.local"
+    if web.exists():
+        shared = parse_env(web.read_text(encoding="utf-8"))
+        if shared.get("NEXT_PUBLIC_SUPABASE_URL"):
+            settings["SUPABASE_URL"] = shared["NEXT_PUBLIC_SUPABASE_URL"]
+        if shared.get("RENDER_TOKEN"):
+            settings["RENDER_TOKEN"] = shared["RENDER_TOKEN"]
+    for path in (root / ".env", secret_file(home)):
+        if path.exists():
+            settings.update({k: v for k, v in parse_env(path.read_text(encoding="utf-8")).items() if v})
+    for k in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "RENDER_TOKEN", "APP_URL", "WORK_DIR"):
+        if os.environ.get(k):
+            settings[k] = os.environ[k]
+    return settings
+
+
+# ---------- errors ----------
+
+def friendly_error(e: Exception) -> str:
+    """A message the user can act on. The full technical detail is printed in the worker window, never shown in the app."""
+    text = str(e)
+    low = text.lower()
+    if isinstance(e, ValueError):
+        return text  # our own checks, already written for people ("Slide 2 has no voiceover.")
+    if "slide page answered" in low or "connect call failed" in low or "net::err_connection" in low:
+        return "The video maker couldn't reach the app to draw the slides. Check the app is running, and that APP_URL in worker/.env matches."
+    if "no voice worked" in low:
+        return "The voice service didn't respond. Wait a few minutes and try again."
+    if "fonts didn't load" in low:
+        return "The slide fonts didn't load, so the video would look wrong. Try again."
+    if "executable doesn't exist" in low or "chrome" in low and "launch" in low:
+        return "The video maker couldn't start Chrome. Make sure Google Chrome is installed."
+    if isinstance(e, StoreError):
+        return "The video maker couldn't reach Supabase to save the result. Check the internet connection."
+    return "Something went wrong while making the video. The video maker's window has the details."
+
+
+# ---------- one job ----------
+
+class Reporter:
+    """Passes the renderer's progress to the job and the activity log, at most every couple of seconds."""
+
+    def __init__(self, store, job_id: str, event_id: str | None, clock: Callable[[], float] = time.monotonic):
+        self.store, self.job_id, self.event_id, self.clock = store, job_id, event_id, clock
+        self.last_time = -1e9
+        self.last_message = ""
+
+    def __call__(self, stage: str, fraction: float, message: str) -> None:
+        now = self.clock()
+        if message == self.last_message or now - self.last_time < REPORT_EVERY and fraction < 1:
+            return
+        self.last_time, self.last_message = now, message
+        try:
+            self.store.update_job(self.job_id, progress=round(max(0.0, min(1.0, fraction)), 3), message=message)
+            self.store.update_event(self.event_id, "working", message)
+        except StoreError as e:  # a missed progress update must never stop the video being made
+            print(f"  (couldn't report progress: {e})")
+
+
+def process_job(
+    store, job: dict, *, app_url: str, token: str, work_root: str,
+    render: Callable[..., dict] = make_video, log: Callable[[str], None] = print,
+) -> bool:
+    """Makes one video. Returns True if it finished. Never raises: a failure is recorded on the job and the log."""
+    job_id, lesson_id, owner_id = job["id"], job["lesson_id"], job["owner_id"]
+    event_id: str | None = None
+
+    def fail(message: str) -> bool:
+        for call in (lambda: store.update_job(job_id, state="error", message=message), lambda: store.update_event(event_id, "error", message)):
+            try:
+                call()
+            except StoreError as e:
+                log(f"  (couldn't record the failure: {e})")
+        return False
+
+    try:
+        lesson = store.get_lesson(lesson_id)
+        if not lesson:
+            return fail("That lesson no longer exists.")
+        plan = lesson.get("plan") or {}
+        if lesson.get("stage") != "video" or not plan.get("sections"):
+            return fail("This lesson isn't on the Video step any more.")
+
+        log(f"Making a video for \"{lesson.get('title', lesson_id)}\" ({len(plan['sections'])} slides)")
+        event_id = store.start_event(lesson_id, "video", "Making the video")
+        reporter = Reporter(store, job_id, event_id)
+        work_dir = os.path.join(work_root, lesson_id)  # per lesson, so recorded voices are reused if the lesson is re-made
+
+        result = render(
+            {"title": plan.get("title") or lesson.get("title") or "", "sections": plan["sections"], "settings": lesson.get("settings") or {}},
+            work_dir, app_url, token, on_progress=reporter,
+        )
+
+        store.update_job(job_id, progress=0.98, message="Saving the video")
+        storage_path = f"{owner_id}/{lesson_id}/{job_id}.mp4"
+        store.upload_video(storage_path, result["mp4"])
+        video_id = store.insert_video(lesson_id, owner_id, storage_path, result["seconds"], result["voice"], bool(result["captions"]))
+        store.set_stage(lesson_id, "review")  # only after the video is safely stored
+        try:
+            store.insert_usage(owner_id, video_id)
+        except StoreError as e:  # the daily limit counts jobs, so a missed usage row costs nothing
+            log(f"  (couldn't record usage: {e})")
+
+        summary = f"Video ready: {result['seconds']} s, {result['bytes'] / 1e6:.1f} MB, voice {result['voice']}, made in {result['took']} s"
+        store.update_job(job_id, state="done", progress=1, message=summary, result={"video_id": video_id, "seconds": result["seconds"]})
+        store.update_event(event_id, "done", summary)
+        log(f"  {summary}")
+        for leftover in ("lesson.mp4", "captions.srt"):  # the video is in storage now; keep only the small voice recordings
+            try:
+                os.remove(os.path.join(work_dir, leftover))
+            except OSError:
+                pass
+        return True
+    except Exception as e:  # noqa: BLE001 - one bad job must not stop the worker
+        log("  FAILED:\n" + "".join("    " + ln for ln in traceback.format_exception(e)))
+        return fail(friendly_error(e))
+
+
+# ---------- the loop ----------
+
+def run_forever(store, *, app_url: str, token: str, work_root: str, poll: float = POLL_SECONDS,
+                sleep: Callable[[float], None] = time.sleep, stop: Callable[[], bool] = lambda: False,
+                log: Callable[[str], None] = print, render: Callable[..., dict] = make_video) -> None:
+    try:
+        stale = store.fail_stale_jobs(STALE_JOB_SECONDS)
+        if stale:
+            log(f"Marked {stale} interrupted job(s) from an earlier run as failed.")
+    except StoreError as e:
+        log(f"Couldn't check for interrupted jobs: {e}")
+
+    delay = poll
+    while not stop():
+        try:
+            job = store.claim_next_job()
+            delay = poll
+        except StoreError as e:
+            delay = min(delay * 2, 60)
+            log(f"Can't reach Supabase ({e}). Trying again in {delay:.0f} s.")
+            sleep(delay)
+            continue
+        if job:
+            process_job(store, job, app_url=app_url, token=token, work_root=work_root, render=render, log=log)
+        else:
+            sleep(poll)
+
+
+def main() -> int:
+    s = load_settings()
+    missing = [k for k in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "RENDER_TOKEN") if not s.get(k)]
+    if missing:
+        print("The video maker isn't set up yet. Missing: " + ", ".join(missing))
+        print(f"Put the missing values in {secret_file()} (a template is there), then start it again.")
+        return 2
+    app_url = s.get("APP_URL", "http://localhost:3100")
+    work_root = s.get("WORK_DIR") or str(Path.home() / ".lesson-studio" / "work")
+    os.makedirs(work_root, exist_ok=True)
+
+    print("Lesson Studio video maker")
+    print(f"  Supabase : {urlparse(s['SUPABASE_URL']).hostname}")
+    print(f"  App      : {app_url}")
+    print(f"  Work dir : {work_root}")
+    print("Waiting for videos to make. Leave this window open. Press Ctrl+C to stop.\n")
+    store = SupabaseStore(s["SUPABASE_URL"], s["SUPABASE_SERVICE_ROLE_KEY"])
+    try:
+        run_forever(store, app_url=app_url, token=s["RENDER_TOKEN"], work_root=work_root)
+    except KeyboardInterrupt:
+        print("\nStopped.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

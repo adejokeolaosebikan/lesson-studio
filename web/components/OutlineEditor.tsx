@@ -1,0 +1,191 @@
+"use client";
+
+import { useActionState, useEffect, useRef, useState } from "react";
+import { approveOutline, savePlan, writeOutline, type FormState } from "@/app/(app)/lessons/actions";
+import LengthPace from "@/components/LengthPace";
+import SubmitButton from "@/components/SubmitButton";
+import SlideFields, { input, label, small } from "@/components/SlideFields";
+import type { Plan, Section } from "@/lib/ai/prompts";
+import { meterState, withSection } from "@/lib/outline";
+import { fmt, slideTimecodes, tc, words, type SpeedId } from "@/lib/timing";
+
+const errBox = (s: FormState) => (s?.error ? <p role="alert" className="rounded-2xl bg-[#fde8e6] px-4 py-3 text-sm text-[#b0281f]">{s.error}</p> : null);
+
+export default function OutlineEditor({
+  lessonId, plan, durationSec: d0, speed: s0,
+}: { lessonId: string; plan: Plan; durationSec: number; speed: SpeedId }) {
+  const [draft, setDraft] = useState<Plan>(plan);
+  // A stable id per slide, so removing one slide doesn't hand its text fields to the next slide.
+  const [ids, setIds] = useState<number[]>(() => plan.sections.map((_, i) => i));
+  const nextId = useRef(plan.sections.length);
+  const [durationSec, setDuration] = useState(d0);
+  const [speed, setSpeed] = useState<SpeedId>(s0);
+  const [save, setSave] = useState<"saved" | "saving" | "error">("saved");
+  const [rewriteState, rewrite, rewriting] = useActionState<FormState, FormData>(writeOutline, null);
+  const [askState, ask, asking] = useActionState<FormState, FormData>(writeOutline, null);
+  const [approveState, approve, approving] = useActionState<FormState, FormData>(approveOutline, null);
+  const busy = rewriting || asking || approving;
+
+  // Autosave 0.7 s after the last edit.
+  const lastSaved = useRef(JSON.stringify(plan));
+  useEffect(() => {
+    const json = JSON.stringify(draft);
+    if (json === lastSaved.current) return;
+    const timer = setTimeout(async () => {
+      setSave("saving");
+      const res = await savePlan(lessonId, draft);
+      if (res?.error) setSave("error");
+      else { lastSaved.current = json; setSave("saved"); }
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [draft, lessonId]);
+
+  const st = { durationSec: d0, speed: s0 }; // the length this outline was written for
+  const meter = meterState(draft.sections, st);
+  const codes = slideTimecodes(draft.sections, st.speed);
+  const draftJson = JSON.stringify(draft);
+  const patch = (i: number, p: Partial<Section>) => setDraft((d) => withSection(d, i, p));
+  // Fields every button sends: the lesson, the editor's current text, and the length and pace to write for.
+  // `pending` = use the length controls as they are now (only "rewrite to fit" does); otherwise the saved length.
+  const hidden = (note?: string, settings = true, pending = false) => (
+    <>
+      <input type="hidden" name="lessonId" value={lessonId} />
+      <input type="hidden" name="draft" value={draftJson} />
+      {settings && <><input type="hidden" name="durationSec" value={pending ? durationSec : d0} /><input type="hidden" name="speed" value={pending ? speed : s0} /></>}
+      {note && <input type="hidden" name="note" value={note} />}
+    </>
+  );
+
+  return (
+    <div className="grid gap-6">
+      <div className="grid gap-1">
+        <p className="text-xs font-semibold uppercase tracking-wider text-muted">Step 2 · Outline &amp; script</p>
+        <h2 className="text-2xl font-extrabold">Edit the outline</h2>
+        <p className="text-muted">Each block is one slide. Change anything. Edits save as you type.</p>
+        <p className="text-sm text-muted">
+          {fmt(d0)} · {s0} pace ·{" "}
+          <span role="status" className={save === "error" ? "font-semibold text-[#b0281f]" : ""}>
+            {save === "saving" ? "Saving…" : save === "error" ? "Couldn't save. Check your connection." : "All changes saved"}
+          </span>
+        </p>
+      </div>
+
+      {(draft.assumptions?.length ?? 0) > 0 && (
+        <div className="grid gap-1 rounded-2xl bg-[#fff2d6] p-4 text-sm text-[#8e5b00]">
+          <strong>Check these: your sources didn&apos;t confirm them</strong>
+          <ul className="m-0 list-disc pl-5">{draft.assumptions!.map((a, i) => <li key={i}>{a}</li>)}</ul>
+        </div>
+      )}
+
+      <label className={label}>
+        Lesson title
+        <input className={input} value={draft.title} disabled={busy} onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))} />
+      </label>
+
+      <div className="grid gap-2 rounded-2xl bg-blue-soft p-4" aria-live="polite">
+        <div className="flex flex-wrap justify-between gap-2 text-sm">
+          <span>Video length <strong className="tabular-nums">{fmt(meter.autoSec)} of {fmt(meter.targetSec)}</strong></span>
+          <span className="text-muted">{meter.hint}</span>
+        </div>
+        <div className="h-1.5 overflow-hidden rounded-full bg-white/70" role="progressbar" aria-valuenow={Math.round(meter.pct)} aria-valuemin={0} aria-valuemax={100}>
+          <div className={`h-full rounded-full transition-[width] ${meter.verdict === "over" ? "bg-[#c98a12]" : "bg-blue"}`} style={{ width: `${meter.pct}%` }} />
+        </div>
+        <span className="text-xs tabular-nums text-muted">{meter.words} of about {meter.goalWords} words</span>
+        <span className="text-xs text-muted">Includes the opening, the pauses between slides and the closing card.</span>
+      </div>
+
+      <div className="grid gap-4">
+        {draft.sections.map((s, i) => (
+          <SlideBlock
+            key={ids[i]} index={i} section={s} disabled={busy}
+            timecode={`${tc(codes[i].start)}–${tc(codes[i].end)}`}
+            canRemove={draft.sections.length > 2}
+            onChange={(p) => patch(i, p)}
+            onRemove={() => {
+              setDraft((d) => ({ ...d, sections: d.sections.filter((_, j) => j !== i) }));
+              setIds((a) => a.filter((_, j) => j !== i));
+            }}
+          />
+        ))}
+        <div>
+          <button
+            type="button" disabled={busy || draft.sections.length >= 8}
+            onClick={() => {
+              setDraft((d) => ({ ...d, sections: [...d.sections, { design: "bullets", heading: "New slide", points: [], narration: "" }] }));
+              setIds((a) => [...a, nextId.current++]);
+            }}
+            className="rounded-xl border border-line px-4 py-2 text-sm font-semibold transition hover:bg-blue-soft disabled:opacity-50"
+          >
+            Add a slide
+          </button>
+          {draft.sections.length >= 8 && <span className={small + " ml-3"}>Lessons hold up to 8 slides.</span>}
+        </div>
+      </div>
+
+      <details className="grid gap-3 rounded-2xl border border-line p-4">
+        <summary className="cursor-pointer text-sm font-semibold">Change length or pace</summary>
+        <form action={rewrite} className="mt-3 grid gap-4">
+          {hidden("Rewrite to fit the new length and pace. Keep the content and order.", true, true)}
+          <LengthPace durationSec={durationSec} speed={speed} onDuration={setDuration} onSpeed={setSpeed} disabled={busy} />
+          {errBox(rewriteState)}
+          <div><SubmitButton variant="ghost" pending={rewriting} pendingText="Rewriting…" disabled={busy}>Rewrite the outline to fit</SubmitButton></div>
+        </form>
+      </details>
+
+      <details className="grid gap-3 rounded-2xl border border-line p-4">
+        <summary className="cursor-pointer text-sm font-semibold">Ask for a rewrite</summary>
+        <form action={ask} className="mt-3 grid gap-3">
+          {hidden()}
+          <label className={label}>
+            What should change?
+            <textarea name="note" rows={2} maxLength={1500} required disabled={busy} placeholder="Example: Use a real workplace example in slide 2" className={input} />
+          </label>
+          {errBox(askState)}
+          <div><SubmitButton variant="ghost" pending={asking} pendingText="Rewriting…" disabled={busy}>Rewrite</SubmitButton></div>
+        </form>
+      </details>
+
+      <form action={approve} className="grid gap-3">
+        {hidden(undefined, false)}
+        {errBox(approveState)}
+        <div className="flex justify-end">
+          <SubmitButton pending={approving} pendingText="Approving…" disabled={busy || save === "saving"}>Approve and build slides</SubmitButton>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+// ---------- one slide ----------
+
+function SlideBlock({
+  index, section: s, timecode, canRemove, disabled, onChange, onRemove,
+}: { index: number; section: Section; timecode: string; canRemove: boolean; disabled: boolean; onChange: (p: Partial<Section>) => void; onRemove: () => void }) {
+  return (
+    <section className="grid gap-3 rounded-3xl border border-line p-4 sm:p-5" aria-label={`Slide ${index + 1}`}>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-xs font-semibold uppercase tracking-wider text-muted">Slide {index + 1}</span>
+        <span className="rounded-md bg-blue-soft px-2 py-0.5 text-xs tabular-nums text-muted">{timecode}</span>
+        <span className="flex-1" />
+        {canRemove && (
+          <button type="button" disabled={disabled} onClick={onRemove} className="rounded-xl border border-line px-3 py-1.5 text-xs font-semibold transition hover:bg-blue-soft disabled:opacity-50">
+            Remove
+          </button>
+        )}
+      </div>
+
+      <label className={label}>
+        Slide title
+        <input className={input} value={s.heading} disabled={disabled} onChange={(e) => onChange({ heading: e.target.value })} />
+      </label>
+
+      <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+        <SlideFields index={index} section={s} disabled={disabled} onChange={onChange} />
+        <label className={label}>
+          <span>Voiceover <span className={small}>{words(s.narration)} words</span></span>
+          <textarea rows={8} className={input} value={s.narration} disabled={disabled} onChange={(e) => onChange({ narration: e.target.value })} />
+        </label>
+      </div>
+    </section>
+  );
+}

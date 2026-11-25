@@ -1,0 +1,1161 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Lesson Studio 2</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Figtree:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one guided step at a time, a step rail on top, video settings in a side panel that stacks under on phones. */
+:root {
+  --bg: #F2F4F6; --surface: #FFFFFF; --sunk: #E9EDF1; --ink: #14202B; --muted: #5A6773; --line: #D8DFE6;
+  --accent: #2844D6; --accent-ink: #FFFFFF; --accent-soft: #E5EAFF;
+  --rec: #D2432C;
+  --ok: #1D7A4C; --ok-soft: #E2F2E9; --warn: #8E5B00; --warn-soft: #FFF2D6; --err: #B0281F; --err-soft: #FCE6E3;
+  --f-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Figtree", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --r: 10px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0D1318; --surface: #151C23; --sunk: #0F161C; --ink: #E6ECF1; --muted: #93A0AC; --line: #26313B;
+  --accent: #8197FF; --accent-ink: #0A0F22; --accent-soft: #1C2448;
+  --rec: #FF7A63;
+  --ok: #63CC94; --ok-soft: #142E20; --warn: #E9B95C; --warn-soft: #32260F; --err: #FF8B80; --err-soft: #3A1714;
+  color-scheme: dark;
+} }
+:root[data-theme="dark"] {
+  --bg: #0D1318; --surface: #151C23; --sunk: #0F161C; --ink: #E6ECF1; --muted: #93A0AC; --line: #26313B;
+  --accent: #8197FF; --accent-ink: #0A0F22; --accent-soft: #1C2448;
+  --rec: #FF7A63;
+  --ok: #63CC94; --ok-soft: #142E20; --warn: #E9B95C; --warn-soft: #32260F; --err: #FF8B80; --err-soft: #3A1714;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 15px; line-height: 1.5; }
+.app { max-width: 1120px; margin: 0 auto; padding-block: 20px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 18px; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; letter-spacing: -0.01em; }
+h2 { font-size: 1.5rem; font-weight: 700; }
+h3 { font-size: 1.05rem; font-weight: 700; }
+p { margin: 0; }
+.muted { color: var(--muted); }
+.mono { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+
+/* header */
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 10px; font-family: var(--f-display); font-weight: 700; font-size: 1.25rem; }
+.brand .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--rec); box-shadow: 0 0 0 4px color-mix(in srgb, var(--rec) 20%, transparent); }
+.pick { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-width: 0; }
+.pick select { max-width: 280px; }
+
+/* step rail */
+.rail { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.rail button { flex: 1 0 auto; display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 999px; padding: 7px 14px 7px 8px; font: 500 0.88rem var(--f-body); cursor: default; white-space: nowrap; }
+.rail .n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 500 0.75rem var(--f-mono); background: var(--sunk); color: var(--muted); }
+.rail .done { color: var(--ink); cursor: pointer; }
+.rail .done .n { background: var(--ok-soft); color: var(--ok); }
+.rail .now { border-color: var(--accent); color: var(--ink); background: var(--accent-soft); }
+.rail .now .n { background: var(--accent); color: var(--accent-ink); }
+.rail .viewing { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* main grid */
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; align-items: start; }
+@media (max-width: 860px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 22px; display: grid; gap: 16px; min-width: 0; }
+.stage-head { display: grid; gap: 4px; }
+.eyebrow { font: 500 0.72rem var(--f-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+
+/* controls */
+label.f { display: grid; gap: 6px; font-weight: 600; font-size: 0.88rem; }
+input[type=text], input[type=number], textarea, select {
+  width: 100%; font: 400 0.95rem var(--f-body); color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px;
+}
+textarea { resize: vertical; min-height: 70px; line-height: 1.5; }
+input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 8px; padding: 10px 16px; font: 600 0.93rem var(--f-body); border: 1px solid transparent; cursor: pointer; text-decoration: none; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+.btn.ghost:hover { background: var(--sunk); }
+.btn.small { padding: 6px 10px; font-size: 0.84rem; }
+.btn[disabled] { opacity: 0.45; cursor: not-allowed; filter: none; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.actions.end { justify-content: flex-end; }
+.spacer { flex: 1; }
+
+/* proposals */
+.options { display: grid; gap: 10px; }
+.opt { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; border: 1px solid var(--line); border-radius: var(--r); padding: 14px; cursor: pointer; background: var(--surface); }
+.opt:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.opt.on { border-color: var(--accent); background: var(--accent-soft); }
+.opt input { margin-top: 4px; accent-color: var(--accent); }
+.opt .body { display: grid; gap: 4px; min-width: 0; }
+.opt .meta { font-size: 0.86rem; color: var(--muted); }
+
+/* outline editor */
+.meter { display: grid; gap: 6px; padding: 12px 14px; border-radius: var(--r); background: var(--sunk); }
+.meter .row { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 0.88rem; }
+.bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width .2s; }
+.bar.over > i { background: var(--warn); }
+.sec { border: 1px solid var(--line); border-radius: var(--r); padding: 14px; display: grid; gap: 10px; }
+.sec-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sec-top .tc { font: 500 0.78rem var(--f-mono); color: var(--muted); background: var(--sunk); padding: 3px 8px; border-radius: 6px; }
+.sec-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 10px; }
+@media (max-width: 620px) { .sec-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* status */
+.chip { display: inline-flex; align-items: center; gap: 6px; font: 600 0.78rem var(--f-body); padding: 3px 10px; border-radius: 99px; background: var(--sunk); color: var(--muted); }
+.chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.chip.requested, .chip.working { background: var(--warn-soft); color: var(--warn); }
+.chip.working::before { animation: pulse 1.2s ease-in-out infinite; }
+.chip.ready { background: var(--ok-soft); color: var(--ok); }
+.chip.error { background: var(--err-soft); color: var(--err); }
+@keyframes pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .chip.working::before { animation: none; } .bar > i { transition: none; } }
+.tracks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 620px) { .tracks { grid-template-columns: minmax(0, 1fr); } }
+.track { border: 1px solid var(--line); border-radius: var(--r); padding: 16px; display: grid; gap: 10px; align-content: start; }
+.track.picked { border-color: var(--accent); background: var(--accent-soft); }
+.track .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.notice { padding: 12px 14px; border-radius: var(--r); background: var(--sunk); font-size: 0.9rem; display: grid; gap: 8px; }
+.notice.err { background: var(--err-soft); color: var(--err); }
+.thinking { display: flex; align-items: center; gap: 12px; padding: 16px; border-radius: var(--r); background: var(--sunk); }
+.spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: rot .8s linear infinite; flex: none; }
+@keyframes rot { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
+details.more summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; }
+details.more[open] { display: grid; gap: 10px; }
+
+/* settings panel */
+.side-col { display: grid; gap: 18px; align-content: start; min-width: 0; }
+.side { display: grid; gap: 18px; }
+.tpl { display: grid; gap: 6px; padding: 12px 14px; border-radius: var(--r); background: var(--sunk); font-size: 0.88rem; min-width: 0; }
+.tpl .name { font-weight: 600; overflow-wrap: anywhere; }
+.or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 0.8rem; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.busy-row { display: flex; align-items: center; gap: 10px; font-size: 0.88rem; }
+.side h3 { font-size: 1rem; }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg button { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 7px 11px; font: 500 0.86rem var(--f-body); cursor: pointer; }
+.seg button.mono { font-family: var(--f-mono); font-size: 0.82rem; }
+.seg button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.custom { display: flex; align-items: center; gap: 8px; font-size: 0.86rem; color: var(--muted); }
+.custom input { width: 90px; }
+.conn { display: flex; gap: 10px; align-items: flex-start; font-size: 0.86rem; }
+.conn .d { width: 9px; height: 9px; border-radius: 50%; margin-top: 6px; flex: none; background: var(--muted); }
+.conn .d.on { background: var(--ok); }
+.conn .d.off { background: var(--warn); }
+a.link { color: var(--accent); font-weight: 600; text-decoration: none; }
+a.link:hover { text-decoration: underline; }
+
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 8px; font-size: 0.9rem; max-width: min(520px, calc(100% - 32px)); z-index: 20; box-shadow: 0 6px 24px rgba(0,0,0,.18); }
+.empty { text-align: left; display: grid; gap: 10px; }
+</style>
+
+<div class="app">
+  <header class="top">
+    <div class="brand"><span class="dot" aria-hidden="true"></span>Lesson Studio 2</div>
+    <div class="pick">
+      <select id="lessonSelect" aria-label="Open a lesson"></select>
+      <button id="newLessonBtn" class="btn ghost small" type="button">New lesson</button>
+    </div>
+  </header>
+  <nav class="rail" id="rail" aria-label="Lesson steps"></nav>
+  <div class="layout">
+    <main id="stage" class="card" aria-live="polite"></main>
+    <aside class="side-col">
+      <section id="side" class="card side" aria-label="Lesson summary"></section>
+    </aside>
+  </div>
+</div>
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script>
+(() => {
+  // ---------- constants ----------
+  const STEPS = [
+    { key: "idea", label: "Idea" },
+    { key: "outline", label: "Outline & script" },
+    { key: "slides", label: "Slides" },
+    { key: "video", label: "Video" },
+    { key: "review", label: "Review" },
+    { key: "published", label: "Published" },
+  ];
+  // The voices Claude's video actually uses (free Microsoft neural voices), by their real names.
+  const VOICES = [
+    { id: "en-US-JennyNeural", name: "Jenny", note: "Friendly and clear · female" },
+    { id: "en-US-AvaNeural", name: "Ava", note: "Warm and expressive · female" },
+    { id: "en-US-EmmaNeural", name: "Emma", note: "Cheerful and conversational · female" },
+    { id: "en-US-AriaNeural", name: "Aria", note: "Confident, newsreader style · female" },
+    { id: "en-US-BrianNeural", name: "Brian", note: "Casual and approachable · male" },
+    { id: "en-US-AndrewNeural", name: "Andrew", note: "Warm and confident · male" },
+    { id: "en-US-GuyNeural", name: "Guy", note: "Energetic · male" },
+    { id: "en-US-ChristopherNeural", name: "Christopher", note: "Calm and authoritative · male" },
+  ];
+  const voiceName = (id) => (VOICES.find((v) => v.id === id) || { name: id }).name;
+  const DURATIONS = [60, 90, 120, 180];
+  // Speaking rates measured from finished lessons, per pace.
+  const SPEEDS = [{ id: "slower", label: "Slower", wpm: 142 }, { id: "normal", label: "Normal", wpm: 158 }, { id: "faster", label: "Faster", wpm: 174 }];
+  // Fixed time in the video around the voice (must match scripts/render_v2.py): a lead-in on the first slide,
+  // a short lead-in on the others, a pause after each, and the closing card.
+  const PRE = 1.2, LEAD = 0.35, PAUSE = 0.7, OUTRO = 3.2;
+  const overhead = (n) => PRE + LEAD * Math.max(0, n - 1) + PAUSE * n + OUTRO;
+  const DEFAULTS = { durationSec: 90, voice: "en-US-JennyNeural", speed: "normal", captions: true };
+  const LABELS = {
+    propose_ideas: "Lesson Studio: suggest ideas",
+    write_plan: "Lesson Studio: write outline and script",
+    build_slides: "Lesson Studio: build slides",
+    revise_slides: "Lesson Studio: revise slides",
+    make_video: "Lesson Studio: make the video",
+    revise_video: "Lesson Studio: redo the video",
+    publish: "Lesson Studio: publish",
+    set_template: "Lesson Studio: set up brand template",
+    refresh_catalog: "Lesson Studio: refresh my plugins and skills",
+  };
+  const STATUS_TEXT = { idle: "Not started", saved: "Saved", requested: "Waiting for Claude", working: "In progress", ready: "Ready", error: "Needs attention" };
+  const MAX_TEMPLATE_BYTES = 15 * 1024 * 1024; // stored as base64 text, which must stay under the 20 MiB asset cap
+
+  // ---------- state ----------
+  const S = {
+    db: null, sample: null, room: null, assets: null, canSend: "unknown",
+    brand: undefined, brandBusy: false, brandKey: "",
+    catalog: undefined, pickFilter: "",
+    lessons: [], loaded: false, slow: false,
+    currentId: null, view: null,
+    busy: null, ctl: null,
+    draft: null, draftKey: null, saveTimer: null,
+    newForm: { prompt: "", sources: "", settings: { ...DEFAULTS } },
+    stageKey: "", sideKey: "",
+  };
+
+  // ---------- helpers ----------
+  const $ = (s) => document.querySelector(s);
+  function h(tag, props, ...kids) {
+    const el = document.createElement(tag);
+    let value;
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v == null || v === false) continue;
+      if (k === "class") el.className = v;
+      else if (k === "text") el.textContent = v;
+      else if (k === "value") value = v;
+      else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2).toLowerCase(), v);
+      else el.setAttribute(k, v === true ? "" : v);
+    }
+    for (const c of kids.flat(Infinity)) {
+      if (c == null || c === false) continue;
+      el.append(c.nodeType ? c : document.createTextNode(String(c)));
+    }
+    if (value !== undefined) el.value = value;
+    return el;
+  }
+  const words = (t) => (String(t || "").trim().match(/\S+/g) || []).length;
+  const wpm = (speed) => (SPEEDS.find((s) => s.id === speed) || SPEEDS[1]).wpm;
+  const fmt = (sec) => { sec = Math.max(0, Math.round(sec)); return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); };
+  const tc = (sec) => { sec = Math.max(0, Math.round(sec)); return String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0"); };
+  const cur = () => S.lessons.find((l) => l.id === S.currentId) || null;
+  const stepIndex = (k) => STEPS.findIndex((s) => s.key === k);
+  const settingsOf = (L) => ({ ...DEFAULTS, ...(L ? L.settings : S.newForm.settings) });
+  const sourcesOf = (L) => String((L && L.idea && L.idea.sources) || "").trim();
+  // Lessons with sources are written by Claude Code, which can read local files, plugins and links.
+  const viaClaudeCode = (L) => !S.sample || !!sourcesOf(L);
+  const jobWaiting = (L, action) => !!(L.job && L.job.action === action && (L.job.state === "queued" || L.job.state === "working"));
+  const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+
+  let toastTimer;
+  function toast(msg) {
+    const t = $("#toast"); t.textContent = msg; t.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), 4200);
+  }
+  function sampleError(e) {
+    const c = e && e.code;
+    if (c === "cancelled") return null;
+    if (c === "not_granted" || c === "sampling_disabled") return "Claude isn't allowed on this page yet. Allow it when asked, or use the page's permissions menu.";
+    if (c === "rate_limited") return "Claude is busy right now. Try again in a minute.";
+    if (c === "invalid_json") return "Claude's answer came back in the wrong shape. Try again.";
+    if (c === "session_expired") return "Your Claude sign-in expired. Sign in again, then retry.";
+    return "Couldn't reach Claude. Try again.";
+  }
+
+  // ---------- database writes (one at a time) ----------
+  let chain = Promise.resolve();
+  function save(id, patch) {
+    const p = { ...patch, updatedAt: Date.now() };
+    chain = chain.then(() => S.db.doc("lessons/" + id).update(p)).catch((e) => {
+      toast(e && e.code === "quota_exceeded" ? "Storage is full. Delete old lessons to keep going." : "Couldn't save that change. Check your connection and try again.");
+    });
+    return chain;
+  }
+
+  // ---------- hand-off to Claude Code ----------
+  const canReach = () => ["available", "available_if_summoned", "available_if_opened"].includes(S.canSend);
+  // Must run synchronously inside the click handler. L is null for studio-wide requests.
+  function requestClaude(action, L, extra = {}) {
+    const payload = { label: LABELS[action] || "Lesson Studio", app: "lesson-studio-v2", action };
+    if (L) { payload.lessonId = L.id; payload.lessonTitle = String(L.title || "").slice(0, 120); }
+    if (extra.note) payload.note = String(extra.note).slice(0, 1500);
+    if (extra.track) payload.track = extra.track;
+    let via = "queue";
+    if (S.room && canReach()) {
+      via = "session";
+      S.room.sendToClaudeSession(payload, { deliver: "send", attachPresence: false })
+        .then(() => toast("Sent to Claude. You can watch progress here."))
+        .catch(() => toast("Saved. Claude didn't get it automatically, so tell Claude: check Lesson Studio."));
+    } else {
+      setTimeout(() => toast("Saved. To start it, tell Claude: check Lesson Studio."), 50);
+    }
+    return { action, at: Date.now(), note: extra.note || "", track: extra.track || null, state: "queued", via };
+  }
+
+  // ---------- in-page Claude ----------
+  const slideCount = (st) => Math.max(3, Math.min(8, Math.round(st.durationSec / 18)));
+  // Words that fill the length in the automatic version, after its pauses between slides.
+  function targetWords(st, n = slideCount(st)) { return Math.round(((st.durationSec - overhead(n)) / 60) * wpm(st.speed)); }
+  function lengths(sections, speed) {
+    const w = sections.reduce((a, s) => a + words(s.narration), 0);
+    return { words: w, auto: (w / wpm(speed)) * 60 + overhead(sections.length) };
+  }
+
+  // One automatic pass that rewrites only the voiceover so each slide hits its word budget.
+  async function fitScript(L, sections, st) {
+    const target = targetWords(st, sections.length);
+    const total = lengths(sections, st.speed).words;
+    if (total <= target * 1.05 && total >= target * 0.9) return sections;
+    const budget = Math.round(target / sections.length);
+    const prompt =
+`This micro-lesson voiceover is ${total} words. It must be ${target} words (${fmt(st.durationSec)} of speech).
+Rewrite only the narration of each slide so each one is ${budget - 5} to ${budget} words. Keep the meaning, facts, order and tone. Count the words.
+
+${JSON.stringify(sections.map((s, i) => ({ slide: i + 1, heading: s.heading, words: words(s.narration), narration: s.narration })))}
+
+Reply with only a JSON array of ${sections.length} narration strings, in slide order.`;
+    const out = await runSample("plan", L.id, prompt, "Fitting the voiceover to " + fmt(st.durationSec) + "…");
+    if (!Array.isArray(out) || out.length !== sections.length) return sections;
+    return sections.map((s, i) => ({ ...s, narration: String(out[i] || s.narration) }));
+  }
+
+  async function runSample(kind, lessonId, prompt, msg) {
+    S.ctl = new AbortController();
+    S.busy = { kind, lessonId, msg };
+    render();
+    try {
+      return await S.sample.json(prompt, { signal: S.ctl.signal, cache: false });
+    } catch (e) {
+      const m = sampleError(e); if (m) toast(m);
+      return null;
+    } finally {
+      S.busy = null; S.ctl = null; render();
+    }
+  }
+
+  async function proposeIdeas(L, feedback) {
+    const st = settingsOf(L);
+    const prev = (L.idea.proposals || []).map((p) => "- " + p.title).join("\n");
+    const prompt =
+`You are an instructional designer who makes micro-lessons: short narrated slide videos that teach exactly one thing.
+
+The user's idea:
+${L.idea.prompt}
+
+Each lesson runs 1 to 3 minutes (the exact length is chosen later).
+${feedback ? `\nEarlier suggestions:\n${prev}\n\nThe user's feedback on them:\n${feedback}\n\nUse the feedback. Don't repeat earlier suggestions.\n` : ""}
+Propose 3 distinct micro-lesson concepts that each fit the time.
+Reply with only a JSON array of 3 objects:
+[{"title": "max 8 words", "hook": "the opening line the narrator says", "objective": "After this lesson, the learner can ...", "audience": "who it is for", "angle": "one sentence on why this approach works"}]`;
+    const out = await runSample("ideas", L.id, prompt);
+    if (!Array.isArray(out) || !out.length) return;
+    const proposals = out.slice(0, 3).map((p) => ({
+      title: String(p.title || "Untitled"), hook: String(p.hook || ""), objective: String(p.objective || ""),
+      audience: String(p.audience || ""), angle: String(p.angle || ""),
+    }));
+    await save(L.id, { idea: { proposals, chosen: null, feedback: feedback || "", round: (L.idea.round || 0) + 1 } });
+  }
+
+  // ---------- slide design ----------
+  const DEFAULT_PROFILE = { opening: { kind: "content" }, content: { maxBullets: 4, maxWordsPerBullet: 8 }, headingMaxWords: 6 };
+  const brandReady = () => !!(S.brand && S.brand.status === "ready");
+  const designOf = (L) => (L && L.design) || { use: brandReady() ? "brand" : "default", name: brandReady() ? S.brand.name : "Default design", profile: (brandReady() && S.brand.profile) || DEFAULT_PROFILE, designs: (brandReady() && S.brand.designs) || {} };
+  const isCover = (L) => designOf(L).profile.opening && designOf(L).profile.opening.kind === "cover";
+  function designSummary(d) {
+    const p = d.profile, c = p.content;
+    return (p.opening && p.opening.kind === "cover" ? "Slide 1 is a cover: title plus one short line. " : "")
+      + "Other slides: up to " + c.maxBullets + " bullets of " + c.maxWordsPerBullet + " words, titles up to " + p.headingMaxWords + " words.";
+  }
+  // The template's slide designs (cards, steps, checklists…), found by Claude Code when the template was set up.
+  const designsOf = (L) => designOf(L).designs || {};
+  const KIND_LABEL = { cards: "Cards", steps: "Numbered steps", checklists: "Checklists with a tip", columns: "Statement with two columns", "numbered-list": "Numbered list" };
+  const designLabel = (id, d) => (KIND_LABEL[d.kind] || d.kind) + " (" + d.units + ")";
+  // Outline rules that make each slide fit the lesson's design.
+  function designRules(L) {
+    const p = designOf(L).profile, c = p.content, ds = designsOf(L);
+    const lines = [];
+    if (p.opening && p.opening.kind === "cover") {
+      lines.push(`- Section 1 uses the template's cover slide: heading max ${p.headingMaxWords} words, and points is exactly ONE subtitle line, max ${p.opening.subtitleMaxWords || 10} words.`);
+    }
+    if (Object.keys(ds).length) {
+      lines.push(`- Every other section picks the template design that best fits its message, and fills it fully. The slide must stand on its own: real, specific content, not a few keywords. The voiceover explains the slide in its own words; it doesn't read it out.`);
+      lines.push(`- Designs (id: what it holds):`);
+      for (const [id, d] of Object.entries(ds)) {
+        lines.push(`  ${id} ${KIND_LABEL[d.kind] || d.kind}: heading max ${d.headingMaxWords} words${d.subtitleMaxWords ? `, subtitle max ${d.subtitleMaxWords} words` : ""}; ${d.describe}.`);
+      }
+      lines.push(`- For those sections give: "design" (an id above), "heading", "subtitle" (if the design has one), "cards": [{"title", "body", "items": [...]}] using only the parts the design holds, 2 to its unit count, and "note" (only for a design with a tip). Use different designs across the lesson.`);
+    } else {
+      lines.push(`- heading: slide title, max ${p.headingMaxWords} words.`);
+      lines.push(`- points: 2 to ${c.maxBullets} on-slide bullets, max ${c.maxWordsPerBullet} words each.`);
+    }
+    return lines.join("\n");
+  }
+  function normalizeSection(s) {
+    const cards = Array.isArray(s.cards) ? s.cards.slice(0, 6).map((c) => ({
+      title: String(c.title || ""), body: String(c.body || ""), items: (Array.isArray(c.items) ? c.items : []).map(String).slice(0, 6),
+    })) : [];
+    const out = { heading: String(s.heading || ""), points: (Array.isArray(s.points) ? s.points : []).map(String).slice(0, 5), narration: String(s.narration || "") };
+    if (s.design) Object.assign(out, { design: String(s.design), subtitle: String(s.subtitle || ""), cards, note: String(s.note || "") });
+    return out;
+  }
+
+  async function writePlan(L, note) {
+    const st = settingsOf(L);
+    const p = L.idea.approvedProposal || {};
+    const n = slideCount(st), total = targetWords(st, n), budget = Math.round(total / n);
+    const prompt =
+`Write the outline and narration for a micro-lesson video.
+
+Lesson: ${p.title || L.title}
+Objective: ${p.objective || ""}
+Audience: ${p.audience || ""}
+Opening hook: ${p.hook || ""}
+Original idea: ${L.idea.prompt}
+${note ? `\nChanges the user asked for:\n${note}\n` : ""}${L.plan && note ? `\nCurrent draft to revise:\n${JSON.stringify({ title: L.plan.title, sections: L.plan.sections }).slice(0, 12000)}\n` : ""}
+Rules:
+- Exactly ${n} sections. Each section becomes one slide.
+- Each narration is ${budget - 5} to ${budget} words, so the total is about ${total} words (${fmt(st.durationSec)} of speech). Count the words: going over makes the video too long.
+- Section 1 is the hook. The last section is a short recap with one action to take.
+${designRules(L)}
+- narration: what the voiceover says for this slide. Conversational, second person, no stage directions.
+
+Reply with only JSON:
+{"title": "...", "objective": "...", "sections": [{"heading": "...", "points": ["..."], "narration": "..."}, {"design": "...", "heading": "...", "subtitle": "...", "cards": [{"title": "...", "body": "...", "items": ["..."]}], "note": "...", "narration": "..."}]}`;
+    const out = await runSample("plan", L.id, prompt);
+    if (!out || !Array.isArray(out.sections)) return;
+    let sections = out.sections.slice(0, 8).map(normalizeSection);
+    sections = await fitScript(L, sections, st);
+    await save(L.id, { title: String(out.title || L.title), plan: { title: String(out.title || L.title), objective: String(out.objective || ""), sections, rev: ((L.plan && L.plan.rev) || 0) + 1, approved: false } });
+  }
+
+  // ---------- actions ----------
+  async function startLesson() {
+    const prompt = S.newForm.prompt.trim();
+    const sources = S.newForm.sources.trim().slice(0, 4000);
+    if (!prompt) { toast("Describe what the lesson should teach first."); $("#ideaPrompt")?.focus(); return; }
+    if (!S.db) { toast("Lesson storage isn't available here. Open this page in Claude."); return; }
+    const id = "L" + Date.now().toString(36);
+    const now = Date.now();
+    const doc = {
+      id, createdAt: now, updatedAt: now, title: prompt.slice(0, 70), stage: "idea",
+      settings: { ...DEFAULTS },
+      design: null, // chosen in the Outline step
+      idea: { prompt, sources, proposals: [], chosen: null, feedback: "", round: 0, approved: false },
+      plan: null,
+      slides: { status: "idle" },
+      videos: { auto: { status: "idle" } },
+      review: { status: "idle" },
+      publish: { status: "idle" },
+      job: null,
+    };
+    if (viaClaudeCode(doc)) doc.job = requestClaude("propose_ideas", doc); // before any await, inside the click
+    try { await S.db.doc("lessons/" + id).set(doc); }
+    catch { toast("Couldn't create the lesson. Check your connection and try again."); return; }
+    S.newForm.prompt = ""; S.newForm.sources = "";
+    selectLesson(id);
+    S.lessons = [doc, ...S.lessons.filter((l) => l.id !== id)];
+    if (!viaClaudeCode(doc)) proposeIdeas(doc, "");
+  }
+
+  function selectLesson(id) {
+    S.currentId = id; S.view = null; S.draft = null; S.draftKey = null;
+    if (id) store.set("ls.current", id);
+    render(true);
+  }
+
+  // ---------- rendering ----------
+  function render(force) {
+    renderPicker();
+    renderRail();
+    const L = cur();
+    const view = L ? (S.view || L.stage) : "new";
+    const stageKey = JSON.stringify([S.loaded, S.slow, !!S.db, view, L && {
+      id: L.id, stage: L.stage, idea: L.idea && { n: (L.idea.proposals || []).length, r: L.idea.round, c: L.idea.chosen, a: L.idea.approved },
+      plan: L.plan && [L.plan.rev, L.plan.approved], slides: L.slides, videos: L.videos, review: L.review && [L.review.status, L.review.chosen], publish: L.publish, job: L.job && L.job.state,
+      st: L.settings, design: L.design, title: L.title,
+    }, S.busy, S.canSend, !!S.sample, S.brand, S.brandBusy, !!S.assets, S.catalog && [S.catalog.updatedAt, S.catalog.job && S.catalog.job.state]]);
+    if (force || stageKey !== S.stageKey) { S.stageKey = stageKey; renderStage(L, view); }
+    const sideKey = JSON.stringify([L && [L.id, L.title, L.stage, L.settings, L.design, L.driveFolderUrl, L.videos && L.videos.auto && L.videos.auto.status], S.canSend, !!S.db, S.brand && S.brand.name]);
+    if (force || sideKey !== S.sideKey) { S.sideKey = sideKey; renderSummary(L); }
+  }
+
+  function renderPicker() {
+    const sel = $("#lessonSelect");
+    const opts = [h("option", { value: "", text: S.lessons.length ? "Choose a lesson…" : "No lessons yet" })]
+      .concat(S.lessons.map((l) => h("option", { value: l.id, text: (l.title || "Untitled") + " · " + (STEPS[stepIndex(l.stage)] || STEPS[0]).label })));
+    sel.replaceChildren(...opts);
+    sel.value = S.currentId || "";
+  }
+
+  function renderRail() {
+    const L = cur();
+    const now = L ? stepIndex(L.stage) : -1;
+    const viewing = L ? stepIndex(S.view || L.stage) : -1;
+    $("#rail").replaceChildren(...STEPS.map((s, i) => {
+      const cls = [i < now ? "done" : "", i === now ? "now" : "", i === viewing && S.view ? "viewing" : ""].join(" ");
+      return h("button", {
+        type: "button", class: cls, disabled: !(L && i <= now) ? true : null, "aria-current": i === now ? "step" : null,
+        onclick: () => { if (L && i <= now) { S.view = i === now ? null : s.key; render(true); } },
+      }, h("span", { class: "n", text: i < now ? "✓" : String(i + 1) }), s.label);
+    }));
+  }
+
+  function head(eyebrow, title, sub) {
+    return h("div", { class: "stage-head" }, h("div", { class: "eyebrow", text: eyebrow }), h("h2", { text: title }), sub ? h("p", { class: "muted", text: sub }) : null);
+  }
+  function thinking(text) {
+    return h("div", { class: "thinking" }, h("div", { class: "spin", "aria-hidden": "true" }), h("div", { class: "spacer" }, text),
+      h("button", { class: "btn ghost small", type: "button", text: "Stop", onclick: () => S.ctl && S.ctl.abort() }));
+  }
+  function chip(status) { const s = status || "idle"; return h("span", { class: "chip " + s, text: STATUS_TEXT[s] || s }); }
+  function backNote(L) {
+    return S.view && S.view !== L.stage
+      ? h("div", { class: "notice" }, h("span", { text: "You're looking at an earlier step." }), h("div", {}, h("button", { class: "btn ghost small", type: "button", text: "Back to current step", onclick: () => { S.view = null; render(true); } })))
+      : null;
+  }
+  function claudeHint() {
+    return canReach() ? null : h("p", { class: "muted", text: "Tip: open this page beside your Lesson Studio conversation in Claude so these steps start by themselves. Otherwise, tell Claude: check Lesson Studio." });
+  }
+
+  function renderStage(L, view) {
+    const box = $("#stage");
+    if (!S.loaded && !S.slow && S.db !== false) { box.replaceChildren(head("Loading", "Opening your lessons…")); return; }
+    let body;
+    if (!L) body = viewNew();
+    else if (view === "idea") body = viewIdea(L);
+    else if (view === "outline") body = viewOutline(L);
+    else if (view === "slides") body = viewSlides(L);
+    else if (view === "video") body = viewVideo(L);
+    else if (view === "review") body = viewReview(L);
+    else body = viewPublished(L);
+    box.replaceChildren(...[].concat(body).filter(Boolean));
+  }
+
+  // ----- step views -----
+  function viewNew() {
+    const ta = h("textarea", { id: "ideaPrompt", rows: "4", placeholder: "Example: How new team leads can give feedback that actually lands", value: S.newForm.prompt, oninput: (e) => (S.newForm.prompt = e.target.value) });
+    const srcBox = h("textarea", { id: "ideaSources", rows: "3", placeholder: "Example: the skill-doctor plugin\nhttps://docs.example.com/setup\nMeeting Intelligence.pptx in my Drive", value: S.newForm.sources, oninput: (e) => (S.newForm.sources = e.target.value) });
+    return [
+      head("Step 1 · Idea", "What should this lesson teach?", "Describe the topic in a sentence or two. Claude will suggest three micro-lesson ideas. You'll set the length, design and voice in later steps."),
+      S.db === false || (S.slow && !S.db) ? h("div", { class: "notice err", text: "Lesson storage isn't available here. Open this page inside Claude to save lessons." }) : null,
+      h("label", { class: "f" }, "Your idea", ta),
+      h("label", { class: "f" }, h("span", {}, "Sources ", h("span", { class: "muted", style: "font-weight:400", text: "(optional)" })),
+        srcBox,
+        h("span", { class: "muted", style: "font-weight:400;font-size:.82rem", text: "Plugins, skills, folders, files or links, one per line. Claude reads them first and writes only what they say. This takes a minute or two longer." })),
+      catalogPicker(srcBox),
+      h("div", { class: "actions" }, h("button", { class: "btn primary", type: "button", text: "Suggest ideas", onclick: startLesson })),
+      claudeHint(),
+    ];
+  }
+  // ----- Outline step inputs: length, pace and slide design all shape the script, so they're set here -----
+  function fieldLabel(text, sub) {
+    return [h("span", { style: "font-weight:600;font-size:.88rem", text }), sub ? h("span", { class: "muted", style: "font-weight:400;font-size:.82rem", text: sub }) : null];
+  }
+  function setSettings(L, patch) { save(L.id, { settings: { ...settingsOf(L), ...patch } }); }
+  function lengthControl(L) {
+    const st = settingsOf(L);
+    const custom = !DURATIONS.includes(st.durationSec);
+    const customInput = h("input", { type: "number", id: "customSec", min: "30", max: "600", step: "5", value: String(st.durationSec), "aria-label": "Length in seconds",
+      onchange: (e) => { const n = Math.round(Number(e.target.value)); if (n >= 30 && n <= 600) setSettings(L, { durationSec: n }); else toast("Pick a length between 30 and 600 seconds."); } });
+    return h("div", { class: "f" }, fieldLabel("Length"),
+      h("div", { class: "seg", role: "group", "aria-label": "Length" }, DURATIONS.map((d) => h("button", { type: "button", class: "mono" + (st.durationSec === d ? " on" : ""), "aria-pressed": String(st.durationSec === d), text: fmt(d), onclick: () => setSettings(L, { durationSec: d }) }))),
+      h("div", { class: "custom" }, "Or exactly", customInput, "seconds", custom ? h("strong", { class: "mono", text: "(" + fmt(st.durationSec) + ")" }) : null));
+  }
+  function paceControl(L) {
+    const st = settingsOf(L);
+    return h("div", { class: "f" }, fieldLabel("Speaking pace", "Faster fits more words into the same length."),
+      h("div", { class: "seg", role: "group", "aria-label": "Speaking pace" }, SPEEDS.map((s) => h("button", { type: "button", class: st.speed === s.id ? "on" : "", "aria-pressed": String(st.speed === s.id), text: s.label, onclick: () => setSettings(L, { speed: s.id }) }))));
+  }
+  function designControl(L) {
+    const d = designOf(L);
+    const pick = (use) => save(L.id, { design: use === "brand" && brandReady()
+      ? { use: "brand", name: S.brand.name || "Brand template", profile: S.brand.profile || DEFAULT_PROFILE, designs: S.brand.designs || {} }
+      : { use: "default", name: "Default design", profile: DEFAULT_PROFILE } });
+    const opts = [brandReady() ? { use: "brand", label: S.brand.name || "Brand template" } : null, { use: "default", label: "Default design" }].filter(Boolean);
+    return h("div", { class: "f" }, fieldLabel("Slide design", designSummary(d)),
+      h("div", { class: "seg", role: "group", "aria-label": "Slide design" }, opts.map((o) =>
+        h("button", { type: "button", class: d.use === o.use ? "on" : "", "aria-pressed": String(d.use === o.use), text: o.label, onclick: () => pick(o.use) }))),
+      h("details", { class: "more" }, h("summary", { text: brandReady() ? "Change your template" : "Add your own template" }), ...brandPanel()));
+  }
+
+  // Your claude.ai plugins and skills, listed by Claude Code into studio/catalog. Clicking one adds it as a source.
+  function catalogPicker(srcBox) {
+    const c = S.catalog;
+    if (!S.db) return null;
+    const lines = () => S.newForm.sources.split("\n").map((x) => x.trim()).filter(Boolean);
+    const add = (line) => {
+      if (lines().includes(line)) { toast("Already in your sources."); return; }
+      S.newForm.sources = [...lines(), line].join("\n");
+      srcBox.value = S.newForm.sources;
+      toast("Added " + line + ".");
+    };
+    const refreshing = !!(c && c.job && (c.job.state === "queued" || c.job.state === "working"));
+    const refresh = () => {
+      const job = requestClaude("refresh_catalog", null); // inside the click
+      S.db.doc("studio/catalog").set({ ...(c || {}), job }).catch(() => toast("Couldn't send that. Check your connection and try again."));
+    };
+    const list = h("div", { class: "options" });
+    const filter = h("input", { type: "text", id: "pickFilter", placeholder: "Filter, e.g. skill-doctor", value: S.pickFilter, "aria-label": "Filter plugins and skills" });
+    const draw = () => {
+      const q = S.pickFilter.trim().toLowerCase();
+      const hit = (...t) => !q || t.join(" ").toLowerCase().includes(q);
+      const row = (title, sub, line, extra) => h("div", { class: "sec", style: "gap:6px" },
+        h("div", { class: "sec-top" }, h("strong", { text: title }), h("span", { class: "spacer" }),
+          h("button", { class: "btn ghost small", type: "button", text: "Add", onclick: () => add(line) })),
+        sub ? h("span", { class: "muted", style: "font-size:.86rem", text: sub }) : null, extra);
+      const plugins = (c.plugins || []).filter((p) => hit(p.name, p.label, p.description, ...(p.skills || [])));
+      const skills = (c.skills || []).filter((s) => hit(s.name, s.description));
+      list.replaceChildren(...[
+        plugins.length ? h("div", { class: "eyebrow", text: "Plugins (" + plugins.length + ")" }) : null,
+        ...plugins.map((p) => row(p.label || p.name, p.description, (p.label && !/^[0-9a-f-]{30,}$/.test(p.name) ? p.name : p.label) + " plugin",
+          (p.skills || []).length ? h("div", { class: "seg" }, p.skills.map((s) => h("button", { type: "button", title: "Add only this skill", text: s, onclick: () => add(p.name + ":" + s) }))) : null)),
+        skills.length ? h("div", { class: "eyebrow", text: "Skills (" + skills.length + ")" }) : null,
+        ...skills.map((s) => row(s.name, s.description, s.name + " skill")),
+        !plugins.length && !skills.length ? h("p", { class: "muted", text: "Nothing matches that filter." }) : null,
+      ].filter(Boolean));
+    };
+    filter.addEventListener("input", () => { S.pickFilter = filter.value; draw(); });
+    if (c) draw();
+    const count = c ? (c.plugins || []).length + " plugins, " + (c.skills || []).length + " skills" : "";
+    return h("details", { class: "more" },
+      h("summary", { text: c ? "Pick from your plugins and skills (" + count + ")" : "Pick from your plugins and skills" }),
+      c ? h("p", { class: "muted", style: "font-size:.82rem", text: "Add a whole plugin, or click one of its skills to add just that skill. Listed " + new Date(c.updatedAt).toLocaleDateString() + "." }) : null,
+      c ? filter : h("p", { class: "muted", text: c === undefined ? "Loading your list…" : "Your plugins and skills haven't been listed yet." }),
+      c ? list : null,
+      h("div", { class: "actions" }, refreshing
+        ? h("div", { class: "busy-row" }, h("div", { class: "spin", "aria-hidden": "true" }), "Claude is updating the list…")
+        : h("button", { class: "btn ghost small", type: "button", text: c ? "Refresh the list" : "List my plugins and skills", onclick: refresh })));
+  }
+  function sourcesNote(L) {
+    const s = sourcesOf(L);
+    return s ? h("div", { class: "notice" }, h("strong", { text: "Sources Claude reads" }), h("span", { style: "white-space:pre-wrap;overflow-wrap:anywhere", text: s })) : null;
+  }
+
+  function viewIdea(L) {
+    const busy = S.busy && S.busy.kind === "ideas" && S.busy.lessonId === L.id;
+    const props = L.idea.proposals || [];
+    let chosen = L.idea.chosen;
+    const fb = h("textarea", { id: "ideaFeedback", rows: "2", placeholder: "Example: Make it more practical, aimed at engineers" });
+    const past = L.stage !== "idea"; // looking back at an approved idea: read-only
+    const approveBtn = h("button", { class: "btn primary", type: "button", text: "Approve this idea", disabled: chosen == null || busy ? true : null, onclick: () => approveIdea(L, chosen) });
+    const list = h("div", { class: "options", role: "radiogroup", "aria-label": "Lesson ideas" }, props.map((p, i) => {
+      const input = h("input", { type: "radio", name: "prop", id: "prop" + i, checked: chosen === i ? true : null, disabled: past ? true : null });
+      const card = h("label", { class: "opt" + (chosen === i ? " on" : ""), for: "prop" + i }, input,
+        h("div", { class: "body" }, h("h3", { text: p.title }), h("p", { text: "“" + p.hook + "”" }),
+          h("p", { class: "meta", text: p.objective }), h("p", { class: "meta", text: "For: " + p.audience })));
+      input.addEventListener("change", () => {
+        chosen = i; approveBtn.disabled = false;
+        list.querySelectorAll(".opt").forEach((el, j) => el.classList.toggle("on", j === i));
+        save(L.id, { idea: { chosen: i } });
+      });
+      return card;
+    }));
+    const retry = () => {
+      const f = fb.value.trim();
+      if (!viaClaudeCode(L)) proposeIdeas(L, f || "Try three different angles.");
+      else { const job = requestClaude("propose_ideas", L, { note: f }); save(L.id, { job, idea: { feedback: f } }); }
+    };
+    const waiting = jobWaiting(L, "propose_ideas");
+    return [
+      backNote(L),
+      head("Step 1 · Idea", props.length && !waiting ? "Pick the lesson to make" : "Getting ideas", "Your brief: " + L.idea.prompt),
+      sourcesNote(L),
+      busy ? thinking("Claude is thinking up three lesson ideas…") : null,
+      waiting ? thinking(L.job.state === "working" ? "Claude is reading your sources and writing ideas…" : "Waiting for Claude to pick this up…") : null,
+      waiting ? h("div", { class: "actions" }, h("button", { class: "btn ghost small", type: "button", text: "Send to Claude again", onclick: retry }), claudeHint()) : null,
+      !busy && !waiting && !props.length ? h("div", { class: "actions" }, h("button", { class: "btn primary", type: "button", text: "Suggest ideas", onclick: retry })) : null,
+      props.length && !busy && !waiting ? list : null,
+      past ? h("p", { class: "muted", text: "This idea is approved. To start a different one, use New lesson." }) : null,
+      props.length && !busy && !waiting && !past ? h("details", { class: "more" }, h("summary", { text: "None of these? Give feedback and get new ideas" }),
+        h("label", { class: "f" }, "What should change?", fb),
+        h("div", { class: "actions" }, h("button", { class: "btn ghost", type: "button", text: "Suggest new ideas", onclick: retry }))) : null,
+      props.length && !busy && !waiting && !past ? h("div", { class: "actions end" }, approveBtn) : null,
+    ];
+  }
+
+  function approveIdea(L, i) {
+    const p = (L.idea.proposals || [])[i];
+    if (!p || L.stage !== "idea") return; // never send a lesson back once it has moved on
+    S.view = null; // the Outline step asks for length, pace and design before anything is written
+    save(L.id, { title: p.title, stage: "outline", idea: { approved: true, chosen: i, approvedProposal: p } });
+  }
+
+  function ensureDraft(L) {
+    const key = L.id + ":" + (L.plan ? L.plan.rev : 0);
+    if (S.draftKey !== key) { S.draftKey = key; S.draft = L.plan ? JSON.parse(JSON.stringify(L.plan)) : null; }
+    return S.draft;
+  }
+  function queueSave(L) {
+    clearTimeout(S.saveTimer);
+    S.saveTimer = setTimeout(() => flushDraft(L), 700);
+  }
+  function flushDraft(L) {
+    clearTimeout(S.saveTimer); S.saveTimer = null;
+    if (!S.draft) return Promise.resolve();
+    const d = S.draft;
+    return save(L.id, { title: d.title, plan: { title: d.title, objective: d.objective, sections: d.sections } });
+  }
+  function updateTimings(L) {
+    const st = settingsOf(L), d = S.draft; if (!d) return;
+    const rate = wpm(st.speed) / 60;
+    let t = 0;
+    d.sections.forEach((s, i) => {
+      const dur = words(s.narration) / rate + PAUSE;
+      const el = document.getElementById("tc" + i);
+      if (el) el.textContent = tc(t) + "–" + tc(t + dur);
+      t += dur;
+    });
+    const len = lengths(d.sections, st.speed), target = st.durationSec, goal = targetWords(st, d.sections.length);
+    const m = $("#meterText"), bar = $("#meterBar"), wc = $("#meterWords");
+    if (m) m.textContent = fmt(len.auto) + " of " + fmt(target);
+    if (wc) wc.textContent = len.words + " of about " + goal + " words";
+    if (bar) { bar.firstChild.style.width = Math.min(100, (len.auto / target) * 100) + "%"; bar.classList.toggle("over", len.auto > target * 1.05); }
+    const hint = $("#meterHint");
+    if (hint) hint.textContent = len.auto > target * 1.05 ? "Too long. Trim about " + (len.words - goal) + " words, or choose a longer length." : len.auto < target * 0.9 ? "A bit short. Add about " + (goal - len.words) + " words, or choose a shorter length." : "On target.";
+  }
+
+  // Slide content for a template design: subtitle, one block per card (title, text or items) and the tip.
+  function designEditor(L, s, i, locked, onEdit) {
+    const ds = designsOf(L), d = ds[s.design], r = d.roles;
+    const dis = locked ? true : null;
+    const small = (t) => h("span", { class: "muted", style: "font-weight:400;font-size:.8rem", text: t });
+    const cards = s.cards || (s.cards = []);
+    const cardBlock = (c, j) => h("div", { class: "notice", style: "gap:6px" },
+      h("div", { class: "sec-top" }, h("strong", { text: (r.number ? "Step " : "Card ") + (j + 1) }), h("span", { class: "spacer" }),
+        locked || cards.length <= 1 ? null : h("button", { class: "btn ghost small", type: "button", text: "Remove", onclick: () => { cards.splice(j, 1); onEdit(); render(true); } })),
+      r.title ? h("input", { type: "text", id: `c${i}-${j}-t`, value: c.title || "", placeholder: `Title (up to ${r.title.maxWords} words)`, "aria-label": "Card title", disabled: dis, oninput: (e) => { c.title = e.target.value; onEdit(); } }) : null,
+      r.body ? h("textarea", { id: `c${i}-${j}-b`, rows: "2", value: c.body || "", placeholder: `Text (up to ${r.body.maxWords} words)`, "aria-label": "Card text", disabled: dis, oninput: (e) => { c.body = e.target.value; onEdit(); } }) : null,
+      r.items ? h("textarea", { id: `c${i}-${j}-i`, rows: String(r.items.count), value: (c.items || []).join("\n"), placeholder: `One item per line, up to ${r.items.count} (up to ${r.items.maxWords} words each)`, "aria-label": "Card items", disabled: dis, oninput: (e) => { c.items = e.target.value.split("\n").map((x) => x.trim()).filter(Boolean); onEdit(); } }) : null);
+    return h("div", { class: "f", style: "gap:8px" },
+      h("label", { class: "f" }, "Slide design",
+        h("select", { id: "dz" + i, value: s.design, disabled: dis, onchange: (e) => { s.design = e.target.value; onEdit(); render(true); } },
+          Object.entries(ds).map(([id, x]) => h("option", { value: id, text: designLabel(id, x) })))),
+      d.subtitleMaxWords ? h("label", { class: "f" }, h("span", {}, "Subtitle ", small(`(up to ${d.subtitleMaxWords} words)`)),
+        h("input", { type: "text", id: "sb" + i, value: s.subtitle || "", disabled: dis, oninput: (e) => { s.subtitle = e.target.value; onEdit(); } })) : null,
+      ...cards.slice(0, d.units).map(cardBlock),
+      !locked && cards.length < d.units ? h("div", {}, h("button", { class: "btn ghost small", type: "button", text: r.number ? "Add a step" : "Add a card", onclick: () => { cards.push({ title: "", body: "", items: [] }); onEdit(); render(true); } })) : null,
+      d.noteMaxWords ? h("label", { class: "f" }, h("span", {}, "Tip ", small(`(up to ${d.noteMaxWords} words)`)),
+        h("input", { type: "text", id: "nt" + i, value: s.note || "", disabled: dis, oninput: (e) => { s.note = e.target.value; onEdit(); } })) : null);
+  }
+
+  function viewOutline(L) {
+    const busy = S.busy && S.busy.kind === "plan" && S.busy.lessonId === L.id;
+    const locked = !!(L.plan && L.plan.approved);
+    if (busy) return [head("Step 2 · Outline & script", "Writing your outline", L.title), thinking(S.busy.msg || "Claude is writing the outline and voiceover…")];
+    const d = ensureDraft(L);
+    const waiting = jobWaiting(L, "write_plan");
+    // Writes (or rewrites) the outline with the current length, pace and design. The design is fixed on the lesson at this point.
+    const go = (note) => {
+      const design = designOf(L);
+      const fresh = { ...L, design };
+      const job = viaClaudeCode(L) ? requestClaude("write_plan", fresh, { note }) : null; // inside the click
+      save(L.id, { design, ...(job ? { job } : {}) }).then(() => { if (!job) writePlan(fresh, note || ""); });
+    };
+    if (waiting) {
+      return [head("Step 2 · Outline & script", "Writing your outline", L.title), sourcesNote(L),
+        thinking(L.job.state === "working" ? "Claude is checking your sources and writing the outline…" : "Waiting for Claude to pick this up…"),
+        h("div", { class: "actions" }, h("button", { class: "btn ghost small", type: "button", text: "Send to Claude again", onclick: () => go("") }), claudeHint())];
+    }
+    if (!d) {
+      const st = settingsOf(L);
+      return [backNote(L),
+        head("Step 2 · Outline & script", "Set up the outline", "Choose how long the lesson runs, how fast it's spoken and which slide design it uses. Claude writes the outline to fit."),
+        h("p", {}, h("strong", { text: "Lesson: " }), L.title),
+        lengthControl(L), paceControl(L), designControl(L),
+        h("p", { class: "muted", style: "font-size:.86rem", text: "That's about " + targetWords(st) + " words over " + slideCount(st) + " slides." }),
+        h("div", { class: "actions end" }, h("button", { class: "btn primary", type: "button", text: "Write outline and script", onclick: () => go("") })),
+        viaClaudeCode(L) ? claudeHint() : null];
+    }
+    const assumed = (L.plan && Array.isArray(L.plan.assumptions)) ? L.plan.assumptions.filter(Boolean) : [];
+    const st = settingsOf(L);
+    const onEdit = () => { updateTimings(L); queueSave(L); };
+    const sections = h("div", { class: "options" }, d.sections.map((s, i) => h("div", { class: "sec" },
+      h("div", { class: "sec-top" },
+        h("span", { class: "eyebrow", text: "Slide " + (i + 1) }), h("span", { class: "tc", id: "tc" + i }), h("span", { class: "spacer" }),
+        locked ? null : h("button", { class: "btn ghost small", type: "button", text: "Remove", disabled: d.sections.length <= 2 ? true : null, onclick: () => { d.sections.splice(i, 1); queueSave(L); render(true); } })),
+      h("label", { class: "f" }, "Slide title", h("input", { type: "text", id: "h" + i, value: s.heading, disabled: locked ? true : null, oninput: (e) => { s.heading = e.target.value; onEdit(); } })),
+      h("div", { class: "sec-grid" },
+        s.design && designsOf(L)[s.design] ? designEditor(L, s, i, locked, onEdit)
+          : h("label", { class: "f" }, i === 0 && isCover(L) ? "Cover subtitle (one short line)" : "On the slide (one per line)", h("textarea", { id: "p" + i, rows: "4", value: s.points.join("\n"), disabled: locked ? true : null, oninput: (e) => { s.points = e.target.value.split("\n").map((x) => x.trim()).filter(Boolean); onEdit(); } })),
+        h("label", { class: "f" }, "Voiceover", h("textarea", { id: "n" + i, rows: "4", value: s.narration, disabled: locked ? true : null, oninput: (e) => { s.narration = e.target.value; onEdit(); } }))))));
+    const note = h("textarea", { id: "planNote", rows: "2", placeholder: "Example: Use a real workplace example in slide 2" });
+    const out = [
+      backNote(L),
+      head("Step 2 · Outline & script", "Edit the outline", "Each block is one slide. Change anything. Edits save as you type."),
+      h("p", { class: "muted", style: "font-size:.86rem", text: fmt(st.durationSec) + " · " + st.speed + " pace · " + designOf(L).name }),
+      locked ? null : h("details", { class: "more" }, h("summary", { text: "Change length, pace or design" }),
+        lengthControl(L), paceControl(L), designControl(L),
+        h("div", { class: "actions" }, h("button", { class: "btn ghost", type: "button", text: "Rewrite the outline to fit", onclick: () => { flushDraft(L); go("Rewrite to fit the new length, pace and slide design. Keep the content and order."); } }))),
+      assumed.length ? h("div", { class: "notice" }, h("strong", { text: "Check these: your sources didn't confirm them" }),
+        h("ul", { style: "margin:0;padding-left:18px" }, assumed.map((a) => h("li", { text: String(a) })))) : null,
+      h("label", { class: "f" }, "Lesson title", h("input", { type: "text", id: "planTitle", value: d.title, disabled: locked ? true : null, oninput: (e) => { d.title = e.target.value; queueSave(L); } })),
+      h("div", { class: "meter" },
+        h("div", { class: "row" }, h("span", {}, "Video length ", h("strong", { class: "mono", id: "meterText" })), h("span", { class: "muted", id: "meterHint" })),
+        h("div", { class: "bar", id: "meterBar" }, h("i")),
+        h("div", { class: "row" }, h("span", { class: "muted mono", id: "meterWords" })),
+        h("span", { class: "muted", style: "font-size:.82rem", text: "Includes the opening, the pauses between slides and the closing card. Speaking speeds are measured from finished videos." })),
+      sections,
+    ];
+    if (locked && L.stage === "outline") {
+      // safety net: an approved outline should never leave the lesson stuck here
+      out.push(h("div", { class: "actions end" }, h("button", { class: "btn primary", type: "button", text: "Continue to slides",
+        onclick: () => { S.view = null; save(L.id, { stage: "slides" }); } })));
+    }
+    if (!locked) {
+      out.push(
+        h("div", { class: "actions" }, h("button", { class: "btn ghost small", type: "button", text: "Add a slide", onclick: () => { d.sections.push({ heading: "New slide", points: [], narration: "" }); queueSave(L); render(true); } })),
+        h("details", { class: "more" }, h("summary", { text: "Ask Claude to rewrite it" }),
+          h("label", { class: "f" }, "What should change?", note),
+          h("div", { class: "actions" }, h("button", { class: "btn ghost", type: "button", text: "Rewrite", onclick: () => {
+            const n = note.value.trim() || "Tighten it and make it more engaging.";
+            const code = viaClaudeCode(L);
+            const job = code ? requestClaude("write_plan", L, { note: n }) : null; // inside the click
+            const draft = S.draft;
+            flushDraft(L).then(() => { if (!code) writePlan({ ...L, plan: draft }, n); else save(L.id, { job }); });
+          } }))),
+        h("div", { class: "actions end" }, h("button", { class: "btn primary", type: "button", text: "Approve and build slides", onclick: () => approveOutline(L) })),
+        claudeHint());
+    }
+    queueMicrotask(() => updateTimings(L));
+    return out;
+  }
+
+  function approveOutline(L) {
+    const job = requestClaude("build_slides", L); // first, inside the click
+    clearTimeout(S.saveTimer);
+    const d = S.draft;
+    S.view = null;
+    save(L.id, { title: d.title, plan: { title: d.title, objective: d.objective, sections: d.sections, approved: true }, stage: "slides", slides: { status: "requested", approved: false, feedback: "", message: "" }, job });
+  }
+
+  function linkBtn(href, text) { return href ? h("a", { class: "btn ghost", href, target: "_blank", rel: "noopener", text }) : null; }
+
+  function viewSlides(L) {
+    const s = L.slides || {};
+    const fb = h("textarea", { id: "slidesFeedback", rows: "3", placeholder: "Example: Slide 3 has too much text. Use our blue for the titles." });
+    const resend = () => { const job = requestClaude(s.feedback ? "revise_slides" : "build_slides", L, { note: s.feedback }); save(L.id, { job, slides: { status: "requested" } }); };
+    const sub = designOf(L).use === "brand"
+      ? "Claude builds them in Google Slides from " + designOf(L).name + ", with the voiceover in the speaker notes."
+      : "Claude builds them in Google Slides in the default design, with the voiceover in the speaker notes.";
+    const out = [backNote(L), head("Step 3 · Slides", "Your slides", sub)];
+    out.push(h("div", { class: "actions" }, chip(s.status), s.count ? h("span", { class: "muted", text: s.count + " slides" }) : null,
+      s.templateName ? h("span", { class: "muted", text: "· " + s.templateName }) : null));
+    if (s.status === "requested" || s.status === "working") {
+      out.push(thinking(s.status === "working" ? (s.message || "Claude is building your slides…") : "Waiting for Claude to pick this up…"));
+      if (s.status === "requested") out.push(h("div", { class: "actions" }, h("button", { class: "btn ghost small", type: "button", text: "Send to Claude again", onclick: resend })), claudeHint());
+    }
+    if (s.status === "error") out.push(h("div", { class: "notice err" }, h("span", { text: s.message || "Building the slides failed." })), h("div", { class: "actions" }, h("button", { class: "btn primary", type: "button", text: "Try again", onclick: resend })));
+    if (s.status === "ready") {
+      out.push(h("div", { class: "actions" }, linkBtn(s.url, "Open in Google Slides")));
+      if (!s.approved) out.push(
+        h("details", { class: "more" }, h("summary", { text: "Ask for changes" }),
+          h("label", { class: "f" }, "What should change?", fb),
+          h("div", { class: "actions" }, h("button", { class: "btn ghost", type: "button", text: "Send changes", onclick: () => {
+            const f = fb.value.trim(); if (!f) { toast("Describe the change first."); return; }
+            const job = requestClaude("revise_slides", L, { note: f });
+            save(L.id, { job, slides: { status: "requested", feedback: f } });
+          } }))),
+        h("div", { class: "actions end" }, h("button", { class: "btn primary", type: "button", text: "Approve slides", onclick: () => {
+          S.view = null; // the Video step asks for the voice before anything is made
+          save(L.id, { stage: "video", slides: { approved: true } });
+        } })));
+    }
+    return out;
+  }
+
+  function trackCard(L, key, name, desc, extra) {
+    const t = (L.videos || {})[key] || {};
+    return h("div", { class: "track" + (extra && extra.picked ? " picked" : "") },
+      h("div", { class: "head" }, h("h3", { text: name }), chip(t.status)),
+      h("p", { class: "muted", text: desc }),
+      t.status === "working" && t.message ? h("p", { text: t.message }) : null,
+      t.status === "error" ? h("p", { style: "color:var(--err)", text: t.message || "This version failed." }) : null,
+      t.seconds ? h("p", { class: "muted mono", text: "Took " + fmt(t.seconds) + (t.interventions != null ? " · you stepped in " + t.interventions + "×" : "") }) : null,
+      h("div", { class: "actions" }, linkBtn(t.url, "Watch in Drive"), extra && extra.controls));
+  }
+
+  // ----- Step 4 · Video: one video, made by Claude -----
+  function voicePicker(L, st, name) {
+    return h("div", { class: "options", role: "radiogroup", "aria-label": "Voice" }, VOICES.map((v) => {
+      const input = h("input", { type: "radio", name, id: name + "-" + v.id, checked: st.voice === v.id ? true : null, onchange: () => setSettings(L, { voice: v.id }) });
+      return h("label", { class: "opt" + (st.voice === v.id ? " on" : ""), for: name + "-" + v.id }, input,
+        h("div", { class: "body" }, h("h3", { text: v.name }), h("p", { class: "meta", text: v.note })));
+    }));
+  }
+  function captionsControl(L, st) {
+    const on = st.captions !== false;
+    return h("div", { class: "f" }, h("span", { style: "font-weight:600;font-size:.88rem", text: "Captions" }),
+      h("div", { class: "seg", role: "group", "aria-label": "Captions" },
+        h("button", { type: "button", class: on ? "on" : "", "aria-pressed": String(on), text: "On screen", onclick: () => setSettings(L, { captions: true }) }),
+        h("button", { type: "button", class: on ? "" : "on", "aria-pressed": String(!on), text: "Off", onclick: () => setSettings(L, { captions: false }) })),
+      h("span", { class: "muted", style: "font-weight:400;font-size:.82rem", text: "Word-by-word subtitles at the bottom, timed to the voice." }));
+  }
+
+  function viewVideo(L) {
+    const t = (L.videos || {}).auto || {};
+    const st = settingsOf(L);
+    const notStarted = !t.status || t.status === "idle";
+    if (notStarted && L.stage === "video") {
+      const make = () => {
+        const job = requestClaude("make_video", L); // inside the click
+        save(L.id, { job, videos: { auto: { status: "requested", url: "", message: "" } } });
+      };
+      return [
+        backNote(L),
+        head("Step 4 · Video", "Choose the voice", "Claude makes the video from your slides and script: cards appear as they're mentioned, with captions, smooth transitions and light music."),
+        voicePicker(L, st, "voice"),
+        captionsControl(L, st),
+        h("div", { class: "actions end" }, h("button", { class: "btn primary", type: "button", text: "Make the video", onclick: make })),
+        claudeHint(),
+      ];
+    }
+    const retry = () => { const job = requestClaude("revise_video", L, { track: "auto" }); save(L.id, { job, videos: { auto: { status: "requested", message: "" } } }); };
+    return [
+      backNote(L),
+      head("Step 4 · Video", t.status === "ready" ? "Your video is ready" : "Making your video", "Voice: " + voiceName(st.voice) + " · captions " + (st.captions === false ? "off" : "on") + "."),
+      h("div", { class: "tracks", style: "grid-template-columns:minmax(0,1fr)" },
+        trackCard(L, "auto", "Your video", "Built by Claude from your slides, voice and music, then uploaded to Drive.",
+          { controls: t.status === "error" ? h("button", { class: "btn ghost small", type: "button", text: "Try again", onclick: retry }) : null })),
+      t.status === "ready" && L.stage === "video"
+        ? h("div", { class: "actions end" }, h("button", { class: "btn primary", type: "button", text: "Go to review", onclick: () => { S.view = null; save(L.id, { stage: "review" }); } }))
+        : claudeHint(),
+    ];
+  }
+
+  // ----- Step 5 · Review: approve, or ask for changes (voice, captions, anything else) -----
+  function viewReview(L) {
+    const t = (L.videos || {}).auto || {};
+    const ready = t.status === "ready";
+    const done = L.stage !== "review";
+    const st = settingsOf(L);
+    const voiceSel = h("select", { id: "changeVoice", "aria-label": "Voice" },
+      VOICES.map((v) => h("option", { value: v.id, text: v.name + " · " + v.note + (v.id === st.voice ? " (current)" : "") })));
+    voiceSel.value = st.voice;
+    const capSel = h("select", { id: "changeCaptions", "aria-label": "Captions" },
+      h("option", { value: "on", text: "Captions on screen" }), h("option", { value: "off", text: "No captions" }));
+    capSel.value = st.captions === false ? "off" : "on";
+    const fb = h("textarea", { id: "reviewFeedback", rows: "2", placeholder: "Anything else? Example: Make the music quieter" });
+    const sendChanges = () => {
+      const voice = voiceSel.value, captions = capSel.value === "on", note = fb.value.trim();
+      const changes = [voice !== st.voice ? "Change the voice to " + voiceName(voice) + "." : "",
+        captions !== (st.captions !== false) ? (captions ? "Turn captions on." : "Turn captions off.") : "", note].filter(Boolean);
+      if (!changes.length) { toast("Pick a different voice, change captions, or describe a change first."); return; }
+      const job = requestClaude("revise_video", L, { track: "auto", note: changes.join(" ") }); // inside the click
+      S.view = null;
+      save(L.id, { job, stage: "video", settings: { ...st, voice, captions }, videos: { auto: { status: "requested", message: "" } } });
+    };
+    return [
+      backNote(L),
+      head("Step 5 · Review", "Watch and approve", "Watch your video. If it's right, publish it."),
+      h("div", { class: "tracks", style: "grid-template-columns:minmax(0,1fr)" }, trackCard(L, "auto", "Your video", "Voice: " + voiceName(st.voice) + " · captions " + (st.captions === false ? "off" : "on") + ".")),
+      L.driveFolderUrl ? h("p", {}, h("a", { class: "link", href: L.driveFolderUrl, target: "_blank", rel: "noopener", text: "Open the lesson's Drive folder" })) : null,
+      done ? null : h("div", { class: "actions end" }, h("button", { class: "btn primary", type: "button", text: "Approve and publish", disabled: ready ? null : true, onclick: () => {
+        const job = requestClaude("publish", L, { track: "auto" });
+        S.view = null;
+        save(L.id, { job, stage: "published", review: { chosen: "auto", approved: true, status: "ready" }, publish: { status: "requested" } });
+      } })),
+      done ? null : h("details", { class: "more" }, h("summary", { text: "Ask for changes" }),
+        h("label", { class: "f" }, "Voice", voiceSel),
+        h("label", { class: "f" }, "Captions", capSel),
+        h("label", { class: "f" }, "Anything else?", fb),
+        h("div", { class: "actions" }, h("button", { class: "btn ghost", type: "button", text: "Redo with these changes", onclick: sendChanges }))),
+    ];
+  }
+
+  function viewPublished(L) {
+    const p = L.publish || {};
+    return [
+      backNote(L),
+      head("Step 6 · Published", p.status === "ready" ? "Published" : "Publishing", L.title),
+      h("div", { class: "actions" }, chip(p.status)),
+      p.status === "requested" || p.status === "working" ? thinking("Claude is copying the video to Published Lessons…") : null,
+      p.status === "error" ? h("div", { class: "notice err", text: p.message || "Publishing failed." }) : null,
+      p.status === "ready" ? h("div", { class: "actions" }, linkBtn(p.url, "Watch the published video"), linkBtn(p.folderUrl, "Open Published Lessons")) : null,
+      h("div", { class: "actions end" }, h("button", { class: "btn primary", type: "button", text: "Start a new lesson", onclick: () => selectLesson(null) })),
+    ];
+  }
+
+  // ----- side panel: read-only. What each step asks for, then what this lesson has so far -----
+  const STEP_INPUTS = {
+    idea: "Your idea, and any sources Claude should read",
+    outline: "Length, speaking pace and slide design, then your edits",
+    slides: "Nothing to fill in. Approve, or ask for changes",
+    video: "The voice and captions",
+    review: "Pick a version. Approve, or ask for changes",
+    published: "Nothing. It's in Published Lessons",
+  };
+  function renderSummary(L) {
+    const conn = S.canSend === "available"
+      ? ["on", "Claude is connected. Steps start when you click."]
+      : canReach() ? ["on", "Clicks are sent to Claude."] : ["off", "Open this page beside your Lesson Studio conversation in Claude so steps start by themselves."];
+    const now = L ? stepIndex(L.stage) : 0;
+    const row = (label, value) => h("div", { class: "f", style: "gap:2px" }, h("span", { class: "eyebrow", text: label }), h("span", { text: value }));
+    let body;
+    if (!L) {
+      body = [h("h3", { text: "What each step asks for" }),
+        h("ol", { style: "margin:0;padding-left:20px;display:grid;gap:8px;font-size:.9rem" },
+          STEPS.map((s) => h("li", {}, h("strong", { text: s.label + ": " }), STEP_INPUTS[s.key])))];
+    } else {
+      const st = settingsOf(L);
+      const set = (step, value) => (now > stepIndex(step) || (now === stepIndex(step) && L.plan && step === "outline") ? value : "Chosen in " + STEPS[stepIndex(step)].label);
+      const videoChosen = now > stepIndex("video") || (L.videos && L.videos.auto && L.videos.auto.status !== "idle");
+      body = [h("h3", { text: "This lesson" }),
+        row("Lesson", L.title || "Untitled"),
+        row("Length and pace", set("outline", fmt(st.durationSec) + " · " + st.speed + " pace")),
+        row("Slide design", set("outline", designOf(L).name)),
+        row("Voice and captions", videoChosen ? voiceName(st.voice) + " · captions " + (st.captions === false ? "off" : "on") : "Chosen in Video"),
+        h("div", { class: "notice" }, h("strong", { text: "Now: " + STEPS[now].label }), h("span", { text: STEP_INPUTS[STEPS[now].key] })),
+        L.driveFolderUrl ? h("a", { class: "link", href: L.driveFolderUrl, target: "_blank", rel: "noopener", text: "Lesson folder in Drive" }) : null];
+    }
+    $("#side").replaceChildren(...[...body, h("div", { class: "conn" }, h("span", { class: "d " + conn[0] }), h("span", { text: conn[1] }))].filter(Boolean));
+  }
+
+  // ----- brand template panel (one template for every lesson, kept in studio/brand) -----
+  const brandRef = () => S.db.doc("studio/brand");
+
+  async function writeBrand(doc, old) {
+    try { await brandRef().set(doc); }
+    catch { toast("Couldn't save the template. Check your connection and try again."); return false; }
+    if (old && old.assetId && old.assetId !== doc.assetId && S.assets) S.assets.delete(old.assetId).catch(() => {});
+    return true;
+  }
+
+  function useTemplateLink(value) {
+    const m = String(value || "").match(/\/presentation\/d\/([A-Za-z0-9_-]{20,})/);
+    if (!m) { toast("That isn't a Google Slides link. Open your template in Google Slides and copy the address bar."); return; }
+    const job = requestClaude("set_template", null); // inside the click
+    writeBrand({ source: "slides", name: "Google Slides template", slidesId: m[1], slidesUrl: "https://docs.google.com/presentation/d/" + m[1] + "/edit",
+      setAt: Date.now(), status: "requested", message: "", job }, S.brand);
+  }
+
+  function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result).slice(String(r.result).indexOf(",") + 1));
+      r.onerror = () => reject(r.error);
+      r.readAsDataURL(file);
+    });
+  }
+  function uploadError(e) {
+    const c = e && e.code;
+    if (c === "too_large") return "That file is too big. Shrink its images, or paste a Google Slides link instead.";
+    if (c === "quota_or_state") return "This page's storage is full. Remove the current template first.";
+    if (c === "rate_limited") return "Too many uploads at once. Wait a minute and try again.";
+    if (c === "not_granted" || c === "capability_disabled") return "Uploading isn't allowed here. Paste a Google Slides link instead.";
+    return "The upload didn't go through. Try again.";
+  }
+
+  async function uploadTemplate(file) {
+    if (!/\.(pptx|potx)$/i.test(file.name)) { toast("Pick a PowerPoint file (.pptx or .potx)."); return; }
+    if (file.size > MAX_TEMPLATE_BYTES) { toast("That file is over 15 MB. Shrink its images, or paste a Google Slides link instead."); return; }
+    S.brandBusy = true; render();
+    try {
+      // .pptx isn't an accepted asset type, so it's stored as base64 text and decoded by Claude Code.
+      const b64 = await fileToBase64(file);
+      const res = await S.assets.upload(new Blob([b64], { type: "text/plain" }), { type: "text/plain" });
+      const ok = await writeBrand({ source: "pptx", name: file.name.slice(0, 120), assetId: res.id, sizeBytes: file.size, setAt: Date.now(),
+        status: "saved", message: "Claude sets it up the next time it builds slides.",
+        job: { action: "set_template", at: Date.now(), note: "", track: null, state: "queued", via: "queue" } }, S.brand);
+      if (ok) toast("Template uploaded.");
+    } catch (e) { toast(uploadError(e)); }
+    finally { S.brandBusy = false; render(); }
+  }
+
+  function checkTemplate() {
+    const job = requestClaude("set_template", null); // inside the click
+    brandRef().update({ status: "requested", message: "", job }).catch(() => toast("Couldn't send that. Check your connection and try again."));
+  }
+
+  async function removeTemplate() {
+    const old = S.brand;
+    try { await brandRef().delete(); }
+    catch { toast("Couldn't remove the template. Try again."); return; }
+    if (old && old.assetId && S.assets) S.assets.delete(old.assetId).catch(() => {});
+    toast("Template removed. New slides use the default design.");
+  }
+
+  // The saved template's controls, shown inside the Outline step's Slide design choice.
+  function brandPanel() {
+    if (!S.db) return [];
+    const b = S.brand;
+    const linkIn = h("input", { type: "text", id: "tplLink", placeholder: "https://docs.google.com/presentation/d/…", "aria-label": "Google Slides link" });
+    const fileIn = h("input", { type: "file", id: "tplFile", hidden: true, accept: ".pptx,.potx",
+      onchange: (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (f) uploadTemplate(f); } });
+    let current;
+    if (b === undefined) current = h("p", { class: "muted", text: "Loading…" });
+    else if (!b) current = h("div", { class: "tpl" }, h("span", { class: "name", text: "No template yet" }), h("span", { class: "muted", text: "Slides use a clean default design until you add one." }));
+    else current = h("div", { class: "tpl" },
+      h("div", { class: "actions" }, h("span", { class: "name", text: b.name || "Brand template" }), chip(b.status)),
+      b.message ? h("span", { class: b.status === "error" ? null : "muted", style: b.status === "error" ? "color:var(--err)" : null, text: b.message }) : null,
+      h("div", { class: "actions" },
+        b.slidesUrl ? h("a", { class: "link", href: b.slidesUrl, target: "_blank", rel: "noopener", text: "Open" }) : null,
+        b.status === "saved" || b.status === "error" ? h("button", { class: "btn ghost small", type: "button", text: "Check it now", onclick: checkTemplate }) : null,
+        h("button", { class: "btn ghost small", type: "button", text: "Remove", onclick: removeTemplate })));
+    return [
+      h("p", { class: "muted", style: "font-size:.84rem", text: "Your template is saved for every lesson." }),
+      current,
+      S.brandBusy ? h("div", { class: "busy-row" }, h("div", { class: "spin", "aria-hidden": "true" }), "Uploading your template…") : null,
+      h("label", { class: "f" }, b ? "Replace with a Google Slides link" : "Paste a Google Slides link", linkIn),
+      h("div", { class: "actions" }, h("button", { class: "btn ghost small", type: "button", text: "Use this link", disabled: S.brandBusy ? true : null, onclick: () => useTemplateLink(linkIn.value) })),
+      S.assets ? h("div", { class: "or", text: "or" }) : null,
+      S.assets ? h("div", { class: "actions" }, h("button", { class: "btn ghost small", type: "button", text: "Upload a PowerPoint file", disabled: S.brandBusy ? true : null, onclick: () => fileIn.click() }), fileIn) : null,
+      S.assets ? h("p", { class: "muted", style: "font-size:.8rem", text: ".pptx or .potx, up to 15 MB." }) : null,
+    ].filter(Boolean);
+  }
+
+  // ---------- wiring ----------
+  $("#lessonSelect").addEventListener("change", (e) => { if (S.saveTimer && cur()) flushDraft(cur()); selectLesson(e.target.value || null); });
+  $("#newLessonBtn").addEventListener("click", () => { if (S.saveTimer && cur()) flushDraft(cur()); selectLesson(null); setTimeout(() => $("#ideaPrompt")?.focus(), 0); });
+
+  async function refreshCanSend() {
+    if (!S.room) return;
+    try { S.canSend = await S.room.canSendToClaudeSession(); } catch { S.canSend = "off"; }
+    render();
+  }
+
+  async function boot() {
+    render(true);
+    const use = (n) => (window.claude && window.claude.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null));
+    const slowTimer = setTimeout(() => { S.slow = true; render(); }, 10000);
+    const [db, sample, room, assets] = await Promise.all([use("db"), use("sample"), use("room"), use("assets")]);
+    S.sample = sample; S.room = room; S.assets = assets;
+    if (!db) { S.db = false; S.loaded = true; clearTimeout(slowTimer); render(true); return; }
+    S.db = db;
+    db.doc("studio/brand").onSnapshot((snap) => { S.brand = snap.exists ? snap.data() : null; render(); },
+      () => { S.brand = null; render(); });
+    db.doc("studio/catalog").onSnapshot((snap) => { S.catalog = snap.exists ? snap.data() : null; render(); },
+      () => { S.catalog = null; render(); });
+    refreshCanSend();
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshCanSend(); });
+    db.collection("lessons").orderBy("updatedAt", "desc").limit(200).onSnapshot((snap) => {
+      S.lessons = snap.docs.map((d) => d.data());
+      if (!snap.metadata.fromCache) { clearTimeout(slowTimer); S.slow = false; }
+      if (!S.loaded) {
+        S.loaded = true;
+        const remembered = store.get("ls.current");
+        if (remembered && S.lessons.some((l) => l.id === remembered)) S.currentId = remembered;
+        else if (S.lessons[0] && S.lessons[0].stage !== "published") S.currentId = S.lessons[0].id;
+      }
+      render();
+    }, () => { clearTimeout(slowTimer); S.loaded = true; toast("Couldn't load your lessons. Reopen the page to try again."); render(true); });
+  }
+  boot();
+})();
+</script>
+
+</body></html>

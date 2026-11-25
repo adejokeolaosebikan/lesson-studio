@@ -1,0 +1,181 @@
+// One door for all AI calls. AI_PROVIDER=mock (default) returns canned answers, so the whole app works with no keys.
+// AI_PROVIDER=anthropic is connected in phase 2, once an API key exists.
+import { anthropicProvider } from "@/lib/ai/anthropic";
+import { AIUserError } from "@/lib/ai/errors";
+import { openAICompatibleProvider } from "@/lib/ai/openai-compatible";
+import { clampPlan, ideaProblems, planProblems, planScore, repairPrompt } from "@/lib/ai/validate";
+import type { DesignKind } from "@/lib/designs";
+import { slideCount, targetWords, words, type LessonSettings } from "@/lib/timing";
+import {
+  applyFit, fitPrompt, ideasPrompt, normalizePlan, normalizeProposals, normalizeRevision, planPrompt, revisePrompt, scriptFits,
+  type Plan, type PlanPromptInput, type Proposal, type RevisePromptInput, type Section,
+} from "@/lib/ai/prompts";
+
+const MOCK_ROTATION: DesignKind[] = ["cards", "steps", "columns"];
+
+export type AIRequest =
+  | { kind: "ideas"; prompt: string; idea: string }
+  | { kind: "plan"; prompt: string; title: string; settings: Pick<LessonSettings, "durationSec" | "speed"> }
+  | { kind: "fit"; prompt: string; sections: Section[] }
+  | { kind: "revise"; prompt: string; section: Section; instruction: string; selectedText?: string };
+
+export interface AIProvider {
+  readonly name: string;
+  json(req: AIRequest, opts?: { signal?: AbortSignal }): Promise<unknown>;
+}
+
+// ---------- mock ----------
+
+const filler = (n: number, seed: string) => {
+  const base = `${seed} is easier when you break it into small steps you can try today and then repeat until it feels natural`.split(" ").filter(Boolean);
+  return Array.from({ length: n }, (_, i) => base[i % base.length]).join(" ").trim() + ".";
+};
+
+/**
+ * Stand-in for a real edit. It makes a small, visible change so the accept/dismiss flow can be tested:
+ * "shorter" or "trim" cuts the voiceover by about a third; anything else notes the request at the end of it.
+ */
+export function mockRevise(section: Section, instruction: string, selectedText?: string): Section {
+  const ws = section.narration.split(/\s+/).filter(Boolean);
+  const shorter = /short|trim|cut|concise|less/i.test(instruction);
+  const narration = shorter
+    ? ws.slice(0, Math.max(5, Math.round(ws.length * 0.65))).join(" ").replace(/[,;:]$/, "") + "."
+    : `${section.narration} (Changed as asked: ${instruction.trim().slice(0, 80)}.)`;
+  const heading = selectedText && section.heading.includes(selectedText) ? section.heading.replace(selectedText, selectedText.toUpperCase()) : section.heading;
+  return { ...section, heading, narration };
+}
+
+export const mockProvider: AIProvider = {
+  name: "mock",
+  async json(req) {
+    if (req.kind === "ideas") {
+      const topic = req.idea.trim().replace(/\s+/g, " ").slice(0, 60);
+      const angles = ["a single worked example", "a common mistake and its fix", "a quick checklist"];
+      return angles.map((a, i): Proposal => ({
+        title: `${topic.split(" ").slice(0, 5).join(" ")} (${["example", "mistake", "checklist"][i]})`,
+        hook: `Here is the one thing about ${topic.toLowerCase()} that most people miss.`,
+        objective: `After this lesson, the learner can apply ${topic.toLowerCase()} in their own work.`,
+        audience: "People new to the topic",
+        angle: `Teaches it through ${a}.`,
+      }));
+    }
+    if (req.kind === "plan") {
+      const n = slideCount(req.settings.durationSec);
+      const perSlide = Math.round(targetWords(req.settings, n) / n);
+      const sections: Section[] = Array.from({ length: n }, (_, i) => {
+        const narration = filler(perSlide, req.title);
+        if (i === 0) return { design: "cover", heading: req.title, points: ["A short lesson you can use today."], subtitle: "A short lesson you can use today.", narration };
+        if (i === n - 1) return { design: "bullets", heading: "Recap", points: ["Start small", "Be specific", "Try it this week"], narration };
+        const design = MOCK_ROTATION[(i - 1) % MOCK_ROTATION.length];
+        const unit = design === "cards" ? 3 : design === "steps" ? 4 : 2;
+        return {
+          design, heading: `Point ${i}`, subtitle: "What to know", points: [],
+          cards: Array.from({ length: unit }, (_, k) => ({ title: `Idea ${k + 1}`, body: `A specific, useful detail for idea ${k + 1}.`, items: ["First point", "Second point", "Third point"] })),
+          narration,
+        };
+      });
+      return { title: req.title, objective: "Mock objective", assumptions: [], sections };
+    }
+    if (req.kind === "revise") return mockRevise(req.section, req.instruction, req.selectedText);
+    // fit: leave the narrations as they are
+    return req.sections.map((s) => s.narration);
+  },
+};
+
+// ---------- selection ----------
+
+/** Ready-made settings for services that speak the OpenAI-style API. A model is only preset where I'm confident of it. */
+const PRESETS: Record<string, { label: string; baseUrl: string; model?: string; keyOptional?: boolean }> = {
+  groq: { label: "Groq", baseUrl: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-120b" },
+  gemini: { label: "Gemini", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai" },
+  openrouter: { label: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1" },
+  ollama: { label: "Ollama", baseUrl: "http://localhost:11434/v1", keyOptional: true },
+  "openai-compatible": { label: "This AI service", baseUrl: "" },
+};
+
+export function getProvider(): AIProvider {
+  // Pasted settings often carry a stray space or newline; every value is trimmed before it is used.
+  const env = (name: string) => process.env[name]?.trim() ?? "";
+  const which = env("AI_PROVIDER") || "mock";
+  if (which === "mock") return mockProvider;
+  if (which === "anthropic") {
+    if (!env("ANTHROPIC_API_KEY")) throw new AIUserError("The AI key isn't set up yet. Add ANTHROPIC_API_KEY to web/.env.local and restart the app.");
+    return anthropicProvider();
+  }
+
+  const preset = PRESETS[which];
+  if (!preset) throw new AIUserError(`AI_PROVIDER=${which} isn't a known setting. Use mock, anthropic, groq, gemini, openrouter, ollama or openai-compatible.`);
+  const baseUrl = env("AI_BASE_URL") || preset.baseUrl;
+  const model = env("AI_MODEL") || preset.model;
+  const apiKey = env("AI_API_KEY") || undefined;
+  if (!baseUrl) throw new AIUserError("Set AI_BASE_URL in web/.env.local, for example https://api.groq.com/openai/v1.");
+  if (!model) throw new AIUserError(`Set AI_MODEL in web/.env.local. ${preset.label} needs a model name.`);
+  if (!apiKey && !preset.keyOptional) throw new AIUserError("The AI key isn't set up yet. Add AI_API_KEY to web/.env.local and restart the app.");
+  return openAICompatibleProvider({ name: which, baseUrl, model, apiKey });
+}
+
+// ---------- high-level helpers used by the app ----------
+
+/** A record of what happened inside one helper, for the test script. Optional everywhere. */
+export type Trace = { calls: number; firstProblems: string[]; finalProblems: string[]; repaired: boolean; fitted: boolean };
+export const newTrace = (): Trace => ({ calls: 0, firstProblems: [], finalProblems: [], repaired: false, fitted: false });
+
+const usableIdeas = (ideas: Proposal[]) => ideas.filter((p) => p.title.trim() && p.title !== "Untitled" && p.hook.trim());
+
+/** Three ideas. If the answer is short or incomplete, the model is asked once to fix it. */
+export async function proposeIdeas(ai: AIProvider, idea: string, previous: Proposal[] = [], feedback = "", trace?: Trace): Promise<Proposal[]> {
+  const prompt = ideasPrompt(idea, previous, feedback);
+  const ask = (p: string) => { if (trace) trace.calls++; return ai.json({ kind: "ideas", idea, prompt: p }); };
+
+  const raw = await ask(prompt);
+  let ideas = normalizeProposals(raw);
+  const problems = ideaProblems(ideas);
+  if (trace) trace.firstProblems = problems;
+  if (problems.length) {
+    if (trace) trace.repaired = true;
+    const fixed = normalizeProposals(await ask(repairPrompt(prompt, raw, problems)));
+    if (ideaProblems(fixed).length < problems.length) ideas = fixed; // only if it really is better
+  }
+  if (trace) trace.finalProblems = ideaProblems(ideas);
+  return usableIdeas(ideas);
+}
+
+/**
+ * The outline and script. Checked against the lesson rules; if it breaks any, the model is told exactly what and
+ * asked once to fix it; then the voiceover length is fitted, and anything still over a limit is trimmed in code.
+ */
+export async function writePlan(ai: AIProvider, input: PlanPromptInput, trace?: Trace): Promise<Plan | null> {
+  const title = input.proposal.title ?? "Untitled lesson";
+  const prompt = planPrompt(input);
+  const ask = (p: string) => { if (trace) trace.calls++; return ai.json({ kind: "plan", title, settings: input.settings, prompt: p }); };
+
+  const raw = await ask(prompt);
+  let plan = normalizePlan(raw, title);
+  const problems = plan ? planProblems(plan, input.settings) : ["Your answer was not the lesson JSON in the expected shape."];
+  if (trace) trace.firstProblems = problems;
+  if (problems.length) {
+    if (trace) trace.repaired = true;
+    const fixed = normalizePlan(await ask(repairPrompt(prompt, raw, problems)), title);
+    if (fixed && (!plan || planScore(fixed, input.settings) < planScore(plan, input.settings))) plan = fixed; // only if it really is better
+  }
+  if (!plan) return null;
+
+  if (!scriptFits(plan.sections, input.settings)) {
+    if (trace) { trace.fitted = true; trace.calls++; }
+    plan = { ...plan, sections: applyFit(plan.sections, await ai.json({ kind: "fit", sections: plan.sections, prompt: fitPrompt(plan.sections, input.settings) })) };
+  }
+  plan = clampPlan(plan);
+  if (trace) trace.finalProblems = planProblems(plan, input.settings);
+  return plan;
+}
+
+export const totalWords = (p: Plan) => p.sections.reduce((a, s) => a + words(s.narration), 0);
+
+/** Asks the AI to change one slide. Returns the proposed slide, or null if the answer was unusable. */
+export async function reviseSlide(ai: AIProvider, input: RevisePromptInput): Promise<Section | null> {
+  const ask = (prompt: string) => ai.json({ kind: "revise", section: input.section, instruction: input.instruction, selectedText: input.selectedText, prompt });
+  let revised = normalizeRevision(await ask(revisePrompt(input)), input.section);
+  if (!revised) revised = normalizeRevision(await ask(`${revisePrompt(input)}\n\nReply with only ONE JSON object for the slide. No other text.`), input.section);
+  if (!revised) return null;
+  return clampPlan({ title: "", objective: "", sections: [revised] }).sections[0]; // never let an edit break the design limits
+}
