@@ -1,24 +1,34 @@
 "use client";
 
+import { ArrowUp, Circle, Plus, Redo2, SlidersHorizontal, Square, Type, Undo2 } from "lucide-react";
 import { memo, useActionState, useEffect, useRef, useState, useTransition } from "react";
 import type { FormState } from "@/app/(app)/lessons/actions";
-import { approveSlides, askForChange, resolveChange, restoreVersion, saveSlides } from "@/app/(app)/lessons/slide-actions";
+import { approveSlides, askForChange, resolveChange, restoreVersion, saveSlides, setLessonTemplate } from "@/app/(app)/lessons/slide-actions";
+import EditableSlide from "@/components/slide/EditableSlide";
 import Slide from "@/components/slide/Slide";
+import AskPopover from "@/components/slide/AskPopover";
+import PropertiesPanel from "@/components/slide/PropertiesPanel";
 import SlideFields, { fieldId, input, label, small } from "@/components/SlideFields";
 import SubmitButton from "@/components/SubmitButton";
 import type { Plan, Section } from "@/lib/ai/prompts";
 import { meterState } from "@/lib/outline";
-import { diffSections, moveItem } from "@/lib/slides-edit";
+import { describeElement, hiddenKeys, stepScale, type ElementStyle } from "@/lib/element-style";
+import { MAX_EXTRAS, extraKey, newExtra, type ExtraType, type ShapeKind } from "@/lib/extras";
+import { addExtra, applyInline, applyRevision, applyStyle, removeExtra, diffSections, moveItem, stylingOf, withBackground, withStyling, type InlineTarget, type Styling } from "@/lib/slides-edit";
 import type { CommentRow, SlidesResult, VersionRow } from "@/lib/slides-types";
+import { DEFAULT_THEME, type Theme } from "@/lib/theme";
 import { fmt, slideTimecodes, tc, words, type SpeedId } from "@/lib/timing";
 
 const btn = "rounded-xl border border-line bg-white px-3 py-1.5 text-xs font-semibold transition hover:bg-blue-soft disabled:cursor-not-allowed disabled:opacity-50";
+/** The time, read from a function outside the component: it is only used inside click handlers, never while drawing. */
+const clock = () => Date.now();
 const MAX_SLIDES = 8;
+const bar = "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-semibold transition hover:bg-blue-soft disabled:cursor-not-allowed disabled:opacity-45";
 
-const Thumb = memo(function Thumb({ section, page }: { section: Section; page: number }) {
+const Thumb = memo(function Thumb({ section, page, theme }: { section: Section; page: number; theme: Theme }) {
   return (
     <div className="pointer-events-none overflow-hidden rounded-lg border border-line">
-      <Slide content={section} page={page} />
+      <Slide content={section} page={page} theme={theme} />
     </div>
   );
 });
@@ -29,13 +39,32 @@ function Time({ iso }: { iso: string }) {
 }
 
 export default function SlidesEditor({
-  lessonId, plan, durationSec, speed, comments: c0, versions: v0,
-}: { lessonId: string; plan: Plan; durationSec: number; speed: SpeedId; comments: CommentRow[]; versions: VersionRow[] }) {
+  lessonId, plan, durationSec, speed, comments: c0, versions: v0, theme = DEFAULT_THEME, templates = null, templateId = null,
+}: {
+  lessonId: string; plan: Plan; durationSec: number; speed: SpeedId; comments: CommentRow[]; versions: VersionRow[];
+  /** The look this lesson is drawn with. */
+  theme?: Theme;
+  /** The person's saved templates, or null when templates aren't set up yet. */
+  templates?: { id: string; name: string }[] | null;
+  templateId?: string | null;
+}) {
   const [sections, setSections] = useState<Section[]>(plan.sections);
   const [ids, setIds] = useState<number[]>(() => plan.sections.map((_, i) => i));
   const nextId = useRef(plan.sections.length);
   const [sel, setSel] = useState(0);
   const [reveal, setReveal] = useState(99);
+  const [fieldsKey, setFieldsKey] = useState(0);
+  const [selectedEl, setSelectedEl] = useState<string | null>(null);
+  const [selSize, setSelSize] = useState<{ w: number; h: number } | null>(null);
+  const [showThumbs, setShowThumbs] = useState(true);
+  const [showPanel, setShowPanel] = useState(true);
+  const [zoom, setZoom] = useState(100);
+  const [askOpen, setAskOpen] = useState(false);
+  const [askQuote, setAskQuote] = useState(""); // what the comment box says it is about (read when it opens)
+  // Undo history for styling only (typing has the browser's own undo). Each entry is one slide's styling before a change.
+  type Snap = { i: number; styling: Styling };
+  const [past, setPast] = useState<Snap[]>([]);
+  const [future, setFuture] = useState<Snap[]>([]);
   const [comments, setComments] = useState(c0);
   const [versions, setVersions] = useState(v0);
   const [save, setSave] = useState<"saved" | "saving" | "error">("saved");
@@ -68,6 +97,8 @@ export default function SlidesEditor({
   const index = sections.indexOf(s);
   const here = comments.filter((c) => c.slide_index === index);
   const proposals = here.filter((c) => c.status === "open" && c.patch);
+  const pending = proposals[0];
+  const preview = pending?.patch ? applyRevision(s, pending.patch) : null;
   const anyOpen = comments.some((c) => c.status === "open" && c.patch);
   const cardCount = s.cards?.length ?? 0;
 
@@ -76,6 +107,7 @@ export default function SlidesEditor({
     if (res.error) { setMessage(res.error); return; }
     setMessage(null);
     if (res.sections) {
+      setPast([]); setFuture([]); setSelectedEl(null);
       lastSaved.current = JSON.stringify(res.sections);
       setSections(res.sections);
       setIds(res.sections.map(() => nextId.current++));
@@ -85,44 +117,118 @@ export default function SlidesEditor({
     if (res.versions) setVersions(res.versions);
   };
 
-  const select = (i: number) => { setSel(i); setReveal(99); setSelectedText(""); setMessage(null); };
+  const select = (i: number) => { setSel(i); setReveal(99); setSelectedText(""); setMessage(null); setSelectedEl(null); };
   const lockedHint = anyOpen ? "Accept or dismiss the suggestions first" : undefined;
 
   const move = (to: number) => {
+    setPast([]); setFuture([]);
     setSections((a) => moveItem(a, index, to));
     setIds((a) => moveItem(a, index, to));
     setSel(Math.max(0, Math.min(sections.length - 1, to)));
   };
   const remove = () => {
+    setPast([]); setFuture([]); setSelectedEl(null);
     setSections((a) => a.filter((_, j) => j !== index));
     setIds((a) => a.filter((_, j) => j !== index));
     setSel(Math.max(0, index - 1));
   };
   const add = () => {
+    setPast([]); setFuture([]);
     setSections((a) => [...a, { design: "bullets", heading: "New slide", points: [], narration: "" }]);
     setIds((a) => [...a, nextId.current++]);
     setSel(sections.length);
     setReveal(99);
   };
 
-  // Click text on the slide to jump to its field; select text to comment on just that part.
-  const onPreviewClick = (e: React.MouseEvent) => {
-    const path = (e.target as HTMLElement).closest<HTMLElement>("[data-path]")?.dataset.path;
-    if (!path) return;
-    const el = document.getElementById(fieldId(index, path));
-    if (el) { el.focus(); el.scrollIntoView({ block: "center", behavior: "smooth" }); }
+  // Styling an element (colour, size, icon, hide, position). A run of quick changes to the same element (dragging a colour
+  // picker, typing a number) counts as one undo step.
+  const lastRecord = useRef<{ key: string; at: number }>({ key: "", at: 0 });
+  const record = () => { setPast((h) => [...h.slice(-49), { i: index, styling: stylingOf(s) }]); setFuture([]); };
+  const restyle = (key: string, p: Partial<ElementStyle> | null) => {
+    const next = applyStyle(s, key, p);
+    if (next === s) return;
+    const now = clock();
+    if (lastRecord.current.key !== key || now - lastRecord.current.at > 700) record();
+    lastRecord.current = { key, at: now };
+    setSections((a) => a.map((x, j) => (j === index ? next : x)));
   };
+  // Moving and resizing: one undo step for the whole drag, then live changes that don't each record their own.
+  const startStyle = () => { record(); lastRecord.current = { key: "", at: 0 }; };
+  const liveStyle = (key: string, p: Partial<ElementStyle>) => setSections((a) => a.map((x, j) => (j === index ? applyStyle(x, key, p) : x)));
+  const setBackground = (hex: string | null) => {
+    const next = withBackground(s, hex);
+    if (next === s) return;
+    const now = clock();
+    if (lastRecord.current.key !== "background" || now - lastRecord.current.at > 700) record();
+    lastRecord.current = { key: "background", at: now };
+    setSections((a) => a.map((x, j) => (j === index ? next : x)));
+  };
+  const resetAllStyling = () => { record(); setSections((a) => a.map((x, j) => (j === index ? withStyling(x, { overrides: undefined, background: undefined, extras: x.extras }) : x))); };
+  // Adding and deleting text boxes and shapes. Each is one undo step.
+  const addNew = (type: ExtraType, shape?: ShapeKind) => {
+    const extra = newExtra(type, (s.extras ?? []).map((e) => e.id), undefined, shape);
+    record();
+    setSections((a) => a.map((x, j) => (j === index ? addExtra(x, extra) : x)));
+    setSelectedEl(extraKey(extra));
+  };
+  const removeKey = (key: string) => {
+    record();
+    setSections((a) => a.map((x, j) => (j === index ? removeExtra(x, key) : x)));
+    setSelectedEl(null);
+  };
+  // Switching template changes the look of every slide (and the video). The page reloads with the new look.
+  const changeTemplate = (id: string | null) =>
+    startWork(async () => {
+      const res = await setLessonTemplate(lessonId, id);
+      if (res.error) setMessage(res.error);
+    });
+  const undo = () => {
+    const snap = past[past.length - 1];
+    if (!snap || !sections[snap.i]) return;
+    setPast((h) => h.slice(0, -1));
+    setFuture((f) => [...f, { i: snap.i, styling: stylingOf(sections[snap.i]) }]);
+    setSections((a) => a.map((x, j) => (j === snap.i ? withStyling(x, snap.styling) : x)));
+    setSel(snap.i);
+    setSelectedEl(null);
+  };
+  const redo = () => {
+    const snap = future[future.length - 1];
+    if (!snap || !sections[snap.i]) return;
+    setFuture((f) => f.slice(0, -1));
+    setPast((h) => [...h, { i: snap.i, styling: stylingOf(sections[snap.i]) }]);
+    setSections((a) => a.map((x, j) => (j === snap.i ? withStyling(x, snap.styling) : x)));
+    setSel(snap.i);
+    setSelectedEl(null);
+  };
+
+  // Typing directly on the slide changes that one piece of text in the data, so the thumbnails, the fields below, the
+  // length meter and the autosave all follow. (EditableSlide keeps React from redrawing the slide under the cursor.)
+  const onInlineEdit = (t: InlineTarget, text: string) => setSections((a) => a.map((x, j) => (j === index ? applyInline(x, t, text, false) : x)));
+  const onInlineFinish = (t: InlineTarget, text: string) => {
+    setSections((a) => a.map((x, j) => (j === index ? applyInline(x, t, text, true) : x)));
+    setFieldsKey((k) => k + 1); // the multi-line boxes below the slide keep their own text: make them show this change
+  };
+
+  // Select words on the slide to ask for a change to just that part.
   const onPreviewSelect = () => {
     const selection = window.getSelection();
     const text = selection?.toString().trim() ?? "";
     if (text && selection?.anchorNode && previewRef.current?.contains(selection.anchorNode)) setSelectedText(text.slice(0, 300));
   };
 
+  // "Ask the AI": what the person selected gives the AI its focus: highlighted words, else the selected element's text,
+  // else the element's name. With nothing selected the whole slide is the subject.
+  const askAbout = () => {
+    if (selectedText) return selectedText;
+    if (!selectedEl) return "";
+    const text = previewRef.current?.querySelector("[data-selected]")?.textContent?.trim();
+    return text || describeElement(selectedEl).label;
+  };
   const ask = () =>
     startWork(async () => {
-      const res = await askForChange(lessonId, index, instruction, selectedText);
+      const res = await askForChange(lessonId, index, instruction, askAbout());
       take(res);
-      if (!res.error) { setInstruction(""); setSelectedText(""); }
+      if (!res.error) { setInstruction(""); setSelectedText(""); setAskOpen(false); }
     });
   const resolve = (id: string, accept: boolean) => startWork(async () => take(await resolveChange(lessonId, id, accept)));
   const restore = (id: string) => startWork(async () => take(await restoreVersion(lessonId, id)));
@@ -132,7 +238,7 @@ export default function SlidesEditor({
       <div className="grid gap-1">
         <p className="text-xs font-semibold uppercase tracking-wider text-muted">Step 3 · Slides</p>
         <h2 className="text-2xl font-extrabold">Your slides</h2>
-        <p className="text-muted">Click text on a slide to edit it, or select some and ask for a change.</p>
+        <p className="text-muted">Type directly on a slide, or select some text and ask the AI to change it.</p>
         <p className="text-sm text-muted" role="status">
           {save === "saving" ? "Saving…" : save === "error" ? <span className="font-semibold text-[#b0281f]">Couldn&apos;t save. Check your connection.</span> : "All changes saved"}
           {" · "}Video length <strong className="tabular-nums">{fmt(meter.autoSec)}</strong> of {fmt(meter.targetSec)}
@@ -140,23 +246,23 @@ export default function SlidesEditor({
         </p>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[170px_minmax(0,1fr)]">
+      <div className="grid gap-5">
         {/* filmstrip */}
-        <div className="hide-scrollbar -mx-1 flex gap-3 overflow-x-auto px-1 pb-1 lg:mx-0 lg:grid lg:content-start lg:overflow-visible lg:px-0" role="list" aria-label="Slides">
+        {showThumbs && <div className="hide-scrollbar -mx-1 flex gap-3 overflow-x-auto px-1 pb-1" role="list" aria-label="Slides">
           {sections.map((sec, i) => (
             <button
               key={ids[i]} type="button" role="listitem" onClick={() => select(i)} aria-current={i === index}
-              className={`w-40 shrink-0 rounded-xl p-1.5 text-left transition lg:w-auto ${i === index ? "bg-blue-soft ring-2 ring-blue" : "hover:bg-blue-soft/60"}`}
+              className={`w-36 shrink-0 rounded-xl p-1.5 text-left transition ${i === index ? "bg-blue-soft ring-2 ring-blue" : "hover:bg-blue-soft/60"}`}
             >
-              <Thumb section={sec} page={i + 1} />
+              <Thumb section={sec} page={i + 1} theme={theme} />
               <span className="mt-1 flex items-center justify-between text-xs font-semibold text-muted">
                 <span>{i + 1}</span>
                 {comments.some((c) => c.slide_index === i && c.status === "open" && c.patch) && <span className="rounded-full bg-blue px-2 py-0.5 text-[10px] text-white">suggestion</span>}
               </span>
             </button>
           ))}
-          <button type="button" disabled={busy || sections.length >= MAX_SLIDES} onClick={add} className={btn + " w-40 shrink-0 self-start lg:w-auto"}>Add a slide</button>
-        </div>
+          <button type="button" disabled={busy || sections.length >= MAX_SLIDES} onClick={add} className={btn + " w-36 shrink-0 self-start"}>Add a slide</button>
+        </div>}
 
         {/* selected slide */}
         <div className="grid min-w-0 content-start gap-5">
@@ -169,11 +275,91 @@ export default function SlidesEditor({
             <button type="button" className={btn} disabled={busy || anyOpen || sections.length <= 2} title={lockedHint} onClick={remove}>Remove</button>
           </div>
 
-          <div
-            ref={previewRef} onClick={onPreviewClick} onMouseUp={onPreviewSelect} onKeyUp={onPreviewSelect}
-            className="cursor-text select-text overflow-hidden rounded-2xl border border-line card-shadow [&_[data-path]]:rounded [&_[data-path]]:transition-colors hover:[&_[data-path]]:bg-blue/10"
-          >
-            <Slide content={s} reveal={reveal} page={index + 1} />
+          <div className={`grid items-start gap-4 ${showPanel ? "xl:grid-cols-[minmax(0,1fr)_300px]" : ""}`}>
+            <div className="grid gap-3 rounded-3xl bg-[#ececec] p-3 sm:p-4" aria-label="Slide canvas">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1 rounded-2xl bg-white p-1 shadow-sm" role="toolbar" aria-label="Slides">
+                  <button type="button" className={bar} disabled={busy || sections.length >= MAX_SLIDES} onClick={add}><Plus size={16} aria-hidden /> Add slide</button>
+                  <details className="relative">
+                    <summary className={bar + " cursor-pointer list-none"}>View <span aria-hidden>▾</span></summary>
+                    <div className="absolute left-0 top-full z-20 mt-1 grid min-w-48 gap-0.5 rounded-2xl border border-line bg-white p-1.5 shadow-lg">
+                      <label className="flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-blue-soft"><input type="checkbox" checked={showThumbs} onChange={(e) => setShowThumbs(e.target.checked)} className="accent-blue" /> Slide thumbnails</label>
+                      <label className="flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-blue-soft"><input type="checkbox" checked={showPanel} onChange={(e) => setShowPanel(e.target.checked)} className="accent-blue" /> Properties panel</label>
+                    </div>
+                  </details>
+                  <span aria-hidden className="mx-1 h-5 w-px bg-line" />
+                  <button type="button" className={bar} disabled={busy || past.length === 0} onClick={undo} aria-label="Undo style change"><Undo2 size={16} aria-hidden /></button>
+                  <button type="button" className={bar} disabled={busy || future.length === 0} onClick={redo} aria-label="Redo style change"><Redo2 size={16} aria-hidden /></button>
+                </div>
+                <div className="flex items-center gap-1 rounded-2xl bg-white p-1 shadow-sm">
+                  <button type="button" className={`${bar} ${showPanel ? "bg-blue-soft" : ""}`} aria-pressed={showPanel} aria-label="Properties panel" onClick={() => setShowPanel((v) => !v)}><SlidersHorizontal size={16} aria-hidden /></button>
+                  <select aria-label="Zoom" className="h-9 rounded-xl bg-transparent px-2 text-sm font-semibold outline-none hover:bg-blue-soft" value={zoom} onChange={(e) => setZoom(Number(e.target.value))}>
+                    {[50, 75, 100].map((z) => <option key={z} value={z}>{z}%</option>)}
+                  </select>
+                </div>
+              </div>
+
+              <div className="mx-auto w-full" style={{ maxWidth: `${zoom}%` }}>
+                <div ref={previewRef} onMouseUp={onPreviewSelect} onKeyUp={onPreviewSelect} className="overflow-hidden rounded-xl bg-white shadow-md">
+                  {preview ? (
+                    <Slide content={preview} reveal={reveal} page={index + 1} theme={theme} />
+                  ) : (
+                    <EditableSlide
+                      content={s} reveal={reveal} page={index + 1} theme={theme} selected={selectedEl}
+                      onSelect={(k) => { setSelectedEl(k); setAskOpen(false); setSelectedText(""); }}
+                      onEdit={onInlineEdit} onFinish={onInlineFinish} onStyleStart={startStyle} onStyle={liveStyle} onSize={setSelSize} onRemove={removeKey}
+                      onComment={() => { const a = askAbout(); setAskQuote(selectedEl && a === describeElement(selectedEl).label ? "" : a); setAskOpen(true); }}
+                      popover={askOpen && selectedEl ? (
+                        <AskPopover
+                          where={`Slide ${index + 1} › ${describeElement(selectedEl).label}`} quote={askQuote}
+                          value={instruction} busy={working} error={message} onChange={setInstruction} onSend={ask} onClose={() => setAskOpen(false)}
+                        />
+                      ) : null}
+                    />
+                  )}
+                </div>
+              </div>
+              {pending && preview && (
+                <div role="status" className="flex flex-wrap items-center gap-2 rounded-2xl bg-blue px-4 py-2.5 text-sm text-white shadow-md">
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]"><strong>The AI suggests a change</strong> for “{pending.body}”: {diffSections(s, pending.patch!).map((d) => d.label).join(", ") || "no visible change"}</span>
+                  <button type="button" disabled={busy} onClick={() => resolve(pending.id, true)} className="rounded-xl bg-white px-4 py-1.5 font-bold text-blue transition hover:bg-blue-soft disabled:opacity-60">Accept</button>
+                  <button type="button" disabled={busy} onClick={() => resolve(pending.id, false)} className="rounded-xl border border-white/60 px-4 py-1.5 font-bold transition hover:bg-white/10 disabled:opacity-60">Dismiss</button>
+                </div>
+              )}
+              <div className="mx-auto flex items-center gap-1 rounded-2xl bg-white p-1 shadow-sm" role="toolbar" aria-label="Add to this slide">
+                <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addNew("text")}><Type size={16} aria-hidden /> Text</button>
+                <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addNew("shape", "rect")}><Square size={16} aria-hidden /> Box</button>
+                <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addNew("shape", "ellipse")}><Circle size={16} aria-hidden /> Circle</button>
+              </div>
+              <form
+                onSubmit={(e) => { e.preventDefault(); if (instruction.trim() && !busy && !pending) ask(); }}
+                className="mx-auto flex w-full max-w-xl items-center gap-2 rounded-2xl bg-white p-1.5 pl-4 shadow-sm"
+              >
+                {selectedText && <span className="max-w-40 truncate rounded-lg bg-blue-soft px-2 py-1 text-xs font-semibold" title={selectedText}>“{selectedText}”</span>}
+                <input
+                  value={instruction} onChange={(e) => setInstruction(e.target.value)} disabled={busy || Boolean(pending)} maxLength={1000} aria-label="Describe a change for the AI"
+                  placeholder={selectedEl ? `Describe a change to ${describeElement(selectedEl).label.toLowerCase()}` : "Describe a change"} className="min-w-0 flex-1 bg-transparent py-2 text-sm outline-none"
+                />
+                <button type="submit" disabled={busy || Boolean(pending) || !instruction.trim()} aria-label="Send to the AI" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-blue text-white transition hover:bg-blue-deep disabled:opacity-50">
+                  {working ? <span aria-hidden className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> : <ArrowUp size={18} aria-hidden />}
+                </button>
+              </form>
+              {message && !askOpen && <p role="alert" className="mx-auto w-full max-w-xl rounded-2xl bg-[#fde8e6] px-4 py-3 text-sm text-[#b0281f]">{message}</p>}
+              <p className={small}>Click an element to select it. Drag to move, use the handles to resize, click again to type. Arrow keys nudge, Delete hides.</p>
+            </div>
+
+            {showPanel && (
+              <PropertiesPanel
+                selected={selectedEl} style={selectedEl ? s.overrides?.[selectedEl] : undefined} size={selSize} background={s.background}
+                hidden={hiddenKeys(s.overrides)} hasStyling={Boolean(s.overrides || s.background)} disabled={busy} theme={theme}
+                templates={templates} templateId={templateId} onTemplate={changeTemplate}
+                onStyle={(p) => selectedEl && restyle(selectedEl, p)}
+                onSize={(d) => selectedEl && restyle(selectedEl, { scale: stepScale(s.overrides?.[selectedEl]?.scale, d) })}
+                onReset={() => { if (selectedEl) restyle(selectedEl, null); }}
+                onShow={(k) => restyle(k, { hidden: undefined })}
+                onResetAll={resetAllStyling} onBackground={setBackground} onRemove={removeKey}
+              />
+            )}
           </div>
 
           {cardCount > 1 && (
@@ -184,67 +370,19 @@ export default function SlidesEditor({
             </label>
           )}
 
-          {/* ask for a change */}
-          <section className="grid gap-3 rounded-3xl border border-line p-4 sm:p-5" aria-label="Ask for a change">
-            <h3 className="text-base font-bold">Ask Claude to change this slide</h3>
-            {selectedText ? (
-              <p className="flex flex-wrap items-center gap-2 rounded-2xl bg-blue-soft px-3 py-2 text-sm">
-                <span className="text-muted">Selected:</span><span className="font-semibold [overflow-wrap:anywhere]">“{selectedText}”</span>
-                <button type="button" className="ml-auto text-xs font-semibold text-blue hover:underline" onClick={() => setSelectedText("")}>Clear</button>
-              </p>
-            ) : (
-              <p className={small}>Tip: select words on the slide above to focus the change on them.</p>
-            )}
-            <label className={label}>
-              What should change?
-              <textarea
-                rows={2} maxLength={1000} className={input} value={instruction} disabled={busy}
-                placeholder="Example: Make this shorter, or use a workplace example"
-                onChange={(e) => setInstruction(e.target.value)}
-              />
-            </label>
-            {message && <p role="alert" className="rounded-2xl bg-[#fde8e6] px-4 py-3 text-sm text-[#b0281f]">{message}</p>}
-            <div>
-              <button type="button" onClick={ask} disabled={busy || !instruction.trim()} className="inline-flex items-center gap-2 rounded-2xl bg-blue px-5 py-2.5 text-sm font-bold text-white transition hover:bg-blue-deep disabled:cursor-not-allowed disabled:opacity-60">
-                {working && <span aria-hidden className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />}
-                {working ? "Thinking…" : "Suggest a change"}
-              </button>
-            </div>
-
-            {proposals.map((c) => (
-              <div key={c.id} className="grid gap-3 rounded-2xl border border-blue bg-blue-soft/50 p-4">
-                <p className="text-sm"><strong>Suggestion</strong> for “{c.body}”</p>
-                <ul className="grid gap-2 text-sm">
-                  {diffSections(s, c.patch!).map((d) => (
-                    <li key={d.key} className="grid gap-1 rounded-xl bg-white p-3">
-                      <span className={small + " font-semibold uppercase tracking-wide"}>{d.label}</span>
-                      <span className="text-[#8e2a21] line-through decoration-[#b0281f]/50 [overflow-wrap:anywhere]">{d.before}</span>
-                      <span className="text-[#1d7a4c] [overflow-wrap:anywhere]">{d.after}</span>
-                    </li>
-                  ))}
-                  {!diffSections(s, c.patch!).length && <li className="text-muted">This slide already matches the suggestion.</li>}
-                </ul>
-                <div className="flex gap-2">
-                  <button type="button" disabled={busy} onClick={() => resolve(c.id, true)} className="rounded-xl bg-blue px-4 py-2 text-sm font-bold text-white transition hover:bg-blue-deep disabled:opacity-60">Accept</button>
-                  <button type="button" disabled={busy} onClick={() => resolve(c.id, false)} className="rounded-xl border border-line bg-white px-4 py-2 text-sm font-bold transition hover:bg-blue-soft disabled:opacity-60">Dismiss</button>
-                </div>
-              </div>
-            ))}
-
-            {here.some((c) => c.status !== "open") && (
-              <details className="text-sm">
-                <summary className="cursor-pointer font-semibold text-muted">Earlier comments on this slide</summary>
-                <ul className="mt-2 grid gap-1.5">
-                  {here.filter((c) => c.status !== "open").map((c) => (
-                    <li key={c.id} className="flex flex-wrap gap-2 text-muted">
-                      <span className={c.status === "applied" ? "font-semibold text-[#1d7a4c]" : "font-semibold"}>{c.status === "applied" ? "Applied" : "Dismissed"}</span>
-                      <span className="[overflow-wrap:anywhere]">“{c.body}”</span><Time iso={c.created_at} />
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
-          </section>
+          {here.some((c) => c.status !== "open") && (
+            <details className="rounded-2xl border border-line p-4 text-sm">
+              <summary className="cursor-pointer font-semibold">Earlier comments on this slide</summary>
+              <ul className="mt-2 grid gap-1.5">
+                {here.filter((c) => c.status !== "open").map((c) => (
+                  <li key={c.id} className="flex flex-wrap gap-2 text-muted">
+                    <span className={c.status === "applied" ? "font-semibold text-[#1d7a4c]" : "font-semibold"}>{c.status === "applied" ? "Applied" : "Dismissed"}</span>
+                    <span className="[overflow-wrap:anywhere]">“{c.body}”</span><Time iso={c.created_at} />
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
 
           {/* edit by hand */}
           <section className="grid gap-3 rounded-3xl border border-line p-4 sm:p-5" aria-label="Edit this slide">
@@ -254,7 +392,7 @@ export default function SlidesEditor({
               <input id={fieldId(index, "heading")} className={input} value={s.heading} disabled={busy} onChange={(e) => patch({ heading: e.target.value })} />
             </label>
             <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-              <SlideFields key={ids[index]} index={index} section={s} disabled={busy} onChange={patch} />
+              <SlideFields key={ids[index]} index={index} section={s} disabled={busy} onChange={patch} refreshKey={fieldsKey} />
               <label className={label}>
                 <span>Voiceover <span className={small}>{words(s.narration)} words</span></span>
                 <textarea id={fieldId(index, "narration")} rows={9} className={input} value={s.narration} disabled={busy} onChange={(e) => patch({ narration: e.target.value })} />

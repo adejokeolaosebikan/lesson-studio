@@ -170,3 +170,12 @@ def test_srt_numbers_the_captions_and_formats_times():
     out = srt(two_slide_timeline().captions)
     assert out.startswith("1\n00:00:01,")
     assert " --> " in out and "\n\n" in out
+
+
+def test_a_theme_travels_with_every_picture_request():
+    from render.states import State
+
+    plain = State(content={"design": "cards"}, reveal=1, show_note=True, page=2)
+    assert "theme" not in plain.request()
+    themed = State(content={"design": "cards"}, reveal=1, show_note=True, page=2, theme={"name": "Acme"})
+    assert themed.request()["theme"] == {"name": "Acme"}

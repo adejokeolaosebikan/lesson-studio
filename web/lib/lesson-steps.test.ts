@@ -176,3 +176,38 @@ describe("agoLabel and tookLabel", () => {
     expect(tookLabel({ created_at: ago(60), finished_at: ago(59.8) })).toBe("");
   });
 });
+
+import { reopenSlidesReason, viewableStep } from "@/lib/lesson-steps";
+
+describe("viewableStep: which finished step a link may open", () => {
+  const steps = describeLesson({ ...base, stage: "slides", hasPlan: true }).steps; // idea, outline done; slides now
+  it("opens a finished step", () => {
+    expect(viewableStep("idea", steps, "slides")).toBe("idea");
+    expect(viewableStep("outline", steps, "slides")).toBe("outline");
+  });
+  it("never opens the step you are on, or one you haven't reached", () => {
+    expect(viewableStep("slides", steps, "slides")).toBeNull();
+    expect(viewableStep("video", steps, "slides")).toBeNull();
+    expect(viewableStep("published", steps, "slides")).toBeNull();
+  });
+  it("ignores nonsense and missing values, and takes the first of a repeated value", () => {
+    expect(viewableStep(undefined, steps, "slides")).toBeNull();
+    expect(viewableStep("", steps, "slides")).toBeNull();
+    expect(viewableStep("../../etc", steps, "slides")).toBeNull();
+    expect(viewableStep(["idea", "outline"], steps, "slides")).toBe("idea");
+  });
+});
+
+describe("reopenSlidesReason: when approved slides can be edited again", () => {
+  it("allows it on the Video step, before a video exists", () => {
+    expect(reopenSlidesReason("video", false)).toBeNull();
+  });
+  it("says why not while a video is being made, after one exists, and once published", () => {
+    expect(reopenSlidesReason("video", true)).toContain("being made right now");
+    expect(reopenSlidesReason("review", false)).toContain("Make it again");
+    expect(reopenSlidesReason("published", false)).toContain("locked");
+  });
+  it("is never an empty reason (a missing reason would mean 'allowed')", () => {
+    for (const stage of ["idea", "outline", "slides"] as const) expect(reopenSlidesReason(stage, false)).toBeTruthy();
+  });
+});

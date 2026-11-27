@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { Check, Info, PenLine, TriangleAlert } from "lucide-react";
+import type { StepKey } from "@/lib/data";
 import { agoLabel, tookLabel, type NowKind, type StepState } from "@/lib/lesson-steps";
 import type { LessonStatusView } from "@/lib/lessons";
 
@@ -30,24 +32,53 @@ function Icon({ kind, className = "" }: { kind: (typeof BANNER)[NowKind]["icon"]
 
 const DOT: Record<"working" | "done" | "error", string> = { working: "bg-blue animate-pulse", done: "bg-[#1f9d63]", error: "bg-[#b0281f]" };
 
-export default function LessonStatus({ steps, now, activities, logAvailable, nowMs }: LessonStatusView) {
+type Props = LessonStatusView & {
+  /** With these, finished steps become links to a read-only view (`?step=key`); the current step links back to the page. */
+  lessonId?: string;
+  current?: StepKey;
+  /** The finished step being looked at right now, if any. */
+  viewing?: StepKey | null;
+};
+
+export default function LessonStatus({ steps, now, activities, logAvailable, nowMs, lessonId, current, viewing = null }: Props) {
   const b = BANNER[now.kind];
   const latest = activities[0];
+  const base = lessonId ? `/lessons/${lessonId}` : null;
 
   return (
     <section aria-label="Lesson progress" className="grid gap-4 rounded-3xl border border-line bg-white p-4 sm:p-5">
       <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-        {steps.map((s, i) => (
-          <li key={s.key} aria-current={s.state === "now" ? "step" : undefined} className={`flex items-center gap-3 rounded-2xl p-2.5 ${s.state === "now" ? "bg-blue-soft" : ""}`}>
-            <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-bold ${STEP_DOT[s.state]}`}>
-              {s.state === "done" ? <Check size={16} aria-hidden /> : i + 1}
-            </span>
-            <span className="min-w-0 leading-tight">
-              <span className={`block text-sm font-bold ${s.state === "soon" ? "text-muted" : ""}`}>{s.label}</span>
-              <span className={`block text-xs ${s.state === "now" ? "font-semibold text-blue" : "text-muted"}`}>{s.status}</span>
-            </span>
-          </li>
-        ))}
+        {steps.map((s, i) => {
+          const isCurrent = s.key === current;
+          // Only a finished step, or the one you are on, is a link. Steps not reached yet have nothing to show.
+          const href = base && (s.state === "done" || isCurrent) ? (isCurrent ? base : `${base}?step=${s.key}`) : null;
+          const selected = viewing ? s.key === viewing : s.state === "now";
+          const inner = (
+            <>
+              <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-bold ${STEP_DOT[s.state]}`}>
+                {s.state === "done" ? <Check size={16} aria-hidden /> : i + 1}
+              </span>
+              <span className="min-w-0 leading-tight">
+                <span className={`block text-sm font-bold ${s.state === "soon" ? "text-muted" : ""}`}>{s.label}</span>
+                <span className={`block text-xs ${s.state === "now" ? "font-semibold text-blue" : "text-muted"}`}>
+                  {href && s.state === "done" && !isCurrent ? "Done · view" : s.status}
+                </span>
+              </span>
+            </>
+          );
+          const cls = `flex items-center gap-3 rounded-2xl p-2.5 ${selected ? "bg-blue-soft" : ""}`;
+          return (
+            <li key={s.key}>
+              {href ? (
+                <Link href={href} aria-current={selected ? "step" : undefined} className={`${cls} transition-colors hover:bg-blue-soft focus-visible:outline-2 focus-visible:outline-blue`}>
+                  {inner}
+                </Link>
+              ) : (
+                <div aria-current={selected ? "step" : undefined} className={cls}>{inner}</div>
+              )}
+            </li>
+          );
+        })}
       </ol>
 
       <div role="status" aria-live="polite" className={`flex gap-3 rounded-2xl border p-4 ${b.box}`}>

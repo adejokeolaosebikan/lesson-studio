@@ -26,6 +26,10 @@ class FakeStore:
         self._do("get_lesson", lesson_id)
         return self.lesson
 
+    def get_template(self, template_id):
+        self._do("get_template", template_id)
+        return getattr(self, "template", None)
+
     def start_event(self, lesson_id, step, label):
         self._do("start_event", step, label)
         return "E1"
@@ -272,3 +276,46 @@ def test_main_refuses_to_start_without_the_secret_key_and_says_where_to_put_it(m
     assert worker.main() == 2
     out = capsys.readouterr().out
     assert "SUPABASE_SERVICE_ROLE_KEY" in out and "worker.env" in out
+
+
+def test_the_lessons_template_reaches_the_video_maker(tmp_path):
+    """A lesson with settings.templateId is drawn in that template, not the built-in look."""
+    seen = {}
+
+    def spy(plan, out_dir, app_url, token, on_progress=None, **kw):
+        seen["plan"] = plan
+        return fake_render(plan, out_dir, app_url, token, on_progress=on_progress, **kw)
+
+    store = FakeStore(lesson={**LESSON, "settings": {"voice": "v", "templateId": "T1"}})
+    store.template = {"id": "T1", "theme": {"name": "Acme", "colors": {"primary": "#1A73E8"}}}
+    assert process_job(store, JOB, app_url="http://x", token="t", work_root=str(tmp_path), render=spy, log=lambda m: None)
+    assert seen["plan"]["theme"]["name"] == "Acme"
+    assert "get_template" in store.names()
+
+
+def test_a_lesson_without_a_template_gets_no_theme(tmp_path):
+    seen = {}
+
+    def spy(plan, out_dir, app_url, token, on_progress=None, **kw):
+        seen["plan"] = plan
+        return fake_render(plan, out_dir, app_url, token, on_progress=on_progress, **kw)
+
+    store = FakeStore(lesson=LESSON)
+    assert process_job(store, JOB, app_url="http://x", token="t", work_root=str(tmp_path), render=spy, log=lambda m: None)
+    assert "theme" not in seen["plan"]
+    assert "get_template" not in store.names()
+
+
+def test_an_unreadable_template_does_not_stop_the_video(tmp_path):
+    """If the template can't be read (say the table is missing), the video is still made, in the built-in look."""
+    seen = {}
+
+    def spy(plan, out_dir, app_url, token, on_progress=None, **kw):
+        seen["plan"] = plan
+        return fake_render(plan, out_dir, app_url, token, on_progress=on_progress, **kw)
+
+    logs = []
+    store = FakeStore(lesson={**LESSON, "settings": {"templateId": "T1"}}, fail_on={"get_template"})
+    assert process_job(store, JOB, app_url="http://x", token="t", work_root=str(tmp_path), render=spy, log=logs.append)
+    assert "theme" not in seen["plan"]
+    assert any("built-in look" in m for m in logs)

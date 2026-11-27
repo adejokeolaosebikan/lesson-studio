@@ -74,6 +74,10 @@ class SupabaseStore:
         rows = self._call("GET", "/lessons", params={"id": f"eq.{lesson_id}", "limit": "1"}, returning=True)
         return rows[0] if rows else None
 
+    def get_template(self, template_id: str) -> dict | None:
+        rows = self._call("GET", "/templates", params={"id": f"eq.{template_id}", "limit": "1"}, returning=True)
+        return rows[0] if rows else None
+
     def set_stage(self, lesson_id: str, stage: str) -> None:
         self._call("PATCH", "/lessons", params={"id": f"eq.{lesson_id}"}, json={"stage": stage})
 

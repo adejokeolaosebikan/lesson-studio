@@ -136,10 +136,19 @@ def process_job(
         reporter = Reporter(store, job_id, event_id)
         work_dir = os.path.join(work_root, lesson_id)  # per lesson, so recorded voices are reused if the lesson is re-made
 
-        result = render(
-            {"title": plan.get("title") or lesson.get("title") or "", "sections": plan["sections"], "settings": lesson.get("settings") or {}},
-            work_dir, app_url, token, on_progress=reporter,
-        )
+        # The slide template the lesson uses, if any. If it can't be read, the video still gets made in the built-in look.
+        theme = None
+        template_id = (lesson.get("settings") or {}).get("templateId")
+        if template_id:
+            try:
+                theme = (store.get_template(template_id) or {}).get("theme")
+            except StoreError as e:
+                log(f"  (couldn't read the slide template, using the built-in look: {e})")
+
+        video_plan = {"title": plan.get("title") or lesson.get("title") or "", "sections": plan["sections"], "settings": lesson.get("settings") or {}}
+        if theme:
+            video_plan["theme"] = theme
+        result = render(video_plan, work_dir, app_url, token, on_progress=reporter)
 
         store.update_job(job_id, progress=0.98, message="Saving the video")
         storage_path = f"{owner_id}/{lesson_id}/{job_id}.mp4"

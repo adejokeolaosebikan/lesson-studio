@@ -101,7 +101,7 @@ export default function LessonTabs({ lesson }: { lesson: Lesson }) {
 
         {tab === "Comments" && (
           <p className="rounded-2xl bg-blue-soft p-5 text-sm text-muted">
-            Highlight text on a slide and leave a comment. Claude will suggest a change you can accept or undo. Nothing here yet.
+            Highlight text on a slide and leave a comment. The AI will suggest a change you can accept or undo. Nothing here yet.
           </p>
         )}
       </div>

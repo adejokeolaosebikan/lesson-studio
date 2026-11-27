@@ -2,6 +2,9 @@
 // Same shape the artifact's `designs` used, so prompts and editor limits work from this one table.
 // Word limits are first estimates from the template's text box sizes; calibrate them by rendering.
 
+import type { Overrides } from "@/lib/element-style";
+import type { Extra } from "@/lib/extras";
+
 export type DesignKind = "columns" | "steps" | "cards" | "checklists" | "numbered-list";
 
 export type Card = { title?: string; body?: string; items?: string[]; tag?: string };
@@ -14,6 +17,12 @@ export type SlideContent = {
   note?: string;
   points?: string[]; // fallback bullets
   narration?: string;
+  /** Per-element styling the user applied in the editor (colour, size, icon, position). See lib/element-style.ts. */
+  overrides?: Overrides;
+  /** The slide's background colour (a 6-digit hex), when the user changed it from the template's white. */
+  background?: string;
+  /** Text boxes, shapes and images the user added on top of the layout. See lib/extras.ts. */
+  extras?: Extra[];
 };
 
 export type DesignSpec = {

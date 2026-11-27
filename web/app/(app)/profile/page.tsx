@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { TopBar } from "@/components/ui";
 import { signOut } from "@/app/(auth)/actions";
 import { displayName, getSession } from "@/lib/supabase/server";
@@ -18,7 +19,10 @@ async function Account() {
         </div>
       </div>
       <ul className="grid gap-3">
-        {["Account details", "Brand kit (logo, colours, font)", "Default voice and captions", "Connected Google Drive"].map((x) => (
+        <li>
+          <Link href="/templates" className="block rounded-2xl border border-line p-4 font-semibold transition hover:bg-blue-soft">Slide templates (logo, colours, fonts)</Link>
+        </li>
+        {["Account details", "Default voice and captions", "Connected Google Drive"].map((x) => (
           <li key={x} className="rounded-2xl border border-line p-4 font-semibold">
             {x}
           </li>

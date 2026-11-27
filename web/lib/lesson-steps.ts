@@ -182,3 +182,25 @@ export function tookLabel(a: Pick<Activity, "created_at" | "finished_at">): stri
   const sec = (new Date(a.finished_at).getTime() - new Date(a.created_at).getTime()) / 1000;
   return sec < 1 ? "" : fmtAge(sec);
 }
+
+/**
+ * Which finished step a `?step=` link asks to look at. Only a step the person has finished counts, and never the step
+ * they are on right now (that one is simply the page). Anything else, including nonsense typed into the address bar,
+ * gives null and the current step is shown.
+ */
+export function viewableStep(param: string | string[] | undefined, steps: StepView[], current: StepKey): StepKey | null {
+  const key = Array.isArray(param) ? param[0] : param;
+  const step = steps.find((s) => s.key === key);
+  return step && step.state === "done" && step.key !== current ? step.key : null;
+}
+
+/**
+ * Whether the approved slides can be opened for editing again. Returns null when they can, or the plain reason when
+ * they can't. They can before any video exists (nothing to throw away), and not while one is being made.
+ */
+export function reopenSlidesReason(stage: StepKey, videoBeingMade: boolean): string | null {
+  if (stage === "video") return videoBeingMade ? "A video is being made right now. Wait for it to finish, then you can edit the slides." : null;
+  if (stage === "review") return "A video has been made from these slides. To change them, choose “Make it again” on the Review step first, then edit the slides.";
+  if (stage === "published") return "This lesson is published, so its slides are locked.";
+  return "The slides can be edited from the Slides step.";
+}

@@ -36,12 +36,15 @@ class State:
     reveal: int | None
     show_note: bool
     page: int
+    theme: dict | None = None  # the lesson's slide template (colours, fonts, logo); None = the built-in look
 
     def request(self) -> dict:
         """What the web page's window.__renderSlide expects."""
         req: dict = {"content": self.content, "showNote": self.show_note, "page": self.page}
         if self.reveal is not None:
             req["reveal"] = self.reveal
+        if self.theme:
+            req["theme"] = self.theme
         return req
 
 

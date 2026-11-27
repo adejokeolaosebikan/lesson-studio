@@ -83,6 +83,9 @@ def make_video(
 
     sections = plan["sections"]
     states, entries, outro_state = build_states(sections, plan.get("title", ""))
+    if plan.get("theme"):  # draw every picture, the closing card included, in the lesson's template
+        for state in states:
+            state.theme = plan["theme"]
 
     # How long each stage took, returned with the result: when a video is slow, this says where the time went.
     marks = {"start": time.time()}

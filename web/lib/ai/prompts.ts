@@ -1,6 +1,8 @@
 // Writing prompts, ported from Lesson Studio 2.html (proposeIdeas, writePlan, fitScript, normalizeSection).
 // Wording is kept as in the artifact. The slide-design rules now come from the static table in lib/designs.ts.
 import { DESIGN_IDS, DESIGNS, type Card, type SlideContent } from "@/lib/designs";
+import { normalizeOverrides } from "@/lib/element-style";
+import { normalizeExtras } from "@/lib/extras";
 import { fmt, lengths, slideCount, targetWords, words, type LessonSettings } from "@/lib/timing";
 
 export type Proposal = { title: string; hook: string; objective: string; audience: string; angle: string };
@@ -106,8 +108,13 @@ export function normalizeSection(s: Record<string, unknown>): Section {
     points: (Array.isArray(s.points) ? (s.points as unknown[]) : []).map(String).slice(0, 5),
     narration: String(s.narration ?? ""),
   };
-  if (!known) return { ...base, design: "bullets" };
-  return { ...base, design: design as Section["design"], subtitle: String(s.subtitle ?? ""), cards, note: String(s.note ?? "") };
+  // The user's own styling (colour, size, icon, position) must survive every save, so it is validated and kept here.
+  const overrides = normalizeOverrides(s.overrides);
+  const background = typeof s.background === "string" && /^#[0-9a-fA-F]{6}$/.test(s.background.trim()) ? s.background.trim().toUpperCase() : undefined;
+  const extras = normalizeExtras(s.extras);
+  const styled = { ...(overrides ? { overrides } : {}), ...(background ? { background } : {}), ...(extras ? { extras } : {}) };
+  if (!known) return { ...base, ...styled, design: "bullets" };
+  return { ...base, ...styled, design: design as Section["design"], subtitle: String(s.subtitle ?? ""), cards, note: String(s.note ?? "") };
 }
 
 export function normalizePlan(raw: unknown, fallbackTitle: string): Plan | null {
@@ -157,6 +164,13 @@ export type RevisePromptInput = {
   lessonTitle?: string;
 };
 
+/** The slide as the AI sees it: its words and layout only, never the user's styling, added elements or colours (the AI would mangle them). */
+export function forAi(section: Section): Omit<Section, "overrides" | "extras" | "background"> {
+  const { overrides: _o, extras: _e, background: _b, ...plain } = section;
+  void _o; void _e; void _b;
+  return plain;
+}
+
 export function revisePrompt({ section, instruction, selectedText, narrationWords, lessonTitle }: RevisePromptInput): string {
   return `You are editing ONE slide of a micro-lesson video${lessonTitle ? ` called "${lessonTitle}"` : ""}.
 
@@ -164,7 +178,7 @@ The user's request:
 ${instruction}
 ${selectedText ? `\nThey had selected this text on the slide:\n"${selectedText}"\nFocus the change there, and leave the rest alone unless the request needs it.\n` : ""}
 The slide as it is now (JSON):
-${JSON.stringify(section)}
+${JSON.stringify(forAi(section))}
 
 Rules:
 - Change only what the request needs. Keep the design "${section.design}" unless the request asks for another.
@@ -184,5 +198,9 @@ export function normalizeRevision(raw: unknown, original: Section): Section | nu
     ...revised,
     heading: revised.heading.trim() ? revised.heading : original.heading,
     narration: revised.narration.trim() ? revised.narration : original.narration,
+    // The AI is not shown the user's styling, so a rewrite must not wipe it out.
+    ...(revised.overrides || original.overrides ? { overrides: revised.overrides ?? original.overrides } : {}),
+    ...(revised.background || original.background ? { background: revised.background ?? original.background } : {}),
+    ...(revised.extras || original.extras ? { extras: revised.extras ?? original.extras } : {}),
   };
 }

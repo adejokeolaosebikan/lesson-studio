@@ -1,6 +1,9 @@
 import type { CSSProperties, ReactNode } from "react";
-import { Check, CheckCircle2, Lightbulb, Search, Star, Users, Zap } from "lucide-react";
+import { Check, Zap } from "lucide-react";
 import type { Card, SlideContent } from "@/lib/designs";
+import { DEFAULT_THEME, themeVars, type Theme } from "@/lib/theme";
+import type { ElementStyle } from "@/lib/element-style";
+import { DEFAULT_ICONS, ICON_COMPONENTS } from "@/components/slide/icons";
 
 /*
  * The Found42 slide, drawn in HTML. The template is 960 x 540 pt, so every number below is in template points
@@ -8,9 +11,11 @@ import type { Card, SlideContent } from "@/lib/designs";
  * and, later, by the video worker, which screenshots it at 1920 x 1080 for each reveal state.
  */
 
-const RED = "#C42323", BLACK = "#000000", PANEL = "#F2F2F2", TEXT = "#333333", MUTED = "#6B6B6B", PINK = "#E7A0A0", LINE = "#E6E6E6";
-const MONT = "var(--font-montserrat), 'Montserrat', sans-serif";
-const OPEN = "var(--font-opensans), 'Open Sans', sans-serif";
+// Colours and fonts are CSS variables set from the slide's theme (lib/theme.ts), so a template can restyle everything.
+// (The names RED and BLACK are historical: they mean "the accent" and "the dark colour" in any theme.)
+const RED = "var(--t-primary)", BLACK = "var(--t-dark)", PANEL = "var(--t-panel)", TEXT = "var(--t-text)", MUTED = "var(--t-muted)", PINK = "var(--t-on-dark-muted)", LINE = "var(--t-line)";
+const MONT = "var(--t-head)";
+const OPEN = "var(--t-body)";
 const U = (n: number) => `calc(${n} * var(--u))`;
 const at = (x: number, y: number, w?: number, h?: number): CSSProperties => ({
   position: "absolute", left: U(x), top: U(y), width: w == null ? undefined : U(w), height: h == null ? undefined : U(h),
@@ -21,16 +26,64 @@ const text = (size: number, font = OPEN, color = TEXT, weight = 400): CSSPropert
 const fade = (on: boolean): CSSProperties => ({ opacity: on ? 1 : 0, transition: "opacity .35s ease" });
 const cardBox: CSSProperties = { background: "#fff", border: `${U(1)} solid ${LINE}`, borderRadius: U(12), boxShadow: `0 ${U(4)} ${U(14)} rgba(0,0,0,.08)` };
 
-const ICONS = [Lightbulb, Search, Users, CheckCircle2, Star, Zap];
-const Icon = ({ i, size, color = "#fff" }: { i: number; size: number; color?: string }) => {
-  const I = ICONS[i % ICONS.length];
-  return <I style={{ width: U(size), height: U(size) }} color={color} strokeWidth={1.6} />;
+/**
+ * Applies what the user changed on one element (moved, resized, recoloured, hidden) on top of its original style.
+ * Without an override the original style is returned untouched, so an unstyled slide looks exactly like the template.
+ */
+function styled(base: CSSProperties, o?: ElementStyle): CSSProperties {
+  if (!o) return base;
+  const out: CSSProperties = { ...base };
+  if (o.hidden) out.display = "none";
+  if (o.dx || o.dy) out.transform = `${base.transform ?? ""} translate(${U(o.dx ?? 0)}, ${U(o.dy ?? 0)})`.trim();
+  if (o.w != null) out.width = U(o.w);
+  if (o.scale && typeof base.fontSize === "string") out.fontSize = `calc(${o.scale} * ${base.fontSize})`;
+  if (o.color) out.color = o.color;
+  if (o.bold !== undefined) out.fontWeight = o.bold ? 700 : 400;
+  if (o.italic) out.fontStyle = "italic";
+  if (o.underline) out.textDecoration = "underline";
+  return out;
+}
+const SHADOW_CSS = { none: "none", soft: `0 ${U(4)} ${U(14)} rgba(0,0,0,.08)`, strong: `0 ${U(8)} ${U(20)} rgba(0,0,0,.25)` } as const;
+/** Like `styled`, for the background box of a card or the tip bar: fill, opacity, corner roundness, border, shadow and size. */
+function boxStyled(base: CSSProperties, o?: ElementStyle): CSSProperties {
+  if (!o) return base;
+  const out: CSSProperties = { ...base };
+  if (o.hidden) out.display = "none";
+  if (o.w != null) out.width = U(o.w);
+  if (o.h != null) out.height = U(o.h);
+  if (o.fill) out.background = o.fill;
+  if (o.opacity != null) out.opacity = o.opacity;
+  if (o.radius != null) out.borderRadius = U(o.radius);
+  if (o.borderWidth != null || o.borderColor) {
+    const w = o.borderWidth ?? 1;
+    out.border = w === 0 ? "none" : `${U(w)} solid ${o.borderColor ?? LINE}`;
+  }
+  if (o.shadow) out.boxShadow = SHADOW_CSS[o.shadow];
+  return out;
+}
+/** Moving or hiding a whole card (or the tip bar) moves or hides everything in it: its wrapper carries the offset. */
+const groupMove = (c: SlideContent, key: string): CSSProperties => {
+  const o = c.overrides?.[key];
+  if (!o) return {};
+  return { ...(o.hidden ? { display: "none" } : {}), ...(o.dx || o.dy ? { transform: `translate(${U(o.dx ?? 0)}, ${U(o.dy ?? 0)})` } : {}) };
 };
-const Disc = ({ x, y, size, i, fill = RED }: { x: number; y: number; size: number; i: number; fill?: string }) => (
-  <div style={{ ...at(x, y, size, size), background: fill, borderRadius: "50%", display: "grid", placeItems: "center" }}>
-    <Icon i={i} size={size * 0.5} />
-  </div>
-);
+/** The attributes for a card's or tip bar's background box. */
+const box = (c: SlideContent, key: string, base: CSSProperties) => ({ "data-el": key, style: boxStyled(base, c.overrides?.[key]) });
+
+/** The attributes for an editable element: its name (the editor uses it to select the element) and its style. */
+const el = (c: SlideContent, key: string, base: CSSProperties) => ({ "data-el": key, style: styled(base, c.overrides?.[key]) });
+
+const Disc = ({ c, k, x, y, size, i, fill = RED }: { c: SlideContent; k: number; x: number; y: number; size: number; i: number; fill?: string }) => {
+  const key = `cards.${k}.icon`;
+  const o = c.overrides?.[key];
+  const I = ICON_COMPONENTS[o?.icon ?? DEFAULT_ICONS[i % DEFAULT_ICONS.length]];
+  const discStyle = styled({ ...at(x, y, o?.w ?? size, o?.w ?? size), background: o?.color ?? fill, borderRadius: "50%", display: "grid", placeItems: "center" }, o && { ...o, color: undefined, w: undefined });
+  return (
+    <div data-el={key} style={discStyle}>
+      <I style={{ width: U((o?.w ?? size) * 0.5), height: U((o?.w ?? size) * 0.5) }} color="#fff" strokeWidth={1.6} />
+    </div>
+  );
+};
 
 export type SlideProps = {
   content: SlideContent;
@@ -38,14 +91,16 @@ export type SlideProps = {
   showNote?: boolean; // default true
   page?: number;
   className?: string;
+  /** The template to draw with. Defaults to the built-in Found42 look. */
+  theme?: Theme;
 };
 
-export default function Slide({ content, reveal = Infinity, showNote = true, page = 1, className }: SlideProps) {
+export default function Slide({ content, reveal = Infinity, showNote = true, page = 1, className, theme = DEFAULT_THEME }: SlideProps) {
   const cards = content.cards ?? [];
   let body: ReactNode;
   let footer = true;
   switch (content.design) {
-    case "cover": body = <Cover c={content} />; footer = false; break;
+    case "cover": body = <Cover c={content} theme={theme} />; footer = false; break;
     case "columns": body = <Columns c={content} cards={cards} reveal={reveal} />; break;
     case "steps": body = <Steps c={content} cards={cards} reveal={reveal} />; break;
     case "cards": body = <Cards c={content} cards={cards} reveal={reveal} />; break;
@@ -56,30 +111,56 @@ export default function Slide({ content, reveal = Infinity, showNote = true, pag
   return (
     <div style={{ containerType: "inline-size" }} className={className}>
       <div
-        style={{ ["--u" as string]: "calc(100cqw / 960)", position: "relative", width: "100%", aspectRatio: "16 / 9", overflow: "hidden", background: "#fff" } as CSSProperties}
+        style={{ ["--u" as string]: "calc(100cqw / 960)", ...themeVars(theme), position: "relative", width: "100%", aspectRatio: "16 / 9", overflow: "hidden", background: content.background ?? "#fff" } as CSSProperties}
       >
         {body}
-        {footer && <Footer page={page} />}
+        {footer && <Footer page={page} theme={theme} />}
+        <Extras c={content} />
       </div>
     </div>
   );
 }
 
-function Wordmark({ size, light = true }: { size: number; light?: boolean }) {
+/** Text boxes, shapes and images the user added on top of the layout. They are always visible (cards reveal, these do not). */
+function Extras({ c }: { c: SlideContent }) {
+  return (
+    <>
+      {(c.extras ?? []).map((e) => {
+        const key = `x.${e.id}`;
+        const o = c.overrides?.[key];
+        if (e.type === "text") {
+          return (
+            <p key={e.id} data-path={key} {...el(c, key, { ...at(e.x, e.y, e.w), ...text(24, OPEN, BLACK, 400), whiteSpace: "pre-wrap", minHeight: U(24), minWidth: U(24) })}>
+              {e.text}
+            </p>
+          );
+        }
+        const base: CSSProperties = { ...at(e.x, e.y, e.w, e.h), background: RED, borderRadius: e.shape === "ellipse" ? "50%" : U(12) };
+        if (e.type === "shape") return <div key={e.id} data-el={key} style={boxStyled(styled(base, o), o)} />;
+        // eslint-disable-next-line @next/next/no-img-element -- the video maker draws this page in a plain browser, so a plain img is what we want
+        return <img key={e.id} data-el={key} src={e.src} alt={e.alt ?? ""} style={boxStyled(styled({ ...at(e.x, e.y, e.w, e.h), objectFit: "contain" }, o), o)} draggable={false} />;
+      })}
+    </>
+  );
+}
+
+function Wordmark({ size, theme, light = true }: { size: number; theme: Theme; light?: boolean }) {
+  // eslint-disable-next-line @next/next/no-img-element -- the video maker draws this page in a plain browser, so a plain img is what we want
+  if (theme.logoUrl) return <img src={theme.logoUrl} alt={theme.wordmark.lead} style={{ height: U(size * 1.3), width: "auto", maxWidth: U(size * 8), objectFit: "contain", display: "block" }} draggable={false} />;
   return (
     <span style={{ ...text(size, light ? MONT : OPEN, BLACK, light ? 300 : 400), letterSpacing: light ? "0.01em" : 0, lineHeight: 1 }}>
-      FOUND<span style={{ color: RED }}>42</span>
+      {theme.wordmark.lead}{theme.wordmark.accent && <span style={{ color: RED }}>{theme.wordmark.accent}</span>}
     </span>
   );
 }
 
-function Footer({ page }: { page: number }) {
+function Footer({ page, theme }: { page: number; theme: Theme }) {
   return (
     <>
       <div style={{ ...at(0, 480, 960, 60), background: "#fff" }} />
       <div style={{ ...at(0, 480, 960, 1), background: LINE }} />
-      <div style={at(64, 500)}><Wordmark size={15} light={false} /></div>
-      <p style={{ ...at(210, 502), ...text(12, OPEN, MUTED) }}>Confidential &amp; Proprietary • Found42 © 2026</p>
+      <div style={at(64, 500)}><Wordmark size={15} theme={theme} light={false} /></div>
+      <p style={{ ...at(210, 502), ...text(12, OPEN, MUTED) }}>{theme.footerText}</p>
       <p style={{ ...at(842, 502, 54), ...text(12, OPEN, BLACK), textAlign: "right" }}>{page}</p>
     </>
   );
@@ -88,23 +169,23 @@ function Footer({ page }: { page: number }) {
 function Heading({ c, light, width = 856, x = 64, y = 64 }: { c: SlideContent; light?: boolean; width?: number; x?: number; y?: number }) {
   return (
     <div style={at(x, y, width)}>
-      <h2 data-path="heading" style={{ ...text(32, MONT, light ? "#fff" : BLACK, 700), lineHeight: 1.15 }}>{c.heading}</h2>
-      {c.subtitle && <p data-path="subtitle" style={{ ...text(16, OPEN, light ? PINK : MUTED), marginTop: U(9) }}>{c.subtitle}</p>}
+      <h2 data-path="heading" {...el(c, "heading", { ...text(32, MONT, light ? "#fff" : BLACK, 700), lineHeight: 1.15 })}>{c.heading}</h2>
+      {c.subtitle && <p data-path="subtitle" {...el(c, "subtitle", { ...text(16, OPEN, light ? PINK : MUTED), marginTop: U(9) })}>{c.subtitle}</p>}
     </div>
   );
 }
 
-function Cover({ c }: { c: SlideContent }) {
+function Cover({ c, theme }: { c: SlideContent; theme: Theme }) {
   const words = c.heading.trim().split(/\s+/);
   const last = words.length > 1 ? words.pop() : null;
   return (
     <>
-      <div style={at(24, 28)}><Wordmark size={34} /></div>
-      <h1 data-path="heading" style={{ ...at(64, 150, 560), ...text(44, MONT, BLACK, 700), lineHeight: 1.12 }}>
+      <div style={at(24, 28)}><Wordmark size={34} theme={theme} /></div>
+      <h1 data-path="heading" {...el(c, "heading", { ...at(64, 150, 560), ...text(44, MONT, BLACK, 700), lineHeight: 1.12 })}>
         {last ? (<>{words.join(" ")}<br /><span style={{ color: RED }}>{last}</span></>) : c.heading}
       </h1>
       {(c.subtitle || c.points?.[0]) && (
-        <p data-path="subtitle" style={{ ...at(64, 300, 520), ...text(17, MONT, TEXT, 400) }}>{c.subtitle || c.points?.[0]}</p>
+        <p data-path="subtitle" {...el(c, "subtitle", { ...at(64, 300, 520), ...text(17, MONT, TEXT, 400) })}>{c.subtitle || c.points?.[0]}</p>
       )}
     </>
   );
@@ -116,7 +197,7 @@ function Bullets({ c }: { c: SlideContent }) {
       <Heading c={c} />
       <ul style={{ ...at(64, 150, 800), margin: 0, padding: 0, listStyle: "none", display: "grid", gap: U(14) }}>
         {(c.points ?? []).slice(0, 5).map((p, i) => (
-          <li key={i} data-path="points" style={{ ...text(18), display: "flex", gap: U(12), alignItems: "baseline" }}>
+          <li key={i} data-path="points" {...el(c, `points.${i}`, { ...text(18), display: "flex", gap: U(12), alignItems: "baseline" })}>
             <span style={{ width: U(7), height: U(7), borderRadius: "50%", background: RED, flex: "none", transform: `translateY(${U(-2)})` }} />
             {p}
           </li>
@@ -135,12 +216,12 @@ function Columns({ c, cards, reveal }: { c: SlideContent; cards: Card[]; reveal:
       <Heading c={c} light x={48} y={95} width={247} />
       {cards.slice(0, 2).map((card, k) => (
         <div key={k} style={fade(k < reveal)}>
-          <Disc x={xs[k]} y={100} size={48} i={k} />
-          <h3 data-path={`cards.${k}.title`} style={{ ...at(xs[k], 160, 247), ...text(17, MONT, BLACK, 700) }}>{card.title}</h3>
+          <Disc c={c} k={k} x={xs[k]} y={100} size={48} i={k} />
+          <h3 data-path={`cards.${k}.title`} {...el(c, `cards.${k}.title`, { ...at(xs[k], 160, 247), ...text(17, MONT, BLACK, 700) })}>{card.title}</h3>
           {(card.items ?? []).slice(0, 3).map((it, j) => (
             <div key={j}>
               <span style={{ ...at(xs[k], 202 + j * 85, 6, 6), background: RED, borderRadius: "50%" }} />
-              <p data-path={`cards.${k}.items`} style={{ ...at(xs[k] + 14, 196 + j * 85, 232), ...text(13.5), lineHeight: 1.45 }}>{it}</p>
+              <p data-path={`cards.${k}.items`} {...el(c, `cards.${k}.items.${j}`, { ...at(xs[k] + 14, 196 + j * 85, 232), ...text(13.5), lineHeight: 1.45 })}>{it}</p>
             </div>
           ))}
         </div>
@@ -163,7 +244,7 @@ function Steps({ c, cards, reveal }: { c: SlideContent; cards: Card[]; reveal: n
             <div style={{ ...at(x, y, 32, 98), background: k === shown - 1 ? RED : BLACK, borderRadius: U(6), transition: "background .35s ease" }}>
               <p style={{ ...text(14, MONT, "#fff", 700), textAlign: "center", paddingTop: U(8) }}>{k + 1}</p>
             </div>
-            <p data-path={`cards.${k}.body`} style={{ ...at(x + 44, y, 218, 100), ...text(14.5), lineHeight: 1.4 }}>{card.body || card.title}</p>
+            <p data-path={`cards.${k}.body`} {...el(c, `cards.${k}.body`, { ...at(x + 44, y, 218, 100), ...text(14.5), lineHeight: 1.4 })}>{card.body || card.title}</p>
           </div>
         );
       })}
@@ -180,11 +261,11 @@ function Cards({ c, cards, reveal }: { c: SlideContent; cards: Card[]; reveal: n
       {cards.slice(0, 3).map((card, k) => {
         const isDark = k === dark && cards.length > 1;
         return (
-          <div key={k} style={fade(k < reveal)}>
-            <div style={{ ...at(xs[k], 156, 266, 176), ...(isDark ? { background: BLACK, borderRadius: U(12), boxShadow: `0 ${U(8)} ${U(20)} rgba(0,0,0,.25)` } : cardBox) }} />
-            <Disc x={xs[k] + 18} y={174} size={32} i={k} />
-            <h3 data-path={`cards.${k}.title`} style={{ ...at(xs[k] + 18, 214, 232), ...text(16, MONT, isDark ? "#fff" : BLACK, 700) }}>{card.title}</h3>
-            <p data-path={`cards.${k}.body`} style={{ ...at(xs[k] + 18, 242, 232, 80), ...text(13.5, OPEN, isDark ? "#EDEDED" : TEXT), lineHeight: 1.45 }}>{card.body}</p>
+          <div key={k} style={{ ...fade(k < reveal), ...groupMove(c, `cards.${k}`) }}>
+            <div {...box(c, `cards.${k}`, { ...at(xs[k], 156, 266, 176), ...(isDark ? { background: BLACK, borderRadius: U(12), boxShadow: `0 ${U(8)} ${U(20)} rgba(0,0,0,.25)` } : cardBox) })} />
+            <Disc c={c} k={k} x={xs[k] + 18} y={174} size={32} i={k} />
+            <h3 data-path={`cards.${k}.title`} {...el(c, `cards.${k}.title`, { ...at(xs[k] + 18, 214, 232), ...text(16, MONT, isDark ? "#fff" : BLACK, 700) })}>{card.title}</h3>
+            <p data-path={`cards.${k}.body`} {...el(c, `cards.${k}.body`, { ...at(xs[k] + 18, 242, 232, 80), ...text(13.5, OPEN, isDark ? "#EDEDED" : TEXT), lineHeight: 1.45 })}>{card.body}</p>
           </div>
         );
       })}
@@ -198,27 +279,27 @@ function Checklists({ c, cards, reveal, showNote }: { c: SlideContent; cards: Ca
     <>
       <Heading c={c} />
       {cards.slice(0, 2).map((card, k) => (
-        <div key={k} style={fade(k < reveal)}>
-          <div style={{ ...at(xs[k], 156, 407, 185), ...cardBox }} />
-          <Disc x={xs[k] + 20} y={174} size={32} i={k === 0 ? 4 : 5} fill={k === 0 ? RED : BLACK} />
-          <h3 data-path={`cards.${k}.title`} style={{ ...at(xs[k] + 62, 181, 330), ...text(16, MONT, BLACK, 700) }}>{card.title}</h3>
+        <div key={k} style={{ ...fade(k < reveal), ...groupMove(c, `cards.${k}`) }}>
+          <div {...box(c, `cards.${k}`, { ...at(xs[k], 156, 407, 185), ...cardBox })} />
+          <Disc c={c} k={k} x={xs[k] + 20} y={174} size={32} i={k === 0 ? 4 : 5} fill={k === 0 ? RED : BLACK} />
+          <h3 data-path={`cards.${k}.title`} {...el(c, `cards.${k}.title`, { ...at(xs[k] + 62, 181, 330), ...text(16, MONT, BLACK, 700) })}>{card.title}</h3>
           {(card.items ?? []).slice(0, 4).map((it, j) => (
             <div key={j}>
               <div style={{ ...at(xs[k] + 20, 218 + j * 29.5, 14, 14), display: "grid", placeItems: "center" }}>
                 <Check style={{ width: U(13), height: U(13) }} color={RED} strokeWidth={1.8} />
               </div>
-              <p data-path={`cards.${k}.items`} style={{ ...at(xs[k] + 42, 215 + j * 29.5, 356), ...text(14.5) }}>{it}</p>
+              <p data-path={`cards.${k}.items`} {...el(c, `cards.${k}.items.${j}`, { ...at(xs[k] + 42, 215 + j * 29.5, 356), ...text(14.5) })}>{it}</p>
             </div>
           ))}
         </div>
       ))}
       {c.note && (
-        <div style={fade(showNote)}>
-          <div style={{ ...at(64, 366, 832, 40), background: PANEL, borderRadius: U(20) }} />
+        <div style={{ ...fade(showNote), ...groupMove(c, "tip") }}>
+          <div {...box(c, "tip", { ...at(64, 366, 832, 40), background: PANEL, borderRadius: U(20) })} />
           <div style={{ ...at(82, 376, 20, 20), display: "grid", placeItems: "center" }}>
             <Zap style={{ width: U(17), height: U(17) }} color={RED} strokeWidth={1.6} />
           </div>
-          <p data-path="note" style={{ ...at(112, 376, 760), ...text(14, OPEN, BLACK, 700) }}>{c.note}</p>
+          <p data-path="note" {...el(c, "note", { ...at(112, 376, 760), ...text(14, OPEN, BLACK, 700) })}>{c.note}</p>
         </div>
       )}
     </>
@@ -232,11 +313,11 @@ function NumberedList({ c, cards, reveal }: { c: SlideContent; cards: Card[]; re
       {cards.slice(0, 5).map((card, k) => {
         const y = 130 + k * 64.3;
         return (
-          <div key={k} style={fade(k < reveal)}>
-            <div style={{ ...at(64, y, 831, 55), ...cardBox }} />
+          <div key={k} style={{ ...fade(k < reveal), ...groupMove(c, `cards.${k}`) }}>
+            <div {...box(c, `cards.${k}`, { ...at(64, y, 831, 55), ...cardBox })} />
             <p style={{ ...at(80, y + 5, 70), ...text(30, MONT, RED, 700), lineHeight: 1.1 }}>{String(k + 1).padStart(2, "0")}</p>
-            <h3 data-path={`cards.${k}.title`} style={{ ...at(149, y + 8, 600), ...text(15, MONT, BLACK, 700) }}>{card.title}</h3>
-            <p data-path={`cards.${k}.body`} style={{ ...at(149, y + 29, 620), ...text(12.5, OPEN, MUTED) }}>{card.body}</p>
+            <h3 data-path={`cards.${k}.title`} {...el(c, `cards.${k}.title`, { ...at(149, y + 8, 600), ...text(15, MONT, BLACK, 700) })}>{card.title}</h3>
+            <p data-path={`cards.${k}.body`} {...el(c, `cards.${k}.body`, { ...at(149, y + 29, 620), ...text(12.5, OPEN, MUTED) })}>{card.body}</p>
             {card.tag && (
               <span style={{ position: "absolute", right: U(64 + 18), top: U(y + 16), background: PANEL, borderRadius: U(12), padding: `${U(3)} ${U(12)}`, ...text(11.5, OPEN, BLACK, 700) }}>
                 {card.tag}

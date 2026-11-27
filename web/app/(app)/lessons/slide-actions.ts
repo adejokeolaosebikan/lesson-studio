@@ -3,11 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { aiErrorMessage } from "@/lib/ai/errors";
 import { aiLabel, logDone, seconds, startActivity } from "@/lib/events";
+import type { StepKey } from "@/lib/data";
+import { reopenSlidesReason } from "@/lib/lesson-steps";
 import { getProvider, reviseSlide } from "@/lib/ai/provider";
 import { normalizePlan, normalizeSection, type Plan, type Section } from "@/lib/ai/prompts";
 import type { LessonRow } from "@/lib/lesson-view";
 import { approvalProblems } from "@/lib/outline";
 import { applyRevision, diffSections } from "@/lib/slides-edit";
+import { isTemplateId } from "@/lib/templates";
 import { fetchComments, fetchVersions, saveVersion } from "@/lib/slides-data";
 import type { CommentRow, SlidesResult } from "@/lib/slides-types";
 import { createClient } from "@/lib/supabase/server";
@@ -185,4 +188,61 @@ export async function approveSlides(_prev: FormState, fd: FormData): Promise<For
   await logDone(supabase, row.id, "slides", "Slides approved", `${sections.length} slides`);
   revalidatePath(`/lessons/${row.id}`);
   return null;
+}
+
+/**
+ * "Edit slides again": takes an approved lesson back from the Video step to the Slides step.
+ * Only allowed before any video exists, and never while one is being made. The slides themselves are untouched, and the
+ * earlier versions stay in Version history, so nothing is lost by opening them.
+ */
+export async function reopenSlides(_prev: FormState, fd: FormData): Promise<FormState> {
+  const lessonId = String(fd.get("lessonId") ?? "");
+  const supabase = await createClient();
+
+  const { data: lesson } = await supabase.from("lessons").select("id, stage").eq("id", lessonId).maybeSingle();
+  if (!lesson) return { error: "That lesson wasn't found." };
+  if (lesson.stage !== "video") return { error: reopenSlidesReason(lesson.stage as StepKey, false) ?? "The slides can't be reopened right now." };
+
+  const { data: active } = await supabase.from("jobs").select("id").eq("lesson_id", lessonId).eq("kind", "video").in("state", ["queued", "working"]).limit(1);
+  if (active?.length) return { error: reopenSlidesReason("video", true) ?? "A video is being made right now." };
+
+  // `.eq("stage", "video")` makes the change safe even if two tabs click at once: only one can move it.
+  const { data, error } = await supabase.from("lessons").update({ stage: "slides" }).eq("id", lessonId).eq("stage", "video").select("id");
+  if (error) {
+    console.error(`[reopenSlides] ${error.code} ${error.message}`);
+    return { error: "Couldn't reopen the slides. Try again." };
+  }
+  if (!data?.length) return { error: "This lesson has already moved on." };
+
+  await logDone(supabase, lessonId, "slides", "Reopened the slides for editing", "Your slides and earlier versions are unchanged. Approve them again when you're done.");
+  revalidatePath(`/lessons/${lessonId}`);
+  return null;
+}
+
+/**
+ * Choose the slide template a lesson uses (null = the built-in look). Applies to the slides, the thumbnails and the video.
+ * Only the person's own templates are allowed: the lookup runs as them, so another person's template id finds nothing.
+ */
+export async function setLessonTemplate(lessonId: string, templateId: string | null): Promise<{ error?: string }> {
+  const supabase = await createClient();
+  const { data: lesson } = await supabase.from("lessons").select("id, settings, stage").eq("id", String(lessonId)).maybeSingle();
+  if (!lesson) return { error: "That lesson wasn't found." };
+  if (lesson.stage !== "slides" && lesson.stage !== "video") return { error: "The template can be changed while you edit slides or before the video is made." };
+
+  const settings = { ...((lesson.settings as Record<string, unknown> | null) ?? {}) };
+  if (templateId === null) delete settings.templateId;
+  else {
+    if (!isTemplateId(templateId)) return { error: "That template wasn't found." };
+    const { data: t } = await supabase.from("templates").select("id").eq("id", templateId).maybeSingle();
+    if (!t) return { error: "That template wasn't found." };
+    settings.templateId = templateId;
+  }
+  const { error } = await supabase.from("lessons").update({ settings }).eq("id", lesson.id);
+  if (error) {
+    console.error(`[setLessonTemplate] ${error.code} ${error.message}`);
+    return { error: "Couldn't change the template. Try again." };
+  }
+  await logDone(supabase, lesson.id, "slides", templateId === null ? "Switched to the built-in template" : "Changed the slide template");
+  revalidatePath(`/lessons/${lesson.id}`);
+  return {};
 }

@@ -16,8 +16,10 @@ export const fieldId = (slide: number, path: string) => `f-${slide}-${path.repla
  * Shared by the Outline step and the Slides step.
  */
 export default function SlideFields({
-  index, section: s, disabled, onChange,
-}: { index: number; section: Section; disabled: boolean; onChange: (p: Partial<Section>) => void }) {
+  index, section: s, disabled, onChange, refreshKey = 0,
+}: { index: number; section: Section; disabled: boolean; onChange: (p: Partial<Section>) => void; refreshKey?: number }) {
+  // `refreshKey`: the multi-line boxes below keep their own text (so a new line can be typed freely). When the text was
+  // changed somewhere else (typing on the slide itself), changing this number makes them show the new text.
   const designs: { id: Section["design"]; name: string }[] = [
     ...(index === 0 ? [{ id: "cover" as const, name: "Cover" }] : []),
     ...DESIGN_IDS.map((id) => ({ id, name: DESIGNS[id].label })),
@@ -48,7 +50,7 @@ export default function SlideFields({
         <label className={label}>
           On the slide <span className={small}>(one per line)</span>
           <textarea
-            id={fieldId(index, "points")} key={`bullets-${s.design}`} rows={4} className={input} disabled={disabled} defaultValue={s.points.join("\n")}
+            id={fieldId(index, "points")} key={`bullets-${s.design}-${refreshKey}`} rows={4} className={input} disabled={disabled} defaultValue={s.points.join("\n")}
             onChange={(e) => onChange({ points: e.target.value.split("\n").map((x) => x.trim()).filter(Boolean) })}
           />
         </label>
@@ -62,7 +64,7 @@ export default function SlideFields({
               <input id={fieldId(index, "subtitle")} className={input} value={s.subtitle ?? ""} disabled={disabled} onChange={(e) => onChange({ subtitle: e.target.value })} />
             </label>
           )}
-          <CardsEditor slide={index} spec={spec} cards={s.cards ?? []} disabled={disabled} onChange={(cards) => onChange({ cards })} />
+          <CardsEditor slide={index} spec={spec} cards={s.cards ?? []} disabled={disabled} refreshKey={refreshKey} onChange={(cards) => onChange({ cards })} />
           {spec.noteMaxWords && (
             <label className={label}>
               Tip <span className={small}>(up to {spec.noteMaxWords} words)</span>
@@ -76,8 +78,8 @@ export default function SlideFields({
 }
 
 function CardsEditor({
-  slide, spec, cards, disabled, onChange,
-}: { slide: number; spec: (typeof DESIGNS)[DesignKind]; cards: Card[]; disabled: boolean; onChange: (c: Card[]) => void }) {
+  slide, spec, cards, disabled, onChange, refreshKey,
+}: { slide: number; spec: (typeof DESIGNS)[DesignKind]; cards: Card[]; disabled: boolean; onChange: (c: Card[]) => void; refreshKey: number }) {
   const r = spec.roles;
   const set = (j: number, p: Partial<Card>) => onChange(cards.map((c, k) => (k === j ? { ...c, ...p } : c)));
   const noun = r.number ? "Step" : "Card";
@@ -98,7 +100,7 @@ function CardsEditor({
           {r.body && <textarea id={fieldId(slide, `cards.${j}.body`)} rows={2} className={input} aria-label={`${noun} ${j + 1} text`} placeholder={`Text (up to ${r.body.maxWords} words)`} value={c.body ?? ""} disabled={disabled} onChange={(e) => set(j, { body: e.target.value })} />}
           {r.items && (
             <textarea
-              id={fieldId(slide, `cards.${j}.items`)} key={`${spec.kind}-${cards.length}`} rows={r.items.count} className={input} aria-label={`${noun} ${j + 1} items`} disabled={disabled}
+              id={fieldId(slide, `cards.${j}.items`)} key={`${spec.kind}-${cards.length}-${refreshKey}`} rows={r.items.count} className={input} aria-label={`${noun} ${j + 1} items`} disabled={disabled}
               placeholder={`One item per line, up to ${r.items.count} (up to ${r.items.maxWords} words each)`}
               defaultValue={(c.items ?? []).join("\n")}
               onChange={(e) => set(j, { items: e.target.value.split("\n").map((x) => x.trim()).filter(Boolean) })}

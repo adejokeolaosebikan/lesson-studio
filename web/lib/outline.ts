@@ -63,3 +63,27 @@ export function approvalProblems(plan: Plan): string[] {
 }
 
 export const lengthLabel = (sec: number) => fmt(sec);
+
+/** The design's name for people: "Cover", "Cards", "Plain bullets"... */
+export function designName(design: Section["design"]): string {
+  if (design === "cover") return "Cover";
+  if (design === "bullets") return "Plain bullets";
+  return design in DESIGNS ? DESIGNS[design as DesignKind].label : String(design);
+}
+
+/**
+ * What is written on a slide, as plain lines of text (for read-only views). Empty fields are left out, and the cover's
+ * one bullet isn't repeated because it is the same text as its subtitle.
+ */
+export function slideSummaryLines(s: Section): string[] {
+  const out: string[] = [];
+  const add = (t: string | undefined, prefix = "") => { const v = t?.trim(); if (v) out.push(prefix + v); };
+  add(s.subtitle);
+  for (const c of s.cards ?? []) {
+    add([c.title, c.body].map((x) => x?.trim()).filter(Boolean).join(": "));
+    for (const it of c.items ?? []) add(it, "• ");
+  }
+  if (s.design !== "cover") for (const p of s.points ?? []) add(p, "• ");
+  add(s.note, "Tip: ");
+  return out;
+}

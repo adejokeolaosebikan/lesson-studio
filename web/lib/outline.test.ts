@@ -79,3 +79,32 @@ describe("plan edits and approval", () => {
     expect(approvalProblems(withSection(plan, 1, { heading: " ", narration: "" }))).toEqual(["Slide 2 needs a title.", "Slide 2 needs a voiceover."]);
   });
 });
+
+import { designName, slideSummaryLines } from "@/lib/outline";
+
+describe("designName and slideSummaryLines", () => {
+  it("names designs for people", () => {
+    expect(designName("cover")).toBe("Cover");
+    expect(designName("bullets")).toBe("Plain bullets");
+    expect(designName("cards")).toBe("Cards");
+    expect(designName("checklists")).toBe("Checklists with a tip");
+  });
+
+  it("lists what is on a slide, leaving out empty fields", () => {
+    const s = normalizeSection({
+      design: "checklists", heading: "H", subtitle: "Two checks", note: "Say it face to face", narration: "n",
+      cards: [{ title: "Content", body: "", items: ["One point", "  ", "A fact"] }, { title: "Tone", body: "Be kind", items: [] }],
+    });
+    expect(slideSummaryLines(s)).toEqual(["Two checks", "Content", "• One point", "• A fact", "Tone: Be kind", "Tip: Say it face to face"]);
+  });
+
+  it("does not repeat the cover subtitle as a bullet", () => {
+    const cover = normalizeSection({ design: "cover", heading: "T", subtitle: "A short lesson", points: ["A short lesson"], narration: "n" });
+    expect(slideSummaryLines(cover)).toEqual(["A short lesson"]);
+  });
+
+  it("lists plain bullets, and an empty slide gives no lines", () => {
+    expect(slideSummaryLines(normalizeSection({ design: "bullets", heading: "H", points: ["a", "b"], narration: "n" }))).toEqual(["• a", "• b"]);
+    expect(slideSummaryLines(normalizeSection({ design: "bullets", heading: "H", points: [], narration: "n" }))).toEqual([]);
+  });
+});

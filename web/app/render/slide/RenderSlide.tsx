@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import Slide from "@/components/slide/Slide";
 import type { SlideContent } from "@/lib/designs";
+import { normalizeTheme } from "@/lib/theme";
 
-export type RenderRequest = { content: SlideContent; reveal?: number; showNote?: boolean; page?: number };
+export type RenderRequest = { content: SlideContent; reveal?: number; showNote?: boolean; page?: number; theme?: unknown };
 
 declare global {
   interface Window {
@@ -37,7 +38,8 @@ export default function RenderSlide() {
       {/* Also hides Next.js's development-mode corner button and error banner, which would otherwise appear in every frame. */}
       <style>{`*, *::before, *::after { transition: none !important; animation: none !important; } body { background: #fff !important; } nextjs-portal, [data-nextjs-toast], [data-nextjs-dev-tools-button] { display: none !important; }`}</style>
       <div id="slide-root" style={{ width: 1920, height: 1080, position: "fixed", left: 0, top: 0, zIndex: 100, background: "#fff" }}>
-        {req && <Slide content={req.content} reveal={req.reveal} showNote={req.showNote} page={req.page} />}
+        {/* The theme comes from the video maker as plain data, so it is checked here before it is drawn. */}
+        {req && <Slide content={req.content} reveal={req.reveal} showNote={req.showNote} page={req.page} theme={req.theme ? normalizeTheme(req.theme) : undefined} />}
       </div>
     </>
   );
