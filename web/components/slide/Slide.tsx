@@ -144,11 +144,11 @@ function Extras({ c }: { c: SlideContent }) {
   );
 }
 
-function Wordmark({ size, theme, light = true }: { size: number; theme: Theme; light?: boolean }) {
+function Wordmark({ size, theme, light = true, maxWidth }: { size: number; theme: Theme; light?: boolean; maxWidth: number }) {
   // eslint-disable-next-line @next/next/no-img-element -- the video maker draws this page in a plain browser, so a plain img is what we want
   if (theme.logoUrl) return <img src={theme.logoUrl} alt={theme.wordmark.lead} style={{ height: U(size * 1.3), width: "auto", maxWidth: U(size * 8), objectFit: "contain", display: "block" }} draggable={false} />;
   return (
-    <span style={{ ...text(size, light ? MONT : OPEN, BLACK, light ? 300 : 400), letterSpacing: light ? "0.01em" : 0, lineHeight: 1 }}>
+    <span style={{ ...text(size, light ? MONT : OPEN, BLACK, light ? 300 : 400), letterSpacing: light ? "0.01em" : 0, lineHeight: 1, display: "block", maxWidth: U(maxWidth), whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
       {theme.wordmark.lead}{theme.wordmark.accent && <span style={{ color: RED }}>{theme.wordmark.accent}</span>}
     </span>
   );
@@ -159,7 +159,7 @@ function Footer({ page, theme }: { page: number; theme: Theme }) {
     <>
       <div style={{ ...at(0, 480, 960, 60), background: "#fff" }} />
       <div style={{ ...at(0, 480, 960, 1), background: LINE }} />
-      <div style={at(64, 500)}><Wordmark size={15} theme={theme} light={false} /></div>
+      <div style={at(64, 500)}><Wordmark size={15} theme={theme} light={false} maxWidth={140} /></div>
       <p style={{ ...at(210, 502), ...text(12, OPEN, MUTED) }}>{theme.footerText}</p>
       <p style={{ ...at(842, 502, 54), ...text(12, OPEN, BLACK), textAlign: "right" }}>{page}</p>
     </>
@@ -180,7 +180,7 @@ function Cover({ c, theme }: { c: SlideContent; theme: Theme }) {
   const last = words.length > 1 ? words.pop() : null;
   return (
     <>
-      <div style={at(24, 28)}><Wordmark size={34} theme={theme} /></div>
+      <div style={at(24, 28)}><Wordmark size={34} theme={theme} maxWidth={880} /></div>
       <h1 data-path="heading" {...el(c, "heading", { ...at(64, 150, 560), ...text(44, MONT, BLACK, 700), lineHeight: 1.12 })}>
         {last ? (<>{words.join(" ")}<br /><span style={{ color: RED }}>{last}</span></>) : c.heading}
       </h1>

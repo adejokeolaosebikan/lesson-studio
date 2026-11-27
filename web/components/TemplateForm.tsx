@@ -175,7 +175,7 @@ export default function TemplateForm({ id, initial, importable }: { id?: string;
 
           <Box title="Logo, wordmark and footer">
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className={label}>Wordmark (first part)<input className={input} value={theme.wordmark.lead} maxLength={24} onChange={(e) => set({ wordmark: { ...theme.wordmark, lead: e.target.value } })} /></label>
+              <label className={label}>Wordmark (first part)<input className={input} value={theme.wordmark.lead} onChange={(e) => set({ wordmark: { ...theme.wordmark, lead: e.target.value } })} /><span className="text-xs font-normal text-muted">A long wordmark is cut off with “…” where it runs out of room, in the footer especially. Check the preview.</span></label>
               <label className={label}>Wordmark (accent part)<input className={input} value={theme.wordmark.accent} maxLength={12} placeholder="optional" onChange={(e) => set({ wordmark: { ...theme.wordmark, accent: e.target.value } })} /></label>
             </div>
             <label className={label}>Footer line<input className={input} value={theme.footerText} maxLength={120} onChange={(e) => set({ footerText: e.target.value })} /></label>

@@ -71,6 +71,8 @@ export function themeVars(theme: Theme): CSSProperties {
 }
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
+/** A hidden safety bound only (so one saved template can never be enormous). Nothing in the form shows or enforces a lower limit. */
+export const MAX_WORDMARK = 200;
 export const MAX_LOGO_CHARS = 250_000;
 /** Only an embedded png, jpeg, webp or svg image, or an https address. Never a script or a local file. */
 export const isSafeLogo = (v: unknown): v is string =>
@@ -96,7 +98,7 @@ export function normalizeTheme(raw: unknown, base: Theme = DEFAULT_THEME): Theme
     colors,
     headingFont: font(r.headingFont, base.headingFont),
     bodyFont: font(r.bodyFont, base.bodyFont),
-    wordmark: { lead: clip(w.lead, 24, base.wordmark.lead), accent: typeof w.accent === "string" ? w.accent.trim().slice(0, 12) : base.wordmark.accent },
+    wordmark: { lead: clip(w.lead, MAX_WORDMARK, base.wordmark.lead), accent: typeof w.accent === "string" ? w.accent.trim().slice(0, 12) : base.wordmark.accent },
     footerText: typeof r.footerText === "string" ? r.footerText.trim().slice(0, 120) : base.footerText,
     ...(isSafeLogo(r.logoUrl) ? { logoUrl: r.logoUrl } : base.logoUrl ? { logoUrl: base.logoUrl } : {}),
   };

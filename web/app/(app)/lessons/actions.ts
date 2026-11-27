@@ -8,6 +8,7 @@ import { getProvider, proposeIdeas, writePlan } from "@/lib/ai/provider";
 import { normalizePlan, type Plan, type Proposal } from "@/lib/ai/prompts";
 import type { IdeaState, LessonRow } from "@/lib/lesson-view";
 import { approvalProblems } from "@/lib/outline";
+import { defaultTemplateId } from "@/lib/templates";
 import { createClient } from "@/lib/supabase/server";
 import { DEFAULTS, MAX_SECONDS, MIN_SECONDS, SPEEDS, words, type LessonSettings, type SpeedId } from "@/lib/timing";
 
@@ -65,9 +66,10 @@ export async function createLesson(_prev: FormState, fd: FormData): Promise<Form
   if (!prompt) return { error: "Describe what the lesson should teach first." };
 
   const supabase = await createClient();
+  const templateId = await defaultTemplateId(supabase); // the person's default slide template, if they set one
   const { data, error } = await supabase
     .from("lessons")
-    .insert({ title: prompt.slice(0, 70), stage: "idea", idea: { prompt, sources, proposals: [], chosen: null, feedback: "", round: 0, approved: false } })
+    .insert({ title: prompt.slice(0, 70), stage: "idea", ...(templateId ? { settings: { templateId } } : {}), idea: { prompt, sources, proposals: [], chosen: null, feedback: "", round: 0, approved: false } })
     .select("*")
     .single();
   if (error || !data) {

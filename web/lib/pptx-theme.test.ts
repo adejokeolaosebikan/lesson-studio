@@ -1,6 +1,6 @@
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
-import { fontFromName, lightness, mix, themeFromPptx } from "./pptx-theme";
+import { fontFromName, lightness, mix, shortWordmark, themeFromPptx } from "./pptx-theme";
 
 const THEME_XML = (accent = "1A73E8", major = "Montserrat", minor = "Calibri") => `<?xml version="1.0"?>
 <a:theme xmlns:a="x" name="Acme Brand"><a:themeElements><a:clrScheme name="Acme">
@@ -83,5 +83,18 @@ describe("themeFromPptx", () => {
   it("always returns a safe theme", async () => {
     const look = await themeFromPptx(await pptx({ theme: THEME_XML("ZZZZZZ") }));
     expect(look.theme.colors.primary).toMatch(/^#[0-9A-F]{6}$/);
+  });
+});
+
+describe("shortWordmark", () => {
+  it("uses the first word, in capitals, and never a long title", () => {
+    expect(shortWordmark("PeakSpan Analyst Training Deck - FOUND42 (v2)")).toBe("PEAKSPAN");
+    expect(shortWordmark("  acme_brand  ")).toBe("ACME");
+    expect(shortWordmark("Supercalifragilisticexpialidocious")).toHaveLength(14);
+    expect(shortWordmark("")).toBe("");
+  });
+  it("is what an import uses", async () => {
+    const look = await themeFromPptx(await pptx(), "PeakSpan Analyst Training Deck.pptx");
+    expect(look.theme.wordmark.lead).toBe("PEAKSPAN");
   });
 });

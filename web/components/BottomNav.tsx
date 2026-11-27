@@ -32,12 +32,19 @@ export default function BottomNav() {
                 aria-current={on ? "page" : undefined}
                 className={
                   accent
-                    ? "grid h-12 w-12 place-items-center rounded-full bg-white text-blue transition hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                    : "relative grid h-12 w-12 place-items-center rounded-2xl transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                    ? "group relative grid h-12 w-12 place-items-center rounded-full bg-white text-blue transition hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                    : "group relative grid h-12 w-12 place-items-center rounded-2xl transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 }
               >
                 <Icon size={accent ? 24 : 22} strokeWidth={on ? 2.4 : 1.6} className={on || accent ? "" : "opacity-80"} />
                 {on && !accent && <span className="absolute -top-1 h-1.5 w-1.5 rounded-full bg-white" />}
+                {/* The name of the page, shown on hover or keyboard focus (the icons alone don't say where they go). */}
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute -top-11 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-ink px-2.5 py-1.5 text-xs font-semibold text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+                >
+                  {label}
+                </span>
               </Link>
             </li>
           );

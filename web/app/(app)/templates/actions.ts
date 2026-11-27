@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isTemplateId } from "@/lib/templates";
+import { DEFAULT_THEME } from "@/lib/theme";
 import { MAX_PPTX_BYTES, themeFromPptx, type PptxLook } from "@/lib/pptx-theme";
 import { createClient } from "@/lib/supabase/server";
 import { normalizeTheme } from "@/lib/theme";
@@ -69,4 +70,53 @@ export async function importPptx(_prev: ImportState, fd: FormData): Promise<Impo
   } catch (e) {
     return { error: (e as Error).message };
   }
+}
+
+/**
+ * "Make a copy": a new template that starts as a duplicate of the built-in look (`from` = "builtin") or of one of the
+ * person's own, then opens it for editing. This is how the built-in Found42 look becomes editable.
+ */
+export async function copyTemplate(_prev: TemplateState, fd: FormData): Promise<TemplateState> {
+  const from = String(fd.get("from") ?? "");
+  const supabase = await createClient();
+  const { data: user } = await supabase.auth.getUser();
+  if (!user.user) return { error: "You're signed out. Sign in again." };
+  const { count } = await supabase.from("templates").select("id", { count: "exact", head: true });
+  if ((count ?? 0) >= MAX_TEMPLATES) return { error: `You can keep up to ${MAX_TEMPLATES} templates. Delete one first.` };
+
+  let name = DEFAULT_THEME.name, theme: unknown = DEFAULT_THEME, source = "form";
+  if (from !== "builtin") {
+    if (!isTemplateId(from)) return { error: "That template wasn't found." };
+    const { data } = await supabase.from("templates").select("name, theme, source").eq("id", from).maybeSingle();
+    if (!data) return { error: "That template wasn't found." };
+    name = data.name as string; theme = data.theme; source = data.source as string;
+  }
+  const copyName = `${name} copy`.slice(0, 60);
+  const { data: made, error } = await supabase
+    .from("templates")
+    .insert({ owner_id: user.user.id, name: copyName, theme: normalizeTheme({ ...(theme as object), name: copyName }), source: source === "pptx" ? "pptx" : "form" })
+    .select("id")
+    .single();
+  if (error || !made) { console.error(`[copyTemplate] ${error?.code} ${error?.message}`); return { error: setupMessage(error?.code) ?? "Couldn't make a copy. Try again." }; }
+  revalidatePath("/templates");
+  redirect(`/templates/${made.id}`);
+}
+
+/** Choose which template new lessons start with. `id` = "builtin" means none: new lessons use the built-in look. */
+export async function setDefaultTemplate(_prev: TemplateState, fd: FormData): Promise<TemplateState> {
+  const id = String(fd.get("id") ?? "");
+  if (id !== "builtin" && !isTemplateId(id)) return { error: "That template wasn't found." };
+  const supabase = await createClient();
+  // Clear the current default first: a database rule allows only one, so setting the new one before clearing would be refused.
+  const cleared = await supabase.from("templates").update({ is_default: false }).eq("is_default", true);
+  if (cleared.error) {
+    console.error(`[setDefaultTemplate] ${cleared.error.code} ${cleared.error.message}`);
+    return { error: cleared.error.code === "42703" ? "Default templates aren't set up yet. Run supabase/migrations/0006_default_template.sql in the Supabase SQL Editor, then try again." : "Couldn't change the default. Try again." };
+  }
+  if (id !== "builtin") {
+    const { data, error } = await supabase.from("templates").update({ is_default: true }).eq("id", id).select("id");
+    if (error || !data?.length) { console.error(`[setDefaultTemplate] ${error?.code} ${error?.message}`); return { error: "Couldn't change the default. Try again." }; }
+  }
+  revalidatePath("/templates");
+  return null;
 }

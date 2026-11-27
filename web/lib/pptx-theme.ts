@@ -32,6 +32,12 @@ export type PptxLook = {
   notes: string[];
 };
 
+/** A short wordmark from a file or deck name: its first word, in capitals ("PeakSpan Analyst Training Deck" becomes "PEAKSPAN"). */
+export function shortWordmark(name: string): string {
+  const first = name.trim().split(/[\s\-_–—:|(]+/).find((w) => /[A-Za-z0-9]/.test(w)) ?? "";
+  return first.toUpperCase().slice(0, 14);
+}
+
 const norm = (v: string) => v.toLowerCase().replace(/[^a-z]/g, "");
 
 /** The closest font we offer for a font name from the file, or null when there isn't one. */
@@ -125,7 +131,7 @@ export async function themeFromPptx(data: ArrayBuffer | Uint8Array, fileName = "
       line: mix(panel, "#000000", 0.08),
     },
     headingFont, bodyFont,
-    wordmark: { lead: name.toUpperCase().slice(0, 24), accent: "" },
+    wordmark: { lead: shortWordmark(name), accent: "" },
     footerText: name,
     ...(logoUrl ? { logoUrl } : {}),
   });
