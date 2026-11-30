@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { requireApproval } from "@/lib/config";
+import { cleanName } from "@/lib/profile-name";
 import { isConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 
@@ -32,16 +33,23 @@ export async function login(_prev: AuthState, fd: FormData): Promise<AuthState> 
 export async function signup(_prev: AuthState, fd: FormData): Promise<AuthState> {
   if (!isConfigured()) return NOT_CONFIGURED;
   const { email, password } = read(fd);
+  const name = cleanName(String(fd.get("name") ?? ""));
+  if (!name) return { error: "Tell us your name so we know what to call you." };
   if (!looksLikeEmail(email)) return { error: "Enter a valid email address." };
   if (password.length < 8) return { error: "Use a password of at least 8 characters." };
 
   const h = await headers();
   const origin = h.get("origin") ?? `http://${h.get("host") ?? "localhost:3000"}`;
   const supabase = await createClient();
-  const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: `${origin}/auth/callback` } });
+  // The name travels with the sign-up. A database rule (migration 0008) copies it onto the new profile.
+  const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: `${origin}/auth/callback`, data: { display_name: name } } });
   if (error) return { error: /rate|limit/i.test(error.message) ? "Too many sign-up emails right now. Wait a few minutes and try again." : "Couldn't create the account. Try a different email or password." };
 
-  if (data.session) redirect("/"); // email confirmation is off: signed in straight away (the Gate sends unapproved users to /pending)
+  if (data.session) {
+    // Signed in straight away: also save the name directly, so it works even before that database rule has been added.
+    if (data.user) await supabase.from("profiles").update({ display_name: name }).eq("id", data.user.id);
+    redirect("/"); // email confirmation is off: signed in straight away (the Gate sends unapproved users to /pending)
+  }
   return { message: requireApproval() ? "Check your email for a confirmation link. After you confirm, the owner approves your account." : "Check your email for a confirmation link, then log in." };
 }
 

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { login, signup, type AuthState } from "@/app/(auth)/actions";
+import { MAX_NAME } from "@/lib/profile-name";
 
 const field = "w-full rounded-2xl border border-line bg-white px-4 py-3 outline-none focus:border-blue";
 
@@ -23,6 +24,13 @@ export default function AuthForm({ mode, inviteOnly = false }: { mode: "login" |
         </p>
       </div>
 
+      {!isLogin && (
+        <label className="grid gap-1.5 text-sm font-semibold">
+          Your name
+          <input name="name" type="text" autoComplete="name" required maxLength={MAX_NAME} placeholder="What should we call you?" className={field} />
+          <span className="text-xs font-normal text-muted">Shown on your profile. You can change it later.</span>
+        </label>
+      )}
       <label className="grid gap-1.5 text-sm font-semibold">
         Email
         <input name="email" type="email" autoComplete="email" required className={field} />
