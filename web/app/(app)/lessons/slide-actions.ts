@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { aiErrorMessage } from "@/lib/ai/errors";
 import { aiLabel, logDone, seconds, startActivity } from "@/lib/events";
 import type { StepKey } from "@/lib/data";
-import { reopenSlidesReason } from "@/lib/lesson-steps";
+import { whyNotEditable } from "@/lib/lesson-guard";
+import { advanceStage } from "@/lib/lesson-steps";
 import { getProvider, reviseSlide } from "@/lib/ai/provider";
 import { normalizePlan, normalizeSection, type Plan, type Section } from "@/lib/ai/prompts";
 import type { LessonRow } from "@/lib/lesson-view";
@@ -28,7 +29,9 @@ async function slidesLesson(id: string): Promise<{ row: LessonRow & { plan: Plan
   const { data } = await supabase.from("lessons").select("*").eq("id", id).maybeSingle();
   if (!data) return { error: "That lesson wasn't found." };
   const row = data as LessonRow;
-  if (row.stage !== "slides" || !row.plan) return { error: "This lesson isn't on the Slides step." };
+  if (!row.plan) return { error: "Write the outline and approve it first." };
+  const blocked = await whyNotEditable(supabase, row, "slides");
+  if (blocked) return { error: blocked };
   return { row: row as LessonRow & { plan: Plan }, supabase };
 }
 
@@ -179,7 +182,7 @@ export async function approveSlides(_prev: FormState, fd: FormData): Promise<For
   if (problems.length) return { error: problems.join(" ") };
 
   await saveVersion(supabase, row.id, "Approved slides", sections);
-  const { error } = await supabase.from("lessons").update({ stage: "video", plan: { ...row.plan, sections } }).eq("id", row.id);
+  const { error } = await supabase.from("lessons").update({ stage: advanceStage(row.stage, "video"), plan: { ...row.plan, sections } }).eq("id", row.id);
   if (error) {
     console.error(`[approveSlides] ${error.code} ${error.message}`);
     return { error: "Couldn't approve the slides. Try again." };
@@ -191,35 +194,6 @@ export async function approveSlides(_prev: FormState, fd: FormData): Promise<For
 }
 
 /**
- * "Edit slides again": takes an approved lesson back from the Video step to the Slides step.
- * Only allowed before any video exists, and never while one is being made. The slides themselves are untouched, and the
- * earlier versions stay in Version history, so nothing is lost by opening them.
- */
-export async function reopenSlides(_prev: FormState, fd: FormData): Promise<FormState> {
-  const lessonId = String(fd.get("lessonId") ?? "");
-  const supabase = await createClient();
-
-  const { data: lesson } = await supabase.from("lessons").select("id, stage").eq("id", lessonId).maybeSingle();
-  if (!lesson) return { error: "That lesson wasn't found." };
-  if (lesson.stage !== "video") return { error: reopenSlidesReason(lesson.stage as StepKey, false) ?? "The slides can't be reopened right now." };
-
-  const { data: active } = await supabase.from("jobs").select("id").eq("lesson_id", lessonId).eq("kind", "video").in("state", ["queued", "working"]).limit(1);
-  if (active?.length) return { error: reopenSlidesReason("video", true) ?? "A video is being made right now." };
-
-  // `.eq("stage", "video")` makes the change safe even if two tabs click at once: only one can move it.
-  const { data, error } = await supabase.from("lessons").update({ stage: "slides" }).eq("id", lessonId).eq("stage", "video").select("id");
-  if (error) {
-    console.error(`[reopenSlides] ${error.code} ${error.message}`);
-    return { error: "Couldn't reopen the slides. Try again." };
-  }
-  if (!data?.length) return { error: "This lesson has already moved on." };
-
-  await logDone(supabase, lessonId, "slides", "Reopened the slides for editing", "Your slides and earlier versions are unchanged. Approve them again when you're done.");
-  revalidatePath(`/lessons/${lessonId}`);
-  return null;
-}
-
-/**
  * Choose the slide template a lesson uses (null = the built-in look). Applies to the slides, the thumbnails and the video.
  * Only the person's own templates are allowed: the lookup runs as them, so another person's template id finds nothing.
  */
@@ -227,7 +201,8 @@ export async function setLessonTemplate(lessonId: string, templateId: string | n
   const supabase = await createClient();
   const { data: lesson } = await supabase.from("lessons").select("id, settings, stage").eq("id", String(lessonId)).maybeSingle();
   if (!lesson) return { error: "That lesson wasn't found." };
-  if (lesson.stage !== "slides" && lesson.stage !== "video") return { error: "The template can be changed while you edit slides or before the video is made." };
+  const blocked = await whyNotEditable(supabase, { id: lesson.id, stage: lesson.stage as StepKey }, "slides");
+  if (blocked) return { error: blocked };
 
   const settings = { ...((lesson.settings as Record<string, unknown> | null) ?? {}) };
   if (templateId === null) delete settings.templateId;

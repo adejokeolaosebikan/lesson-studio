@@ -35,7 +35,8 @@ export type VideoJob = {
 };
 
 export type StepState = "done" | "now" | "todo" | "soon";
-export type StepView = { key: StepKey; label: string; state: StepState; status: string };
+/** `reachable`: the lesson has got this far, so the step can be opened (and edited) any time. Steps ahead of the lesson are locked. */
+export type StepView = { key: StepKey; label: string; state: StepState; status: string; reachable: boolean };
 export type NowKind = "working" | "waiting" | "your-turn" | "stalled" | "error" | "blocked" | "done";
 export type NowView = { kind: NowKind; title: string; detail: string; progress?: number; command?: string };
 
@@ -65,9 +66,11 @@ type Input = {
   nowMs: number;
   job?: VideoJob | null;
   built?: readonly StepKey[];
+  /** Whether a video is approved. Undefined = unknown (older database), treated as approved once published. */
+  approved?: boolean;
 };
 
-function yourTurn(stage: StepKey, hasProposals: boolean, hasPlan: boolean): NowView {
+function yourTurn(stage: StepKey, hasProposals: boolean, hasPlan: boolean, approved?: boolean): NowView {
   if (stage === "idea") {
     return hasProposals
       ? { kind: "your-turn", title: "Your turn: pick an idea", detail: "Choose one of the three ideas below, then approve it. Nothing is running." }
@@ -85,7 +88,9 @@ function yourTurn(stage: StepKey, hasProposals: boolean, hasPlan: boolean): NowV
     return { kind: "your-turn", title: "Your turn: watch the video", detail: "Watch it below. If it is right, approve it. If not, make it again with a different voice or captions. Nothing is running." };
   }
   if (stage === "published") {
-    return { kind: "done", title: "Published", detail: "Your video is finished. Watch it or download it below." };
+    return approved === false
+      ? { kind: "your-turn", title: "Your turn: choose a video to approve", detail: "Open the Review step, pick the video you like best and approve it. Nothing is running." }
+      : { kind: "done", title: "Published", detail: "Your video is finished. Watch it or download it below." };
   }
   return { kind: "your-turn", title: "Your turn: check your slides", detail: "Edit the slides or ask for changes, then approve them. Nothing is running; your edits save as you type." };
 }
@@ -123,7 +128,7 @@ function videoJobNow(job: VideoJob, nowMs: number): NowView | null {
   return null;
 }
 
-export function describeLesson({ stage, hasProposals, hasPlan, activities, nowMs, job, built = BUILT_STEPS }: Input): { steps: StepView[]; now: NowView; running: boolean } {
+export function describeLesson({ stage, hasProposals, hasPlan, activities, nowMs, job, built = BUILT_STEPS, approved }: Input): { steps: StepView[]; now: NowView; running: boolean } {
   const run = runningActivity(activities, nowMs);
   const newest = [...activities].sort((x, y) => y.created_at.localeCompare(x.created_at))[0];
   const jobNow = stage === "video" && job ? videoJobNow(job, nowMs) : null;
@@ -145,20 +150,21 @@ export function describeLesson({ stage, hasProposals, hasPlan, activities, nowMs
       detail: "Your lesson is saved with its approved slides. This step hasn't been built yet, so nothing is running and nothing is wrong.",
     };
   } else {
-    now = yourTurn(stage, hasProposals, hasPlan);
+    now = yourTurn(stage, hasProposals, hasPlan, approved);
   }
 
   const here = STEPS.findIndex((s) => s.key === stage);
-  const finished = stage === "published";
+  const finished = stage === "published" && approved !== false;
   const steps: StepView[] = STEPS.map((s, i) => {
-    if (i < here || finished) return { key: s.key, label: s.label, state: "done", status: "Done" };
-    if (!isBuilt(s.key, built)) return { key: s.key, label: s.label, state: i === here ? "now" : "soon", status: i === here ? "Not available yet" : "Not built yet" };
+    const reachable = i <= here || finished;
+    if (i < here || finished) return { key: s.key, label: s.label, state: "done", status: "Done", reachable };
+    if (!isBuilt(s.key, built)) return { key: s.key, label: s.label, state: i === here ? "now" : "soon", status: i === here ? "Not available yet" : "Not built yet", reachable };
     if (i === here) {
       const status =
         now.kind === "working" ? "Working…" : now.kind === "waiting" ? "Waiting…" : now.kind === "stalled" ? "Interrupted" : now.kind === "error" ? "Needs a retry" : "Your turn";
-      return { key: s.key, label: s.label, state: "now", status };
+      return { key: s.key, label: s.label, state: "now", status, reachable };
     }
-    return { key: s.key, label: s.label, state: "todo", status: "Up next" };
+    return { key: s.key, label: s.label, state: "todo", status: "Up next", reachable };
   });
 
   return { steps, now, running: now.kind === "working" || now.kind === "waiting" };
@@ -183,24 +189,59 @@ export function tookLabel(a: Pick<Activity, "created_at" | "finished_at">): stri
   return sec < 1 ? "" : fmtAge(sec);
 }
 
+// ---------- moving around a lesson ----------
+// `stage` means the furthest step a lesson has reached. It only ever moves forward. Going back to an earlier step is just
+// opening it, so nothing is lost and nothing is confusing: every step the lesson has reached can be opened and, with the
+// few exceptions below, edited at any time.
+
+export const STEP_ORDER: readonly StepKey[] = STEPS.map((s) => s.key);
+const rank = (k: StepKey) => STEP_ORDER.indexOf(k);
+
+/** Has a lesson at `stage` got as far as `step`? */
+export const hasReached = (stage: StepKey, step: StepKey) => rank(step) <= rank(stage);
+
+/** The later of the two steps. Approving an earlier step again must never drag a lesson backwards. */
+export const advanceStage = (current: StepKey, to: StepKey): StepKey => (rank(to) > rank(current) ? to : current);
+
+/** The step after this one, or null at the end. */
+export const nextStep = (step: StepKey): StepKey | null => STEP_ORDER[rank(step) + 1] ?? null;
+
 /**
- * Which finished step a `?step=` link asks to look at. Only a step the person has finished counts, and never the step
- * they are on right now (that one is simply the page). Anything else, including nonsense typed into the address bar,
- * gives null and the current step is shown.
+ * Which step the page shows for `?step=`. Any step the lesson has reached can be opened. Returns null for the current
+ * (furthest) step, an unknown name, or a step the lesson hasn't reached yet, and the page then shows the current step.
  */
-export function viewableStep(param: string | string[] | undefined, steps: StepView[], current: StepKey): StepKey | null {
+export function openableStep(param: string | string[] | undefined, stage: StepKey): StepKey | null {
   const key = Array.isArray(param) ? param[0] : param;
-  const step = steps.find((s) => s.key === key);
-  return step && step.state === "done" && step.key !== current ? step.key : null;
+  const step = STEP_ORDER.find((k) => k === key);
+  return step && step !== stage && hasReached(stage, step) ? step : null;
+}
+
+export type Allowed = { ok: true } | { ok: false; reason: string };
+
+/**
+ * Whether the person may change a step right now, and if not, why in plain words. Steps can be edited after later work
+ * exists, except: the approved idea is fixed (everything is built on it), a step the lesson hasn't reached is locked, and
+ * nothing can change while a video is being made from it.
+ */
+export function canEditStep(stage: StepKey, step: StepKey, videoBeingMade: boolean): Allowed {
+  const label = STEPS.find((s) => s.key === step)?.label ?? step;
+  if (!hasReached(stage, step)) return { ok: false, reason: `Finish the earlier steps first. ${label} isn't open yet.` };
+  if (step === "idea" && stage !== "idea") return { ok: false, reason: "The approved idea is fixed because everything else is built on it. Start a new lesson to try a different idea." };
+  if (videoBeingMade && step !== "review" && step !== "published") return { ok: false, reason: "A video is being made right now. Your changes can wait until it finishes, so it isn't made from half-changed slides." };
+  return { ok: true };
 }
 
 /**
- * Whether the approved slides can be opened for editing again. Returns null when they can, or the plain reason when
- * they can't. They can before any video exists (nothing to throw away), and not while one is being made.
+ * Has the lesson's script or slides changed since this video was made? `planRev` counts changes to the plan. Older videos,
+ * or lessons set up before the counter existed, have no number and are never called out of date (we can't know).
  */
-export function reopenSlidesReason(stage: StepKey, videoBeingMade: boolean): string | null {
-  if (stage === "video") return videoBeingMade ? "A video is being made right now. Wait for it to finish, then you can edit the slides." : null;
-  if (stage === "review") return "A video has been made from these slides. To change them, choose “Make it again” on the Review step first, then edit the slides.";
-  if (stage === "published") return "This lesson is published, so its slides are locked.";
-  return "The slides can be edited from the Slides step.";
+export function isStale(videoPlanRev: number | null | undefined, lessonPlanRev: number | null | undefined): boolean {
+  return typeof videoPlanRev === "number" && typeof lessonPlanRev === "number" && videoPlanRev < lessonPlanRev;
+}
+
+/** A video can be deleted unless it is the approved one (approve another first, or remove the approval). */
+export function canDeleteVideo(videoId: string, approvedVideoId: string | null | undefined): Allowed {
+  return videoId === approvedVideoId
+    ? { ok: false, reason: "This is your approved video. Approve a different one, or remove the approval, before deleting it." }
+    : { ok: true };
 }

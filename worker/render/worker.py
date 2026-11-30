@@ -128,8 +128,8 @@ def process_job(
         if not lesson:
             return fail("That lesson no longer exists.")
         plan = lesson.get("plan") or {}
-        if lesson.get("stage") != "video" or not plan.get("sections"):
-            return fail("This lesson isn't on the Video step any more.")
+        if lesson.get("stage") not in ("video", "review", "published") or not plan.get("sections"):
+            return fail("This lesson isn't ready for a video (it needs approved slides).")
 
         log(f"Making a video for \"{lesson.get('title', lesson_id)}\" ({len(plan['sections'])} slides)")
         event_id = store.start_event(lesson_id, "video", "Making the video")
@@ -153,8 +153,10 @@ def process_job(
         store.update_job(job_id, progress=0.98, message="Saving the video")
         storage_path = f"{owner_id}/{lesson_id}/{job_id}.mp4"
         store.upload_video(storage_path, result["mp4"])
-        video_id = store.insert_video(lesson_id, owner_id, storage_path, result["seconds"], result["voice"], bool(result["captions"]))
-        store.set_stage(lesson_id, "review")  # only after the video is safely stored
+        # `plan_rev` is only there once migration 0007 has been run; without it the video is saved as before, just unlabelled.
+        video_id = store.insert_video(lesson_id, owner_id, storage_path, result["seconds"], result["voice"], bool(result["captions"]), lesson.get("plan_rev"))
+        if lesson.get("stage") == "video":  # a lesson that is already further along (review, published) stays where it is
+            store.set_stage(lesson_id, "review")  # only after the video is safely stored
         try:
             store.insert_usage(owner_id, video_id)
         except StoreError as e:  # the daily limit counts jobs, so a missed usage row costs nothing

@@ -5,7 +5,7 @@ import { toLesson, type LessonRow } from "@/lib/lesson-view";
 import { fetchActivity } from "@/lib/events";
 import { describeLesson, type Activity, type NowView, type StepView } from "@/lib/lesson-steps";
 import { fetchComments, fetchVersions } from "@/lib/slides-data";
-import { fetchLatestVideo, fetchVideoJob, fetchVideos, type LessonVideo } from "@/lib/video-data";
+import { fetchLatestVideo, fetchVideoJob, fetchVideos, fetchVideoSummaries, type LessonVideo, type VideoSummary } from "@/lib/video-data";
 
 // Reads go through the signed-in user's session, so row-level security returns only their own lessons.
 
@@ -65,11 +65,19 @@ export async function loadLessonStatus(row: LessonRow): Promise<LessonStatusView
   const idea = row.idea ?? {};
   const view = describeLesson({
     stage: row.stage, hasProposals: (idea.proposals?.length ?? 0) > 0, hasPlan: !!row.plan, activities: rows, nowMs, job,
+    // Before migration 0007 there is no approved-video column: treat a published lesson as approved, as it always was.
+    approved: row.final_video_id === undefined ? undefined : row.final_video_id !== null,
   });
   return { ...view, activities: rows, logAvailable: available, nowMs };
 }
 
 /** The lesson's newest finished video with private, one-hour watch and download links, or null. */
+/** A cheap list of a lesson's videos (for counts and out-of-date notes). */
+export async function loadVideoSummaries(lessonId: string): Promise<VideoSummary[]> {
+  await connection();
+  return fetchVideoSummaries(await createClient(), lessonId);
+}
+
 /** Every video made for a lesson, newest first. */
 export async function loadVideos(lessonId: string, title: string): Promise<LessonVideo[]> {
   await connection();

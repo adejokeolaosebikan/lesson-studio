@@ -34,13 +34,15 @@ export type LessonVideo = {
   voice: string | null;
   captions: boolean | null;
   created_at: string;
+  /** The version of the script and slides this video was made from (migration 0007); null for older videos. */
+  plan_rev: number | null;
 };
 
 /** A safe file name from a lesson title: letters, numbers and dashes only. */
 export const videoFileName = (title: string) =>
   (title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "lesson") + ".mp4";
 
-type VideoRow = { id: string; storage_path: string; seconds: number | null; voice: string | null; captions: boolean | null; created_at: string };
+type VideoRow = { id: string; storage_path: string; seconds: number | null; voice: string | null; captions: boolean | null; created_at: string; plan_rev?: number | null };
 
 /** Turns one stored video into a watchable one, with private links that expire after an hour. Null when the links can't be made. */
 async function signVideo(supabase: SupabaseClient, v: VideoRow, title: string): Promise<LessonVideo | null> {
@@ -53,23 +55,37 @@ async function signVideo(supabase: SupabaseClient, v: VideoRow, title: string): 
     console.error(`[signVideo] couldn't sign links: ${watch.error?.message ?? save.error?.message}`);
     return null;
   }
-  return { id: v.id, url: watch.data.signedUrl, downloadUrl: save.data.signedUrl, seconds: v.seconds, voice: v.voice, captions: v.captions, created_at: v.created_at };
+  return { id: v.id, url: watch.data.signedUrl, downloadUrl: save.data.signedUrl, seconds: v.seconds, voice: v.voice, captions: v.captions, created_at: v.created_at, plan_rev: v.plan_rev ?? null };
 }
 
 /** Every finished video for a lesson, newest first (up to `limit`). Making a video again keeps the earlier ones. */
 export async function fetchVideos(supabase: SupabaseClient, lessonId: string, title: string, limit = 10): Promise<LessonVideo[]> {
-  const { data, error } = await supabase
-    .from("videos").select("id, storage_path, seconds, voice, captions, created_at").eq("lesson_id", lessonId)
-    .order("created_at", { ascending: false }).limit(limit);
+  const ask = (columns: string) => supabase.from("videos").select(columns).eq("lesson_id", lessonId).order("created_at", { ascending: false }).limit(limit);
+  let { data, error } = await ask("id, storage_path, seconds, voice, captions, created_at, plan_rev");
+  if (error?.code === "42703") ({ data, error } = await ask("id, storage_path, seconds, voice, captions, created_at")); // migration 0007 not run yet
   if (error) {
     console.error(`[fetchVideos] ${error.code} ${error.message}`);
     return [];
   }
-  const signed = await Promise.all(((data as VideoRow[] | null) ?? []).map((v) => signVideo(supabase, v, title)));
+  const signed = await Promise.all(((data as unknown as VideoRow[] | null) ?? []).map((v) => signVideo(supabase, v, title)));
   return signed.filter((v): v is LessonVideo => v !== null);
 }
 
 /** The newest finished video for a lesson, with private links that expire after an hour. */
 export async function fetchLatestVideo(supabase: SupabaseClient, lessonId: string, title: string): Promise<LessonVideo | null> {
   return (await fetchVideos(supabase, lessonId, title, 1))[0] ?? null;
+}
+
+export type VideoSummary = { id: string; created_at: string; plan_rev: number | null };
+
+/** A cheap list of a lesson's videos (no links to sign), for counts and "made from earlier slides" notes. Never throws. */
+export async function fetchVideoSummaries(supabase: SupabaseClient, lessonId: string): Promise<VideoSummary[]> {
+  const ask = (columns: string) => supabase.from("videos").select(columns).eq("lesson_id", lessonId).order("created_at", { ascending: false }).limit(50);
+  let { data, error } = await ask("id, created_at, plan_rev");
+  if (error?.code === "42703") ({ data, error } = await ask("id, created_at"));
+  if (error) {
+    console.error(`[fetchVideoSummaries] ${error.code} ${error.message}`);
+    return [];
+  }
+  return ((data as unknown as { id: string; created_at: string; plan_rev?: number | null }[] | null) ?? []).map((v) => ({ id: v.id, created_at: v.created_at, plan_rev: v.plan_rev ?? null }));
 }

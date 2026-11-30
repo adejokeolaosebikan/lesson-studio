@@ -43,8 +43,9 @@ class FakeStore:
     def upload_video(self, path, file_path):
         self._do("upload_video", path)
 
-    def insert_video(self, lesson_id, owner_id, path, seconds, voice, captions):
+    def insert_video(self, lesson_id, owner_id, path, seconds, voice, captions, plan_rev=None):
         self._do("insert_video", path, seconds, voice, captions)
+        self.plan_revs = getattr(self, "plan_revs", []) + [plan_rev]
         return "V1"
 
     def set_stage(self, lesson_id, stage):
@@ -215,7 +216,7 @@ def test_a_missing_usage_record_does_not_undo_a_good_video(tmp_path):
 def test_a_lesson_that_moved_on_or_vanished_is_not_rendered(tmp_path):
     rendered = []
     spy = lambda *a, **k: rendered.append(1)  # noqa: E731
-    for lesson, text in ((None, "no longer exists"), ({**LESSON, "stage": "review"}, "isn't on the Video step"), ({**LESSON, "plan": None}, "isn't on the Video step")):
+    for lesson, text in ((None, "no longer exists"), ({**LESSON, "stage": "slides"}, "isn't ready for a video"), ({**LESSON, "plan": None}, "isn't ready for a video")):
         store = FakeStore(lesson)
         ok, _ = run(store, render=spy, tmp=tmp_path)
         assert ok is False and not rendered
@@ -319,3 +320,25 @@ def test_an_unreadable_template_does_not_stop_the_video(tmp_path):
     assert process_job(store, JOB, app_url="http://x", token="t", work_root=str(tmp_path), render=spy, log=logs.append)
     assert "theme" not in seen["plan"]
     assert any("built-in look" in m for m in logs)
+
+
+def test_the_video_remembers_which_version_of_the_slides_it_came_from(tmp_path):
+    store = FakeStore(lesson={**LESSON, "plan_rev": 7})
+    assert process_job(store, JOB, app_url="http://x", token="t", work_root=str(tmp_path), render=fake_render, log=lambda m: None)
+    assert store.plan_revs == [7]
+
+
+def test_without_the_plan_counter_the_video_is_still_saved(tmp_path):
+    """Before migration 0007 the lesson row has no plan_rev: the video is saved exactly as before."""
+    store = FakeStore(lesson=LESSON)
+    assert process_job(store, JOB, app_url="http://x", token="t", work_root=str(tmp_path), render=fake_render, log=lambda m: None)
+    assert store.plan_revs == [None]
+
+
+def test_making_another_video_from_review_keeps_the_lesson_where_it_is(tmp_path):
+    """A lesson already on Review or Published can make another video; its stage is not pulled back to Review."""
+    for stage in ("review", "published"):
+        store = FakeStore({**LESSON, "stage": stage})
+        ok, _ = run(store, tmp=tmp_path)
+        assert ok is True
+        assert "insert_video" in store.names() and "set_stage" not in store.names()

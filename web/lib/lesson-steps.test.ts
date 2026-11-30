@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeLesson, fmtAge, JOB_SILENT_SEC, QUEUE_PATIENCE_SEC, runningActivity, STALE_AFTER_SEC, WORKER_COMMAND, type Activity, type VideoJob } from "@/lib/lesson-steps";
+import { advanceStage, canDeleteVideo, canEditStep, describeLesson, fmtAge, hasReached, isStale, JOB_SILENT_SEC, nextStep, openableStep, QUEUE_PATIENCE_SEC, runningActivity, STALE_AFTER_SEC, WORKER_COMMAND, type Activity, type VideoJob } from "@/lib/lesson-steps";
 
 const NOW = Date.parse("2026-11-25T12:00:00Z");
 const ago = (sec: number) => new Date(NOW - sec * 1000).toISOString();
@@ -177,37 +177,91 @@ describe("agoLabel and tookLabel", () => {
   });
 });
 
-import { reopenSlidesReason, viewableStep } from "@/lib/lesson-steps";
+describe("moving around a lesson", () => {
+  it("hasReached: a lesson has reached its stage and every step before it", () => {
+    expect(hasReached("review", "slides")).toBe(true);
+    expect(hasReached("review", "review")).toBe(true);
+    expect(hasReached("review", "published")).toBe(false);
+    expect(hasReached("idea", "outline")).toBe(false);
+  });
 
-describe("viewableStep: which finished step a link may open", () => {
-  const steps = describeLesson({ ...base, stage: "slides", hasPlan: true }).steps; // idea, outline done; slides now
-  it("opens a finished step", () => {
-    expect(viewableStep("idea", steps, "slides")).toBe("idea");
-    expect(viewableStep("outline", steps, "slides")).toBe("outline");
+  it("advanceStage never moves a lesson backwards", () => {
+    expect(advanceStage("review", "video")).toBe("review");
+    expect(advanceStage("slides", "video")).toBe("video");
+    expect(advanceStage("video", "video")).toBe("video");
+    expect(advanceStage("published", "slides")).toBe("published");
   });
-  it("never opens the step you are on, or one you haven't reached", () => {
-    expect(viewableStep("slides", steps, "slides")).toBeNull();
-    expect(viewableStep("video", steps, "slides")).toBeNull();
-    expect(viewableStep("published", steps, "slides")).toBeNull();
+
+  it("nextStep walks the steps and stops at the end", () => {
+    expect(nextStep("idea")).toBe("outline");
+    expect(nextStep("review")).toBe("published");
+    expect(nextStep("published")).toBeNull();
   });
-  it("ignores nonsense and missing values, and takes the first of a repeated value", () => {
-    expect(viewableStep(undefined, steps, "slides")).toBeNull();
-    expect(viewableStep("", steps, "slides")).toBeNull();
-    expect(viewableStep("../../etc", steps, "slides")).toBeNull();
-    expect(viewableStep(["idea", "outline"], steps, "slides")).toBe("idea");
+
+  it("openableStep opens any reached step, and nothing else", () => {
+    expect(openableStep("slides", "review")).toBe("slides");
+    expect(openableStep(["outline", "x"], "review")).toBe("outline");
+    expect(openableStep("review", "review")).toBeNull();   // the current step is simply the page
+    expect(openableStep("published", "review")).toBeNull(); // not reached
+    expect(openableStep("nonsense", "review")).toBeNull();
+    expect(openableStep(undefined, "review")).toBeNull();
+  });
+
+  it("canEditStep allows editing earlier steps after later work exists", () => {
+    expect(canEditStep("review", "slides", false)).toEqual({ ok: true });
+    expect(canEditStep("published", "outline", false)).toEqual({ ok: true });
+    expect(canEditStep("video", "video", false)).toEqual({ ok: true });
+  });
+
+  it("canEditStep keeps the approved idea fixed, with a reason", () => {
+    const r = canEditStep("outline", "idea", false);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.reason).toMatch(/approved idea is fixed/);
+    expect(canEditStep("idea", "idea", false)).toEqual({ ok: true });
+  });
+
+  it("canEditStep locks steps the lesson hasn't reached", () => {
+    const r = canEditStep("outline", "slides", false);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.reason).toMatch(/Slides isn't open yet/);
+  });
+
+  it("canEditStep blocks changes while a video is being made, but not choosing a video", () => {
+    expect(canEditStep("video", "slides", true).ok).toBe(false);
+    expect(canEditStep("video", "video", true).ok).toBe(false);
+    expect(canEditStep("review", "review", true)).toEqual({ ok: true });
+  });
+
+  it("isStale compares revisions and never guesses", () => {
+    expect(isStale(2, 5)).toBe(true);
+    expect(isStale(5, 5)).toBe(false);
+    expect(isStale(null, 5)).toBe(false);
+    expect(isStale(2, undefined)).toBe(false);
+  });
+
+  it("the approved video can't be deleted", () => {
+    expect(canDeleteVideo("a", "a").ok).toBe(false);
+    expect(canDeleteVideo("a", "b")).toEqual({ ok: true });
+    expect(canDeleteVideo("a", null)).toEqual({ ok: true });
+  });
+
+  it("describeLesson marks every reached step as reachable and the rest as locked", () => {
+    const d = describeLesson({ stage: "slides", hasProposals: true, hasPlan: true, activities: [], nowMs: 0 });
+    expect(d.steps.map((s) => s.reachable)).toEqual([true, true, true, false, false, false]);
+    const done = describeLesson({ stage: "published", hasProposals: true, hasPlan: true, activities: [], nowMs: 0 });
+    expect(done.steps.every((s) => s.reachable)).toBe(true);
   });
 });
 
-describe("reopenSlidesReason: when approved slides can be edited again", () => {
-  it("allows it on the Video step, before a video exists", () => {
-    expect(reopenSlidesReason("video", false)).toBeNull();
+describe("a published lesson with no approved video", () => {
+  it("asks the person to choose one instead of saying it is finished", () => {
+    const d = describeLesson({ stage: "published", hasProposals: true, hasPlan: true, activities: [], nowMs: 0, approved: false });
+    expect(d.now.title).toMatch(/choose a video to approve/i);
+    expect(d.steps.find((s) => s.key === "published")?.state).not.toBe("done");
+    expect(d.steps.every((s) => s.reachable)).toBe(true);
   });
-  it("says why not while a video is being made, after one exists, and once published", () => {
-    expect(reopenSlidesReason("video", true)).toContain("being made right now");
-    expect(reopenSlidesReason("review", false)).toContain("Make it again");
-    expect(reopenSlidesReason("published", false)).toContain("locked");
-  });
-  it("is never an empty reason (a missing reason would mean 'allowed')", () => {
-    for (const stage of ["idea", "outline", "slides"] as const) expect(reopenSlidesReason(stage, false)).toBeTruthy();
+  it("is finished when a video is approved, or when that isn't known (older database)", () => {
+    expect(describeLesson({ stage: "published", hasProposals: true, hasPlan: true, activities: [], nowMs: 0, approved: true }).now.kind).toBe("done");
+    expect(describeLesson({ stage: "published", hasProposals: true, hasPlan: true, activities: [], nowMs: 0 }).now.kind).toBe("done");
   });
 });

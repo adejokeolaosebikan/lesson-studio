@@ -2,8 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { logDone } from "@/lib/events";
+import { whyNotEditable } from "@/lib/lesson-guard";
+import { advanceStage, canDeleteVideo } from "@/lib/lesson-steps";
+import { isUuid } from "@/lib/ids";
 import { videoRequestMessage } from "@/lib/video-errors";
 import { VOICES } from "@/lib/voices";
+import type { StepKey } from "@/lib/data";
 import type { LessonRow } from "@/lib/lesson-view";
 import { createClient } from "@/lib/supabase/server";
 import { DEFAULTS } from "@/lib/timing";
@@ -16,7 +20,8 @@ export async function saveVideoSettings(lessonId: string, voice: string, caption
   const { data } = await supabase.from("lessons").select("*").eq("id", String(lessonId)).maybeSingle();
   const row = data as LessonRow | null;
   if (!row) return { error: "That lesson wasn't found." };
-  if (row.stage !== "video") return { error: "This lesson isn't on the Video step." };
+  const blocked = await whyNotEditable(supabase, row, "video");
+  if (blocked) return { error: blocked };
 
   const { error } = await supabase
     .from("lessons")
@@ -51,27 +56,74 @@ export async function makeVideo(_prev: FormState, fd: FormData): Promise<FormSta
   return null;
 }
 
-/** Moves a lesson between the Review and Video/Published steps. Only from the stage the user is actually on. */
-async function moveStage(fd: FormData, from: "review", to: "video" | "published", label: string): Promise<FormState> {
-  const lessonId = String(fd.get("lessonId") ?? "");
+// ---------- choosing, removing and deleting videos ----------
+
+/**
+ * "Approve this one": the chosen video becomes the lesson's approved video, and the lesson counts as published.
+ * Choosing a different one later simply swaps it. Every video is kept either way.
+ */
+export async function approveVideoById(_prev: FormState, fd: FormData): Promise<FormState> {
+  const lessonId = String(fd.get("lessonId") ?? ""), videoId = String(fd.get("videoId") ?? "");
+  if (!isUuid(lessonId) || !isUuid(videoId)) return { error: "That video wasn't found." };
   const supabase = await createClient();
-  const { data, error } = await supabase.from("lessons").update({ stage: to }).eq("id", lessonId).eq("stage", from).select("id");
+  const { data: lesson } = await supabase.from("lessons").select("id, stage").eq("id", lessonId).maybeSingle();
+  if (!lesson) return { error: "That lesson wasn't found." };
+  const { data: video } = await supabase.from("videos").select("id").eq("id", videoId).eq("lesson_id", lessonId).maybeSingle(); // RLS: only your own
+  if (!video) return { error: "That video wasn't found." };
+
+  const { error } = await supabase.from("lessons").update({ final_video_id: videoId, stage: advanceStage(lesson.stage as StepKey, "published") }).eq("id", lessonId);
   if (error) {
-    console.error(`[${label}] ${error.code} ${error.message}`);
-    return { error: "Couldn't save that. Try again." };
+    console.error(`[approveVideoById] ${error.code} ${error.message}`);
+    return { error: setupMessage(error.code) ?? "Couldn't save that. Try again." };
   }
-  if (!data?.length) return { error: "This lesson has already moved on." }; // not on Review, or not yours
-  await logDone(supabase, lessonId, "review", label);
+  await logDone(supabase, lessonId, "review", "Video approved");
   revalidatePath(`/lessons/${lessonId}`);
   return null;
 }
 
-/** "Approve": the video is final. */
-export async function approveVideo(_prev: FormState, fd: FormData): Promise<FormState> {
-  return moveStage(fd, "review", "published", "Video approved");
+/** "Remove approval": the lesson has no approved video until one is chosen again. No video is deleted. */
+export async function clearApproval(_prev: FormState, fd: FormData): Promise<FormState> {
+  const lessonId = String(fd.get("lessonId") ?? "");
+  if (!isUuid(lessonId)) return { error: "That lesson wasn't found." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("lessons").update({ final_video_id: null }).eq("id", lessonId);
+  if (error) {
+    console.error(`[clearApproval] ${error.code} ${error.message}`);
+    return { error: setupMessage(error.code) ?? "Couldn't save that. Try again." };
+  }
+  await logDone(supabase, lessonId, "review", "Removed the approval");
+  revalidatePath(`/lessons/${lessonId}`);
+  return null;
 }
 
-/** "Make it again": back to the Video step to pick a different voice or captions. The old video is kept. */
-export async function remakeVideo(_prev: FormState, fd: FormData): Promise<FormState> {
-  return moveStage(fd, "review", "video", "Chose to make the video again");
+/** Deletes one video and its file. The approved video can't be deleted (approve another, or remove the approval, first). */
+export async function deleteVideo(_prev: FormState, fd: FormData): Promise<FormState> {
+  const lessonId = String(fd.get("lessonId") ?? ""), videoId = String(fd.get("videoId") ?? "");
+  if (!isUuid(lessonId) || !isUuid(videoId)) return { error: "That video wasn't found." };
+  const supabase = await createClient();
+  const { data: lesson } = await supabase.from("lessons").select("id, final_video_id").eq("id", lessonId).maybeSingle();
+  if (!lesson) return { error: "That lesson wasn't found." };
+  const allowed = canDeleteVideo(videoId, (lesson as { final_video_id?: string | null }).final_video_id);
+  if (!allowed.ok) return { error: allowed.reason };
+  const { data: video } = await supabase.from("videos").select("id, storage_path").eq("id", videoId).eq("lesson_id", lessonId).maybeSingle();
+  if (!video) return { error: "That video was already deleted." };
+
+  // The file first: if that fails we keep the row, so the video never ends up listed with nothing behind it.
+  const removed = await supabase.storage.from("videos").remove([video.storage_path as string]);
+  if (removed.error) {
+    console.error(`[deleteVideo] file: ${removed.error.message}`);
+    return { error: "Couldn't delete the video file. Try again." };
+  }
+  const { error } = await supabase.from("videos").delete().eq("id", videoId);
+  if (error) {
+    console.error(`[deleteVideo] ${error.code} ${error.message}`);
+    return { error: "Couldn't delete the video. Try again." };
+  }
+  await logDone(supabase, lessonId, "review", "Deleted a video");
+  revalidatePath(`/lessons/${lessonId}`);
+  return null;
 }
+
+/** "relation/column does not exist": migration 0007 hasn't been run. */
+const setupMessage = (code: string | undefined) =>
+  code === "42703" || code === "PGRST204" ? "Choosing a video isn't set up yet. Run supabase/migrations/0007_video_library.sql in the Supabase SQL Editor, then try again." : null;

@@ -12,8 +12,8 @@ import { fmt, slideTimecodes, tc, words, type SpeedId } from "@/lib/timing";
 const errBox = (s: FormState) => (s?.error ? <p role="alert" className="rounded-2xl bg-[#fde8e6] px-4 py-3 text-sm text-[#b0281f]">{s.error}</p> : null);
 
 export default function OutlineEditor({
-  lessonId, plan, durationSec: d0, speed: s0,
-}: { lessonId: string; plan: Plan; durationSec: number; speed: SpeedId }) {
+  lessonId, plan, durationSec: d0, speed: s0, ahead = false,
+}: { lessonId: string; plan: Plan; durationSec: number; speed: SpeedId; /** The lesson is already past this step: no approval needed, the Continue link below the editor is the way forward. */ ahead?: boolean }) {
   const [draft, setDraft] = useState<Plan>(plan);
   // A stable id per slide, so removing one slide doesn't hand its text fields to the next slide.
   const [ids, setIds] = useState<number[]>(() => plan.sections.map((_, i) => i));
@@ -21,6 +21,7 @@ export default function OutlineEditor({
   const [durationSec, setDuration] = useState(d0);
   const [speed, setSpeed] = useState<SpeedId>(s0);
   const [save, setSave] = useState<"saved" | "saving" | "error">("saved");
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [rewriteState, rewrite, rewriting] = useActionState<FormState, FormData>(writeOutline, null);
   const [askState, ask, asking] = useActionState<FormState, FormData>(writeOutline, null);
   const [approveState, approve, approving] = useActionState<FormState, FormData>(approveOutline, null);
@@ -34,8 +35,8 @@ export default function OutlineEditor({
     const timer = setTimeout(async () => {
       setSave("saving");
       const res = await savePlan(lessonId, draft);
-      if (res?.error) setSave("error");
-      else { lastSaved.current = json; setSave("saved"); }
+      if (res?.error) { setSave("error"); setSaveError(res.error); }
+      else { lastSaved.current = json; setSave("saved"); setSaveError(null); }
     }, 700);
     return () => clearTimeout(timer);
   }, [draft, lessonId]);
@@ -65,7 +66,7 @@ export default function OutlineEditor({
         <p className="text-sm text-muted">
           {fmt(d0)} · {s0} pace ·{" "}
           <span role="status" className={save === "error" ? "font-semibold text-[#b0281f]" : ""}>
-            {save === "saving" ? "Saving…" : save === "error" ? "Couldn't save. Check your connection." : "All changes saved"}
+            {save === "saving" ? "Saving…" : save === "error" ? (saveError ?? "Couldn't save. Check your connection.") : "All changes saved"}
           </span>
         </p>
       </div>
@@ -124,7 +125,11 @@ export default function OutlineEditor({
 
       <details className="grid gap-3 rounded-2xl border border-line p-4">
         <summary className="cursor-pointer text-sm font-semibold">Change length or pace</summary>
-        <form action={rewrite} className="mt-3 grid gap-4">
+        <form
+          action={rewrite}
+          onSubmit={(e) => { if (ahead && !window.confirm("Rewriting the outline replaces the words on your slides and any styling you added to them. Your videos are not changed. Continue?")) e.preventDefault(); }}
+          className="mt-3 grid gap-4"
+        >
           {hidden("Rewrite to fit the new length and pace. Keep the content and order.", true, true)}
           <LengthPace durationSec={durationSec} speed={speed} onDuration={setDuration} onSpeed={setSpeed} disabled={busy} />
           {errBox(rewriteState)}
@@ -134,7 +139,11 @@ export default function OutlineEditor({
 
       <details className="grid gap-3 rounded-2xl border border-line p-4">
         <summary className="cursor-pointer text-sm font-semibold">Ask for a rewrite</summary>
-        <form action={ask} className="mt-3 grid gap-3">
+        <form
+          action={ask}
+          onSubmit={(e) => { if (ahead && !window.confirm("Rewriting the outline replaces the words on your slides and any styling you added to them. Your videos are not changed. Continue?")) e.preventDefault(); }}
+          className="mt-3 grid gap-3"
+        >
           {hidden()}
           <label className={label}>
             What should change?
@@ -145,13 +154,15 @@ export default function OutlineEditor({
         </form>
       </details>
 
-      <form action={approve} className="grid gap-3">
-        {hidden(undefined, false)}
-        {errBox(approveState)}
-        <div className="flex justify-end">
-          <SubmitButton pending={approving} pendingText="Approving…" disabled={busy || save === "saving"}>Approve and build slides</SubmitButton>
-        </div>
-      </form>
+      {!ahead && (
+        <form action={approve} className="grid gap-3">
+          {hidden(undefined, false)}
+          {errBox(approveState)}
+          <div className="flex justify-end">
+            <SubmitButton pending={approving} pendingText="Approving…" disabled={busy || save === "saving"}>Approve and build slides</SubmitButton>
+          </div>
+        </form>
+      )}
     </div>
   );
 }

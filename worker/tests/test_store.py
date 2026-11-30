@@ -142,3 +142,24 @@ def test_new_style_secret_keys_go_in_the_apikey_header_only():
     old = SupabaseStore("https://x.supabase.co", "eyJhbGciOi.old.jwt", transport=httpx.MockTransport(handler))
     old.get_lesson("L1")
     assert seen[-1]["authorization"] == "Bearer eyJhbGciOi.old.jwt"
+
+
+def test_insert_video_sends_plan_rev_only_when_known():
+    import json
+
+    import httpx
+    from render.store import SupabaseStore
+
+    bodies = []
+
+    def handler(request):
+        bodies.append(json.loads(request.content))
+        return httpx.Response(201, json=[{"id": "V1"}])
+
+    store = SupabaseStore("https://x.supabase.co", "k", transport=httpx.MockTransport(handler))
+    store.insert_video("L1", "U1", "p.mp4", 10.0, "v", True)
+    assert "plan_rev" not in bodies[-1]
+    store.insert_video("L1", "U1", "p.mp4", 10.0, "v", True, 4)
+    assert bodies[-1]["plan_rev"] == 4
+    store.insert_video("L1", "U1", "p.mp4", 10.0, "v", True, 0)  # zero is a real value, not "missing"
+    assert bodies[-1]["plan_rev"] == 0

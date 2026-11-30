@@ -26,6 +26,10 @@ export type LessonRow = {
   slides: Record<string, unknown> | null;
   created_at: string;
   updated_at: string;
+  /** Counts changes to the script and slides (migration 0007). Absent until that is run. */
+  plan_rev?: number | null;
+  /** The approved video (migration 0007). */
+  final_video_id?: string | null;
 };
 
 const THEMES: Lesson["theme"][] = ["blue", "ink", "mint", "sun"];

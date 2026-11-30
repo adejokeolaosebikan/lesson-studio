@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Check, Info, PenLine, TriangleAlert } from "lucide-react";
-import type { StepKey } from "@/lib/data";
+import { STEPS, type StepKey } from "@/lib/data";
 import { agoLabel, tookLabel, type NowKind, type StepState } from "@/lib/lesson-steps";
 import type { LessonStatusView } from "@/lib/lessons";
 
@@ -33,7 +33,7 @@ function Icon({ kind, className = "" }: { kind: (typeof BANNER)[NowKind]["icon"]
 const DOT: Record<"working" | "done" | "error", string> = { working: "bg-blue animate-pulse", done: "bg-[#1f9d63]", error: "bg-[#b0281f]" };
 
 type Props = LessonStatusView & {
-  /** With these, finished steps become links to a read-only view (`?step=key`); the current step links back to the page. */
+  /** With these, every step the lesson has reached opens (`?step=key`); the current step links back to the plain page. */
   lessonId?: string;
   current?: StepKey;
   /** The finished step being looked at right now, if any. */
@@ -51,8 +51,8 @@ export default function LessonStatus({ steps, now, activities, logAvailable, now
         {steps.map((s, i) => {
           const isCurrent = s.key === current;
           // Only a finished step, or the one you are on, is a link. Steps not reached yet have nothing to show.
-          const href = base && (s.state === "done" || isCurrent) ? (isCurrent ? base : `${base}?step=${s.key}`) : null;
-          const selected = viewing ? s.key === viewing : s.state === "now";
+          const href = base && s.reachable ? (isCurrent ? base : `${base}?step=${s.key}`) : null;
+          const selected = viewing ? s.key === viewing : current ? isCurrent : s.state === "now";
           const inner = (
             <>
               <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-bold ${STEP_DOT[s.state]}`}>
@@ -61,7 +61,7 @@ export default function LessonStatus({ steps, now, activities, logAvailable, now
               <span className="min-w-0 leading-tight">
                 <span className={`block text-sm font-bold ${s.state === "soon" ? "text-muted" : ""}`}>{s.label}</span>
                 <span className={`block text-xs ${s.state === "now" ? "font-semibold text-blue" : "text-muted"}`}>
-                  {href && s.state === "done" && !isCurrent ? "Done · view" : s.status}
+                  {href && !isCurrent ? (s.state === "done" ? "Done · open" : "Open") : s.status}
                 </span>
               </span>
             </>
@@ -74,12 +74,19 @@ export default function LessonStatus({ steps, now, activities, logAvailable, now
                   {inner}
                 </Link>
               ) : (
-                <div aria-current={selected ? "step" : undefined} className={cls}>{inner}</div>
+                <div aria-current={selected ? "step" : undefined} className={`${cls} opacity-70`} title={base ? "Finish the earlier steps first." : undefined}>{inner}</div>
               )}
             </li>
           );
         })}
       </ol>
+
+      {viewing && base && current && (
+        <p className="rounded-2xl bg-[#f1f3f7] px-4 py-3 text-sm">
+          You&apos;re looking at <strong>{STEPS.find((x) => x.key === viewing)?.label}</strong>. Your lesson is at <strong>{STEPS.find((x) => x.key === current)?.label}</strong>.{" "}
+          <Link href={base} className="font-semibold text-blue hover:underline">Go to {STEPS.find((x) => x.key === current)?.label}</Link>
+        </p>
+      )}
 
       <div role="status" aria-live="polite" className={`flex gap-3 rounded-2xl border p-4 ${b.box}`}>
         <Icon kind={b.icon} className="mt-0.5 shrink-0 text-ink" />

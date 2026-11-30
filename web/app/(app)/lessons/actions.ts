@@ -8,6 +8,8 @@ import { getProvider, proposeIdeas, writePlan } from "@/lib/ai/provider";
 import { normalizePlan, type Plan, type Proposal } from "@/lib/ai/prompts";
 import type { IdeaState, LessonRow } from "@/lib/lesson-view";
 import { approvalProblems } from "@/lib/outline";
+import { whyNotEditable } from "@/lib/lesson-guard";
+import { advanceStage } from "@/lib/lesson-steps";
 import { defaultTemplateId } from "@/lib/templates";
 import { createClient } from "@/lib/supabase/server";
 import { DEFAULTS, MAX_SECONDS, MIN_SECONDS, SPEEDS, words, type LessonSettings, type SpeedId } from "@/lib/timing";
@@ -145,7 +147,8 @@ export async function writeOutline(_prev: FormState, fd: FormData): Promise<Form
   const found = await loadLesson(String(fd.get("lessonId") ?? ""));
   if (!found) return { error: "That lesson wasn't found." };
   const { row, supabase } = found;
-  if (row.stage !== "outline" || row.plan?.approved) return { error: "This outline is already approved." };
+  const blocked = await whyNotEditable(supabase, row, "outline");
+  if (blocked) return { error: blocked };
 
   const settings = readSettings(fd, row);
   if (typeof settings === "string") return { error: settings };
@@ -198,7 +201,9 @@ export async function savePlan(lessonId: string, draft: unknown): Promise<FormSt
   const found = await loadLesson(String(lessonId));
   if (!found) return { error: "That lesson wasn't found." };
   const { row, supabase } = found;
-  if (row.stage !== "outline" || !row.plan || row.plan.approved) return { error: "This outline can't be edited any more." };
+  if (!row.plan) return { error: "Write the outline first." };
+  const blocked = await whyNotEditable(supabase, row, "outline");
+  if (blocked) return { error: blocked };
   if (JSON.stringify(draft ?? null).length > MAX_DRAFT_CHARS) return { error: "That's too much text to save." };
 
   const plan = normalizePlan(draft, row.title);
@@ -206,7 +211,7 @@ export async function savePlan(lessonId: string, draft: unknown): Promise<FormSt
 
   const { error } = await supabase
     .from("lessons")
-    .update({ title: plan.title, plan: { ...plan, rev: row.plan.rev ?? 1, approved: false } })
+    .update({ title: plan.title, plan: { ...plan, rev: row.plan.rev ?? 1, approved: row.plan.approved ?? false } })
     .eq("id", row.id);
   if (error) {
     console.error(`[savePlan] ${error.code} ${error.message}`);
@@ -220,7 +225,8 @@ export async function approveOutline(_prev: FormState, fd: FormData): Promise<Fo
   const found = await loadLesson(String(fd.get("lessonId") ?? ""));
   if (!found) return { error: "That lesson wasn't found." };
   const { row, supabase } = found;
-  if (row.stage !== "outline") return { error: "This outline is already approved." };
+  const blocked = await whyNotEditable(supabase, row, "outline");
+  if (blocked) return { error: blocked };
 
   const plan = parseDraft(fd, row.title) ?? row.plan;
   if (!plan) return { error: "Write the outline first." };
@@ -229,7 +235,7 @@ export async function approveOutline(_prev: FormState, fd: FormData): Promise<Fo
 
   const { error } = await supabase
     .from("lessons")
-    .update({ title: plan.title, stage: "slides", plan: { ...plan, rev: row.plan?.rev ?? 1, approved: true } })
+    .update({ title: plan.title, stage: advanceStage(row.stage, "slides"), plan: { ...plan, rev: row.plan?.rev ?? 1, approved: true } })
     .eq("id", row.id);
   if (error) {
     console.error(`[approveOutline] ${error.code} ${error.message}`);

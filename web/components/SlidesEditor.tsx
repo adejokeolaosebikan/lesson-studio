@@ -39,9 +39,11 @@ function Time({ iso }: { iso: string }) {
 }
 
 export default function SlidesEditor({
-  lessonId, plan, durationSec, speed, comments: c0, versions: v0, theme = DEFAULT_THEME, templates = null, templateId = null,
+  lessonId, plan, durationSec, speed, ahead = false, comments: c0, versions: v0, theme = DEFAULT_THEME, templates = null, templateId = null,
 }: {
   lessonId: string; plan: Plan; durationSec: number; speed: SpeedId; comments: CommentRow[]; versions: VersionRow[];
+  /** The lesson is already past this step: no approval needed, the Continue link below the editor is the way forward. */
+  ahead?: boolean;
   /** The look this lesson is drawn with. */
   theme?: Theme;
   /** The person's saved templates, or null when templates aren't set up yet. */
@@ -68,6 +70,7 @@ export default function SlidesEditor({
   const [comments, setComments] = useState(c0);
   const [versions, setVersions] = useState(v0);
   const [save, setSave] = useState<"saved" | "saving" | "error">("saved");
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [instruction, setInstruction] = useState("");
   const [selectedText, setSelectedText] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -84,8 +87,8 @@ export default function SlidesEditor({
     const timer = setTimeout(async () => {
       setSave("saving");
       const res = await saveSlides(lessonId, sections);
-      if (res.error) setSave("error");
-      else { lastSaved.current = json; setSave("saved"); }
+      if (res.error) { setSave("error"); setSaveError(res.error); }
+      else { lastSaved.current = json; setSave("saved"); setSaveError(null); }
     }, 700);
     return () => clearTimeout(timer);
   }, [sections, lessonId]);
@@ -240,7 +243,7 @@ export default function SlidesEditor({
         <h2 className="text-2xl font-extrabold">Your slides</h2>
         <p className="text-muted">Type directly on a slide, or select some text and ask the AI to change it.</p>
         <p className="text-sm text-muted" role="status">
-          {save === "saving" ? "Saving…" : save === "error" ? <span className="font-semibold text-[#b0281f]">Couldn&apos;t save. Check your connection.</span> : "All changes saved"}
+          {save === "saving" ? "Saving…" : save === "error" ? <span className="font-semibold text-[#b0281f]">{saveError ?? "Couldn't save. Check your connection."}</span> : "All changes saved"}
           {" · "}Video length <strong className="tabular-nums">{fmt(meter.autoSec)}</strong> of {fmt(meter.targetSec)}
           {meter.verdict !== "ok" && <span className="text-[#8e5b00]"> · {meter.hint}</span>}
         </p>
@@ -418,14 +421,16 @@ export default function SlidesEditor({
         </details>
       )}
 
-      <form action={approve} className="grid gap-3">
-        <input type="hidden" name="lessonId" value={lessonId} />
-        <input type="hidden" name="sections" value={JSON.stringify(sections)} />
-        {approveState?.error && <p role="alert" className="rounded-2xl bg-[#fde8e6] px-4 py-3 text-sm text-[#b0281f]">{approveState.error}</p>}
-        <div className="flex justify-end">
-          <SubmitButton pending={approving} pendingText="Approving…" disabled={busy || save === "saving"}>Approve slides</SubmitButton>
-        </div>
-      </form>
+      {!ahead && (
+        <form action={approve} className="grid gap-3">
+          <input type="hidden" name="lessonId" value={lessonId} />
+          <input type="hidden" name="sections" value={JSON.stringify(sections)} />
+          {approveState?.error && <p role="alert" className="rounded-2xl bg-[#fde8e6] px-4 py-3 text-sm text-[#b0281f]">{approveState.error}</p>}
+          <div className="flex justify-end">
+            <SubmitButton pending={approving} pendingText="Approving…" disabled={busy || save === "saving"}>Approve slides</SubmitButton>
+          </div>
+        </form>
+      )}
     </div>
   );
 }

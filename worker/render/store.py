@@ -85,11 +85,13 @@ class SupabaseStore:
     def set_stage(self, lesson_id: str, stage: str) -> None:
         self._call("PATCH", "/lessons", params={"id": f"eq.{lesson_id}"}, json={"stage": stage})
 
-    def insert_video(self, lesson_id: str, owner_id: str, storage_path: str, seconds: float, voice: str, captions: bool) -> str:
-        rows = self._call(
-            "POST", "/videos", returning=True,
-            json={"lesson_id": lesson_id, "owner_id": owner_id, "storage_path": storage_path, "seconds": seconds, "voice": voice, "captions": captions},
-        )
+    def insert_video(
+        self, lesson_id: str, owner_id: str, storage_path: str, seconds: float, voice: str, captions: bool, plan_rev: int | None = None,
+    ) -> str:
+        row = {"lesson_id": lesson_id, "owner_id": owner_id, "storage_path": storage_path, "seconds": seconds, "voice": voice, "captions": captions}
+        if plan_rev is not None:  # which version of the slides this video was made from (see migration 0007)
+            row["plan_rev"] = plan_rev
+        rows = self._call("POST", "/videos", returning=True, json=row)
         return rows[0]["id"]
 
     def insert_usage(self, user_id: str, video_id: str) -> None:
