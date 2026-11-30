@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import LessonSearch from "@/components/LessonSearch";
 import { InProgressCard } from "@/components/ui";
+import type { Lesson } from "@/lib/data";
 import { loadLessons } from "@/lib/lessons";
 
 function Empty() {
@@ -17,8 +18,8 @@ function Empty() {
 }
 
 /** The signed-in user's lessons from the database: the "In Progress" row and the searchable list. */
-export async function HomeLessons() {
-  const lessons = await loadLessons();
+export async function HomeLessons({ lessons: given }: { lessons?: Lesson[] } = {}) {
+  const lessons = given ?? (await loadLessons());
   if (!lessons.length) return <Empty />;
   const inProgress = lessons.filter((l) => l.stage !== "published");
   return (

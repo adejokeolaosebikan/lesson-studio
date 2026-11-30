@@ -1,35 +1,67 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { createLesson, type FormState } from "@/app/(app)/lessons/actions";
 import SubmitButton from "@/components/SubmitButton";
+import { TOPIC_IDEAS } from "@/lib/onboarding";
 
-const box = "rounded-2xl border border-line p-4 font-normal outline-none focus:border-blue";
+const box = "rounded-2xl border border-line bg-white p-4 font-normal outline-none focus:border-blue";
 
-export default function NewLessonForm() {
+/**
+ * The topic box. On its own page it also has a sources box; on the home page (`compact`) sources are tucked away so the
+ * first thing a new person sees is one box and one button.
+ */
+export default function NewLessonForm({ compact = false, submitLabel = "Suggest ideas" }: { compact?: boolean; submitLabel?: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(createLesson, null);
+  const [prompt, setPrompt] = useState("");
+  const promptBox = useRef<HTMLTextAreaElement>(null);
+
+  const sources = (
+    <label className="grid gap-2 text-sm font-semibold">
+      <span>Sources <span className="font-normal text-muted">(optional)</span></span>
+      <textarea
+        name="sources" rows={3} maxLength={4000} disabled={pending}
+        placeholder={"Links or pasted text, one per line.\nThe lesson will only use what they say."} className={box}
+      />
+    </label>
+  );
+
   return (
-    <form action={action} className="grid gap-6">
+    <form action={action} className="grid gap-5">
       <label className="grid gap-2 text-sm font-semibold">
-        Your idea
+        {compact ? <span className="sr-only">What do you want to teach?</span> : "Your idea"}
         <textarea
-          name="prompt" rows={4} required maxLength={2000} disabled={pending}
+          ref={promptBox} name="prompt" rows={compact ? 3 : 4} required maxLength={2000} disabled={pending} value={prompt} onChange={(e) => setPrompt(e.target.value)}
           placeholder="Example: How new team leads can give feedback that actually lands" className={box}
         />
       </label>
 
-      <label className="grid gap-2 text-sm font-semibold">
-        <span>Sources <span className="font-normal text-muted">(optional)</span></span>
-        <textarea
-          name="sources" rows={3} maxLength={4000} disabled={pending}
-          placeholder={"Links or pasted text, one per line.\nThe lesson will only use what they say."} className={box}
-        />
-      </label>
+      <div className="grid gap-2" role="group" aria-label="Topic ideas">
+        <p className="text-sm font-semibold">Stuck? <span className="font-normal text-muted">Tap one and change it.</span></p>
+        <div className="flex flex-wrap gap-2">
+          {TOPIC_IDEAS.map((t) => (
+            <button
+              key={t.label} type="button" disabled={pending}
+              onClick={() => { setPrompt(t.text); promptBox.current?.focus(); }}
+              className="rounded-full border border-line bg-white px-3.5 py-2 text-left text-sm transition hover:bg-blue-soft disabled:opacity-60"
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {compact ? (
+        <details className="text-sm">
+          <summary className="cursor-pointer font-semibold text-blue">Add links or notes the lesson should use (optional)</summary>
+          <div className="mt-3">{sources}</div>
+        </details>
+      ) : sources}
 
       {state?.error && <p role="alert" className="rounded-2xl bg-[#fde8e6] px-4 py-3 text-sm text-[#b0281f]">{state.error}</p>}
 
       <div>
-        <SubmitButton pending={pending} pendingText="Thinking up ideas…">Suggest ideas</SubmitButton>
+        <SubmitButton pending={pending} pendingText="Thinking up ideas…">{submitLabel}</SubmitButton>
       </div>
     </form>
   );

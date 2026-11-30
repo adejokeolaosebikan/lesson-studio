@@ -53,6 +53,35 @@ export async function signup(_prev: AuthState, fd: FormData): Promise<AuthState>
   return { message: requireApproval() ? "Check your email for a confirmation link. After you confirm, the owner approves your account." : "Check your email for a confirmation link, then log in." };
 }
 
+/**
+ * "Continue with Google": asks Supabase for Google's sign-in address and sends the person there. Google sends them back to
+ * /auth/callback, which finishes the login. The same button signs up a new person and logs in a returning one.
+ */
+export async function signInWithGoogle(): Promise<AuthState> {
+  if (!isConfigured()) return NOT_CONFIGURED;
+  const h = await headers();
+  const origin = h.get("origin") ?? `http://${h.get("host") ?? "localhost:3000"}`;
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${origin}/auth/callback` } });
+  const notReady = { error: "Google sign-in isn't switched on yet. The owner needs to turn on the Google provider in Supabase." };
+  if (error || !data.url) {
+    console.error(`[signInWithGoogle] ${error?.message ?? "no address returned"}`);
+    return notReady;
+  }
+  // The address is built without asking Supabase whether Google is enabled. Ask now (without following the redirect), so a
+  // switched-off provider shows a clear message here instead of a raw error page after the click.
+  try {
+    const probe = await fetch(data.url, { redirect: "manual", signal: AbortSignal.timeout(8000) });
+    if (probe.status >= 400) {
+      console.error(`[signInWithGoogle] Supabase answered ${probe.status}: the Google provider is probably not enabled`);
+      return notReady;
+    }
+  } catch {
+    // Couldn't check (slow network): let the person try anyway.
+  }
+  redirect(data.url);
+}
+
 export async function signOut() {
   if (isConfigured()) {
     const supabase = await createClient();

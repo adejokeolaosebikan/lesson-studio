@@ -1,7 +1,18 @@
+import { Suspense } from "react";
 import AuthForm from "@/components/AuthForm";
+import { authNotice } from "@/lib/auth-messages";
 
 export const metadata = { title: "Log in · Lesson Studio" };
 
-export default function LoginPage() {
-  return <AuthForm mode="login" />;
+async function Form({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {
+  const { error } = await searchParams;
+  return <AuthForm mode="login" notice={authNotice(error)} />;
+}
+
+export default function LoginPage({ searchParams }: PageProps<"/login">) {
+  return (
+    <Suspense fallback={null}>
+      <Form searchParams={searchParams} />
+    </Suspense>
+  );
 }
