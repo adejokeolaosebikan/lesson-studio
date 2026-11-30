@@ -21,7 +21,11 @@ def _now() -> str:
 
 class SupabaseStore:
     def __init__(self, url: str, service_key: str, timeout: float = 30.0, transport: httpx.BaseTransport | None = None):
-        headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
+        headers = {"apikey": service_key}
+        # The older service_role key is a JWT and is also sent as the login token. The newer "sb_secret_..." keys are not JWTs
+        # and must go in the apikey header only (Supabase turns them into the right role itself).
+        if not service_key.startswith("sb_"):
+            headers["Authorization"] = f"Bearer {service_key}"
         base = url.rstrip("/")
         self._rest = httpx.Client(base_url=f"{base}/rest/v1", headers=headers, timeout=timeout, transport=transport)
         self._storage = httpx.Client(base_url=f"{base}/storage/v1", headers=headers, timeout=120.0, transport=transport)

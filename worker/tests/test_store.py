@@ -122,3 +122,23 @@ def test_events_finish_with_a_time_but_progress_updates_do_not():
     s.update_event(None, "done", "ignored")  # no event id: nothing is sent
     assert len(bodies) == 2
     assert "finished_at" not in bodies[0] and "finished_at" in bodies[1]
+
+
+def test_new_style_secret_keys_go_in_the_apikey_header_only():
+    import httpx
+    from render.store import SupabaseStore
+
+    seen = []
+
+    def handler(request):
+        seen.append(dict(request.headers))
+        return httpx.Response(200, json=[])
+
+    new = SupabaseStore("https://x.supabase.co", "sb_secret_abc", transport=httpx.MockTransport(handler))
+    new.get_lesson("L1")
+    assert seen[-1]["apikey"] == "sb_secret_abc"
+    assert "authorization" not in seen[-1]
+
+    old = SupabaseStore("https://x.supabase.co", "eyJhbGciOi.old.jwt", transport=httpx.MockTransport(handler))
+    old.get_lesson("L1")
+    assert seen[-1]["authorization"] == "Bearer eyJhbGciOi.old.jwt"

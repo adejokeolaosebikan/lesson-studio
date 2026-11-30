@@ -1,5 +1,8 @@
 import MakeVideoButton from "@/components/MakeVideoButton";
 import ReopenSlidesButton from "@/components/ReopenSlidesButton";
+import VideoDetails, { type VideoFacts } from "@/components/VideoDetails";
+import VideoPlayer from "@/components/VideoPlayer";
+import type { LessonVideo } from "@/lib/video-data";
 import Slide from "@/components/slide/Slide";
 import VideoSettings from "@/components/VideoSettings";
 import type { LessonRow } from "@/lib/lesson-view";
@@ -11,7 +14,7 @@ import { voiceName } from "@/lib/voices";
  * Step 4: choose the voice and captions (saved as you pick), then queue the video. While a video is being made,
  * `busy` turns the button off; the live progress is in the panel at the top of the page.
  */
-export default function VideoStep({ row, busy, reopenReason, theme }: { row: LessonRow; busy: boolean; reopenReason: string | null; theme?: Theme }) {
+export default function VideoStep({ row, busy, reopenReason, theme, videos, facts }: { row: LessonRow; busy: boolean; reopenReason: string | null; theme?: Theme; videos: LessonVideo[]; facts: VideoFacts }) {
   const settings = { ...DEFAULTS, ...(row.settings ?? {}) };
   const sections = row.plan?.sections ?? [];
   const len = lengths(sections, settings.speed);
@@ -30,6 +33,27 @@ export default function VideoStep({ row, busy, reopenReason, theme }: { row: Les
       <VideoSettings lessonId={row.id} voice={settings.voice} captions={settings.captions} />
 
       <MakeVideoButton lessonId={row.id} busy={busy} />
+
+      {videos.length > 0 && (
+        <section className="grid gap-4" aria-label="Videos you have made">
+          <div className="grid gap-1">
+            <h3 className="text-base font-bold">Videos you&apos;ve made ({videos.length})</h3>
+            <p className="text-sm text-muted">Making a video again keeps the earlier ones. You can still watch and download them here.</p>
+          </div>
+          {videos.map((v, i) => (
+            <details key={v.id} open={i === 0} className="group rounded-3xl border border-line p-4">
+              <summary className="cursor-pointer text-sm font-semibold">
+                {i === 0 ? "Latest video" : `Earlier video ${videos.length - i}`}
+                {v.seconds != null && <span className="font-normal text-muted"> · {Math.floor(v.seconds / 60)}:{String(Math.round(v.seconds % 60)).padStart(2, "0")} long</span>}
+              </summary>
+              <div className="mt-3 grid gap-3">
+                <VideoPlayer video={v} />
+                <VideoDetails video={v} facts={facts} />
+              </div>
+            </details>
+          ))}
+        </section>
+      )}
 
       <section className="grid gap-3" aria-label="Your approved slides">
         <h3 className="text-base font-bold">Your approved slides</h3>

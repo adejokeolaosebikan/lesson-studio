@@ -40,26 +40,36 @@ export type LessonVideo = {
 export const videoFileName = (title: string) =>
   (title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "lesson") + ".mp4";
 
-/** The newest finished video for a lesson, with private links that expire after an hour. */
-export async function fetchLatestVideo(supabase: SupabaseClient, lessonId: string, title: string): Promise<LessonVideo | null> {
-  const { data, error } = await supabase
-    .from("videos").select("id, storage_path, seconds, voice, captions, created_at").eq("lesson_id", lessonId)
-    .order("created_at", { ascending: false }).limit(1);
-  if (error) {
-    console.error(`[fetchLatestVideo] ${error.code} ${error.message}`);
-    return null;
-  }
-  const v = data?.[0] as { id: string; storage_path: string; seconds: number | null; voice: string | null; captions: boolean | null; created_at: string } | undefined;
-  if (!v) return null;
+type VideoRow = { id: string; storage_path: string; seconds: number | null; voice: string | null; captions: boolean | null; created_at: string };
 
+/** Turns one stored video into a watchable one, with private links that expire after an hour. Null when the links can't be made. */
+async function signVideo(supabase: SupabaseClient, v: VideoRow, title: string): Promise<LessonVideo | null> {
   const bucket = supabase.storage.from("videos");
   const [watch, save] = await Promise.all([
     bucket.createSignedUrl(v.storage_path, LINK_SECONDS),
     bucket.createSignedUrl(v.storage_path, LINK_SECONDS, { download: videoFileName(title) }),
   ]);
   if (watch.error || !watch.data || save.error || !save.data) {
-    console.error(`[fetchLatestVideo] couldn't sign links: ${watch.error?.message ?? save.error?.message}`);
+    console.error(`[signVideo] couldn't sign links: ${watch.error?.message ?? save.error?.message}`);
     return null;
   }
   return { id: v.id, url: watch.data.signedUrl, downloadUrl: save.data.signedUrl, seconds: v.seconds, voice: v.voice, captions: v.captions, created_at: v.created_at };
+}
+
+/** Every finished video for a lesson, newest first (up to `limit`). Making a video again keeps the earlier ones. */
+export async function fetchVideos(supabase: SupabaseClient, lessonId: string, title: string, limit = 10): Promise<LessonVideo[]> {
+  const { data, error } = await supabase
+    .from("videos").select("id, storage_path, seconds, voice, captions, created_at").eq("lesson_id", lessonId)
+    .order("created_at", { ascending: false }).limit(limit);
+  if (error) {
+    console.error(`[fetchVideos] ${error.code} ${error.message}`);
+    return [];
+  }
+  const signed = await Promise.all(((data as VideoRow[] | null) ?? []).map((v) => signVideo(supabase, v, title)));
+  return signed.filter((v): v is LessonVideo => v !== null);
+}
+
+/** The newest finished video for a lesson, with private links that expire after an hour. */
+export async function fetchLatestVideo(supabase: SupabaseClient, lessonId: string, title: string): Promise<LessonVideo | null> {
+  return (await fetchVideos(supabase, lessonId, title, 1))[0] ?? null;
 }

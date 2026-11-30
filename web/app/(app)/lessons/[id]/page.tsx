@@ -15,7 +15,8 @@ import VideoStep from "@/components/VideoStep";
 import { reopenSlidesReason, viewableStep } from "@/lib/lesson-steps";
 import { listTemplates, themeForLesson } from "@/lib/templates";
 import { DEFAULTS } from "@/lib/timing";
-import { loadLatestVideo, loadLesson, loadLessonStatus, loadSlideExtras } from "@/lib/lessons";
+import { loadLatestVideo, loadLesson, loadLessonStatus, loadSlideExtras, loadVideos } from "@/lib/lessons";
+import type { VideoFacts } from "@/components/VideoDetails";
 
 async function LessonDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ step?: string | string[] }> }) {
   const { id } = await params;
@@ -28,6 +29,8 @@ async function LessonDetail({ params, searchParams }: { params: Promise<{ id: st
   // `?step=` asks to look at a finished step. Anything that isn't one (typos, the current step) shows the current step.
   const viewing = viewableStep(stepParam, status.steps, row.stage);
   const theme = await themeForLesson(row.settings); // the look this lesson is drawn with
+  // What the lesson is set to, shown beside every video so the choices (length, voice, pace, look) are never hidden.
+  const facts: VideoFacts = { chosenSeconds: settings.durationSec, speed: settings.speed, slides: row.plan?.sections.length ?? 0, template: theme.name };
 
   let step: ReactNode;
   if (viewing) {
@@ -40,6 +43,7 @@ async function LessonDetail({ params, searchParams }: { params: Promise<{ id: st
         video={hasVideo ? await loadLatestVideo(row.id, row.title) : null}
         reopenReason={reopenSlidesReason(row.stage, status.running)}
         theme={theme}
+        facts={facts}
       />
     );
   } else if (row.stage === "idea") {
@@ -65,13 +69,13 @@ async function LessonDetail({ params, searchParams }: { params: Promise<{ id: st
     );
   } else if (row.stage === "video" && row.plan) {
     // Step 4: choose the voice and queue the video. `running` covers queued, waiting and in-progress jobs.
-    step = <VideoStep row={row} busy={status.running} theme={theme} reopenReason={reopenSlidesReason("video", status.running)} />;
+    step = <VideoStep row={row} busy={status.running} theme={theme} reopenReason={reopenSlidesReason("video", status.running)} videos={await loadVideos(row.id, row.title)} facts={facts} />;
   } else if (row.stage === "review") {
     // Step 5: watch it, then approve or make it again.
-    step = <ReviewStep lessonId={row.id} video={await loadLatestVideo(row.id, row.title)} />;
+    step = <ReviewStep lessonId={row.id} video={await loadLatestVideo(row.id, row.title)} facts={facts} />;
   } else if (row.stage === "published") {
     // Step 6: the finished video.
-    step = <PublishedStep video={await loadLatestVideo(row.id, row.title)} />;
+    step = <PublishedStep video={await loadLatestVideo(row.id, row.title)} facts={facts} />;
   } else {
     step = (
       <>

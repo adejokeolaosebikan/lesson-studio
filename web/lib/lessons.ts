@@ -5,7 +5,7 @@ import { toLesson, type LessonRow } from "@/lib/lesson-view";
 import { fetchActivity } from "@/lib/events";
 import { describeLesson, type Activity, type NowView, type StepView } from "@/lib/lesson-steps";
 import { fetchComments, fetchVersions } from "@/lib/slides-data";
-import { fetchLatestVideo, fetchVideoJob, type LessonVideo } from "@/lib/video-data";
+import { fetchLatestVideo, fetchVideoJob, fetchVideos, type LessonVideo } from "@/lib/video-data";
 
 // Reads go through the signed-in user's session, so row-level security returns only their own lessons.
 
@@ -70,6 +70,12 @@ export async function loadLessonStatus(row: LessonRow): Promise<LessonStatusView
 }
 
 /** The lesson's newest finished video with private, one-hour watch and download links, or null. */
+/** Every video made for a lesson, newest first. */
+export async function loadVideos(lessonId: string, title: string): Promise<LessonVideo[]> {
+  await connection();
+  return fetchVideos(await createClient(), lessonId, title);
+}
+
 export async function loadLatestVideo(lessonId: string, title: string): Promise<LessonVideo | null> {
   await connection();
   return fetchLatestVideo(await createClient(), lessonId, title);

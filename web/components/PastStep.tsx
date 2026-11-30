@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight, Lock } from "lucide-react";
 import ReopenSlidesButton from "@/components/ReopenSlidesButton";
 import Slide from "@/components/slide/Slide";
+import VideoDetails, { type VideoFacts } from "@/components/VideoDetails";
 import VideoPlayer from "@/components/VideoPlayer";
 import { STEPS, type StepKey } from "@/lib/data";
 import type { IdeaState, LessonRow } from "@/lib/lesson-view";
@@ -17,8 +18,8 @@ import { voiceName } from "@/lib/voices";
  * exists (the button, or the reason it isn't available, is on the slides view).
  */
 export default function PastStep({
-  step, row, backHref, video, reopenReason, theme,
-}: { step: StepKey; row: LessonRow; backHref: string; video: LessonVideo | null; reopenReason: string | null; theme?: Theme }) {
+  step, row, backHref, video, reopenReason, theme, facts,
+}: { step: StepKey; row: LessonRow; backHref: string; video: LessonVideo | null; reopenReason: string | null; theme?: Theme; facts: VideoFacts }) {
   const n = STEPS.findIndex((s) => s.key === step) + 1;
   const label = STEPS[n - 1].label;
   return (
@@ -39,7 +40,7 @@ export default function PastStep({
       {step === "idea" && <IdeaView row={row} />}
       {step === "outline" && <OutlineView row={row} />}
       {step === "slides" && <SlidesView row={row} reopenReason={reopenReason} theme={theme} />}
-      {(step === "video" || step === "review" || step === "published") && <VideoView row={row} video={video} />}
+      {(step === "video" || step === "review" || step === "published") && <VideoView row={row} video={video} facts={facts} />}
     </div>
   );
 }
@@ -144,7 +145,7 @@ function SlidesView({ row, reopenReason, theme }: { row: LessonRow; reopenReason
   );
 }
 
-function VideoView({ row, video }: { row: LessonRow; video: LessonVideo | null }) {
+function VideoView({ row, video, facts }: { row: LessonRow; video: LessonVideo | null; facts: VideoFacts }) {
   const settings = { ...DEFAULTS, ...(row.settings ?? {}) };
   return (
     <div className="grid gap-4">
@@ -152,7 +153,7 @@ function VideoView({ row, video }: { row: LessonRow; video: LessonVideo | null }
         Narrated by {voiceName(video?.voice ?? settings.voice)}, captions {(video?.captions ?? settings.captions) ? "on" : "off"}
         {video?.seconds ? `, ${fmt(video.seconds)} long` : ""}.
       </p>
-      {video ? <VideoPlayer video={video} /> : (
+      {video ? <><VideoPlayer video={video} /><VideoDetails video={video} facts={facts} /></> : (
         <p className="rounded-2xl bg-[#fff2d6] px-4 py-3 text-sm text-[#8e5b00]">The video file couldn&apos;t be found or opened. Reload the page.</p>
       )}
     </div>
