@@ -1,6 +1,7 @@
 // Plain-language status for a lesson: what is happening now, what the user should do, and what is done or not built yet.
 // Pure functions (no React, no database) so the wording and the rules can be tested.
 import { STEPS, type StepKey } from "@/lib/data";
+import { nextAction } from "@/lib/next-action";
 
 /** Steps that exist in the app. A step not listed is shown honestly as "not built yet", never as "current". */
 export const BUILT_STEPS: readonly StepKey[] = ["idea", "outline", "slides", "video", "review", "published"];
@@ -71,28 +72,11 @@ type Input = {
 };
 
 function yourTurn(stage: StepKey, hasProposals: boolean, hasPlan: boolean, approved?: boolean): NowView {
-  if (stage === "idea") {
-    return hasProposals
-      ? { kind: "your-turn", title: "Your turn: pick an idea", detail: "Choose one of the three ideas below, then approve it. Nothing is running." }
-      : { kind: "your-turn", title: "Your turn: get ideas", detail: "Click “Suggest ideas” and the AI will propose three lessons. Nothing is running yet." };
+  if (stage === "published" && approved !== false) {
+    return { kind: "done", title: "Published", detail: "Your video is ready to watch or download below." };
   }
-  if (stage === "outline") {
-    return hasPlan
-      ? { kind: "your-turn", title: "Your turn: check the outline", detail: "Read and edit the outline and script, then approve it. Nothing is running; your edits save as you type." }
-      : { kind: "your-turn", title: "Your turn: choose length and pace", detail: "Pick how long the lesson runs, then click “Write outline and script”. Nothing is running yet." };
-  }
-  if (stage === "video") {
-    return { kind: "your-turn", title: "Your turn: choose the voice, then make the video", detail: "Pick a voice and captions below, then click “Make the video”. It takes several minutes and runs on your PC. Nothing is running yet." };
-  }
-  if (stage === "review") {
-    return { kind: "your-turn", title: "Your turn: watch the video", detail: "Watch it below. If it is right, approve it. If not, make it again with a different voice or captions. Nothing is running." };
-  }
-  if (stage === "published") {
-    return approved === false
-      ? { kind: "your-turn", title: "Your turn: choose a video to approve", detail: "Open the Review step, pick the video you like best and approve it. Nothing is running." }
-      : { kind: "done", title: "Published", detail: "Your video is finished. Watch it or download it below." };
-  }
-  return { kind: "your-turn", title: "Your turn: check your slides", detail: "Edit the slides or ask for changes, then approve them. Nothing is running; your edits save as you type." };
+  const a = nextAction(stage, { hasProposals, hasPlan, approved });
+  return { kind: "your-turn", title: a.label, detail: a.hint }; // the banner already says "Your turn" above this
 }
 
 /** What the video job says, if it says anything the user needs to know right now. */

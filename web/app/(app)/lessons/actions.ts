@@ -1,4 +1,4 @@
-"use server";
+﻿"use server";
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -8,6 +8,7 @@ import { getProvider, proposeIdeas, writePlan } from "@/lib/ai/provider";
 import { normalizePlan, type Plan, type Proposal } from "@/lib/ai/prompts";
 import type { IdeaState, LessonRow } from "@/lib/lesson-view";
 import { approvalProblems } from "@/lib/outline";
+import { MAX_SOURCES } from "@/lib/references";
 import { whyNotEditable } from "@/lib/lesson-guard";
 import { advanceStage } from "@/lib/lesson-steps";
 import { defaultTemplateId } from "@/lib/templates";
@@ -17,7 +18,6 @@ import { DEFAULTS, MAX_SECONDS, MIN_SECONDS, SPEEDS, words, type LessonSettings,
 export type FormState = { error?: string } | null;
 
 const MAX_PROMPT = 2000;
-const MAX_SOURCES = 4000;
 
 async function loadLesson(id: string): Promise<{ row: LessonRow; supabase: Awaited<ReturnType<typeof createClient>> } | null> {
   const supabase = await createClient();
@@ -35,7 +35,7 @@ async function generateIdeas(row: LessonRow, feedback: string): Promise<string |
 
   let proposals: Proposal[] = [];
   try {
-    proposals = await proposeIdeas(getProvider(), idea.prompt ?? row.title, previous, feedback);
+    proposals = await proposeIdeas(getProvider(), idea.prompt ?? row.title, previous, feedback, undefined, idea.sources || undefined);
   } catch (e) {
     console.error(`[generateIdeas] ${(e as Error).message}`);
     const message = aiErrorMessage(e, "Couldn't get ideas just now. Try again in a moment.");

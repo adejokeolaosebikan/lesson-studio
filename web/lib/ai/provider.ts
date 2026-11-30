@@ -123,8 +123,8 @@ export const newTrace = (): Trace => ({ calls: 0, firstProblems: [], finalProble
 const usableIdeas = (ideas: Proposal[]) => ideas.filter((p) => p.title.trim() && p.title !== "Untitled" && p.hook.trim());
 
 /** Three ideas. If the answer is short or incomplete, the model is asked once to fix it. */
-export async function proposeIdeas(ai: AIProvider, idea: string, previous: Proposal[] = [], feedback = "", trace?: Trace): Promise<Proposal[]> {
-  const prompt = ideasPrompt(idea, previous, feedback);
+export async function proposeIdeas(ai: AIProvider, idea: string, previous: Proposal[] = [], feedback = "", trace?: Trace, sources?: string): Promise<Proposal[]> {
+  const prompt = ideasPrompt(idea, previous, feedback, sources);
   const ask = (p: string) => { if (trace) trace.calls++; return ai.json({ kind: "ideas", idea, prompt: p }); };
 
   const raw = await ask(prompt);

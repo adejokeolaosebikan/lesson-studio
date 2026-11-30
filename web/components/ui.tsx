@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Bell, BookOpen, ChevronLeft, Code2, Clock, Captions, Layers, LineChart, Mic, PenTool, Users } from "lucide-react";
-import { Lesson, fmtDuration, stageIndex, stageLabel, stageProgress } from "@/lib/data";
+import { Lesson, fmtDuration, stageLabel, stageProgress } from "@/lib/data";
 import { isBuilt } from "@/lib/lesson-steps";
+import { nextAction } from "@/lib/next-action";
 
 export const ICONS = { design: PenTool, code: Code2, people: Users, book: BookOpen, chart: LineChart } as const;
 
@@ -78,7 +79,6 @@ export function StatusChip({ stage }: { stage: Lesson["stage"] }) {
 
 export function InProgressCard({ lesson, first }: { lesson: Lesson; first?: boolean }) {
   const pct = stageProgress(lesson.stage);
-  const step = stageIndex(lesson.stage) + 1;
   return (
     <Link
       href={`/lessons/${lesson.id}`}
@@ -93,7 +93,7 @@ export function InProgressCard({ lesson, first }: { lesson: Lesson; first?: bool
         <div className="min-w-0">
           <p className="truncate text-base font-bold">{lesson.title}</p>
           <p className={`text-xs ${first ? "text-white/80" : "text-muted"}`}>
-            Step {step} / 6 · {stageLabel(lesson.stage)}{isBuilt(lesson.stage) ? "" : " (not available yet)"}
+            {nextAction(lesson.stage, { hasPlan: lesson.slides > 0 }).label}
           </p>
         </div>
       </div>

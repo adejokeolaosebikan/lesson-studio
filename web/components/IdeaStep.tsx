@@ -4,8 +4,17 @@ import { useActionState, useState } from "react";
 import { approveIdea, suggestIdeas, type FormState } from "@/app/(app)/lessons/actions";
 import SubmitButton from "@/components/SubmitButton";
 import type { Proposal } from "@/lib/ai/prompts";
+import { referenceNames } from "@/lib/references";
 
 const err = (s: FormState) => (s?.error ? <p role="alert" className="rounded-2xl bg-[#fde8e6] px-4 py-3 text-sm text-[#b0281f]">{s.error}</p> : null);
+
+/** "Using 3 references: a, b, c". Plain pasted text has no names, so it just says it is being used. */
+function referenceSummary(sources: string): string {
+  const names = referenceNames(sources);
+  if (!names.length) return "Using the text you added";
+  const shown = names.slice(0, 3).join(", ");
+  return `Using ${names.length} ${names.length === 1 ? "reference" : "references"}: ${shown}${names.length > 3 ? ` and ${names.length - 3} more` : ""}`;
+}
 
 export default function IdeaStep({ lessonId, prompt, sources, proposals }: { lessonId: string; prompt: string; sources: string; proposals: Proposal[] }) {
   const [suggestState, suggest, suggesting] = useActionState<FormState, FormData>(suggestIdeas, null);
@@ -22,10 +31,10 @@ export default function IdeaStep({ lessonId, prompt, sources, proposals }: { les
       </div>
 
       {sources && (
-        <div className="grid gap-1 rounded-2xl bg-blue-soft p-4 text-sm">
-          <strong>Sources</strong>
-          <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{sources}</span>
-        </div>
+        <details className="rounded-2xl bg-blue-soft px-4 py-3 text-sm">
+          <summary className="cursor-pointer font-semibold">{referenceSummary(sources)}</summary>
+          <p className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">{sources}</p>
+        </details>
       )}
 
       {!proposals.length && (

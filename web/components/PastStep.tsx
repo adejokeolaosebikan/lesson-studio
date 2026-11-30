@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Lock } from "lucide-react";
 import type { IdeaState, LessonRow } from "@/lib/lesson-view";
+import { referenceNames } from "@/lib/references";
 
 /**
  * The approved idea, shown as it was chosen. It is the only step that is read-only once passed: everything else in the
@@ -29,7 +30,7 @@ export default function PastStep({ row, continueHref }: { row: LessonRow; contin
         <div className="grid gap-1 rounded-3xl border border-line bg-white p-5">
           <p className="text-xs font-semibold uppercase tracking-wider text-muted">Your brief</p>
           <p className="[overflow-wrap:anywhere]">{idea.prompt ?? row.title}</p>
-          {idea.sources && <p className="mt-2 whitespace-pre-wrap text-sm text-muted [overflow-wrap:anywhere]"><strong>Sources:</strong> {idea.sources}</p>}
+          {idea.sources && <p className="mt-2 text-sm text-muted [overflow-wrap:anywhere]">{referenceNames(idea.sources).length ? `References: ${referenceNames(idea.sources).join(", ")}` : "Used the text you added"}</p>}
         </div>
         <div className="grid gap-3" aria-label="The ideas that were suggested">
           {(idea.proposals ?? []).map((p, i) => {

@@ -2,6 +2,7 @@
 
 import { useActionState, useRef, useState } from "react";
 import { createLesson, type FormState } from "@/app/(app)/lessons/actions";
+import ReferencesField from "@/components/ReferencesField";
 import SubmitButton from "@/components/SubmitButton";
 import { TOPIC_IDEAS } from "@/lib/onboarding";
 
@@ -17,17 +18,14 @@ export default function NewLessonForm({ compact = false, submitLabel = "Suggest 
   const promptBox = useRef<HTMLTextAreaElement>(null);
 
   const sources = (
-    <label className="grid gap-2 text-sm font-semibold">
-      <span>Sources <span className="font-normal text-muted">(optional)</span></span>
-      <textarea
-        name="sources" rows={3} maxLength={4000} disabled={pending}
-        placeholder={"Links or pasted text, one per line.\nThe lesson will only use what they say."} className={box}
-      />
-    </label>
+    <div className="grid gap-2 text-sm font-semibold">
+      <span>References <span className="font-normal text-muted">(optional)</span></span>
+      <ReferencesField disabled={pending} />
+    </div>
   );
 
   return (
-    <form action={action} className="grid gap-5">
+    <form action={action} className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <label className="grid gap-2 text-sm font-semibold">
         {compact ? <span className="sr-only">What do you want to teach?</span> : "Your idea"}
         <textarea
@@ -53,7 +51,7 @@ export default function NewLessonForm({ compact = false, submitLabel = "Suggest 
 
       {compact ? (
         <details className="text-sm">
-          <summary className="cursor-pointer font-semibold text-blue">Add links or notes the lesson should use (optional)</summary>
+          <summary className="cursor-pointer font-semibold text-blue">Add references (optional)</summary>
           <div className="mt-3">{sources}</div>
         </details>
       ) : sources}

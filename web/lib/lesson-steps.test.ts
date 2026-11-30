@@ -58,13 +58,13 @@ describe("what is happening now", () => {
   });
 
   it("tells the user what to do on each built step, and that nothing is running", () => {
-    expect(describeLesson({ ...base, stage: "idea", hasProposals: false }).now.title).toBe("Your turn: get ideas");
-    expect(describeLesson({ ...base, stage: "idea" }).now.title).toBe("Your turn: pick an idea");
-    expect(describeLesson(base).now.title).toBe("Your turn: choose length and pace");
-    expect(describeLesson({ ...base, hasPlan: true }).now.title).toBe("Your turn: check the outline");
+    expect(describeLesson({ ...base, stage: "idea", hasProposals: false }).now.title).toBe("Get ideas");
+    expect(describeLesson({ ...base, stage: "idea" }).now.title).toBe("Pick an idea");
+    expect(describeLesson(base).now.title).toBe("Set the length");
+    expect(describeLesson({ ...base, hasPlan: true }).now.title).toBe("Check the script");
     const slides = describeLesson({ ...base, stage: "slides", hasPlan: true }).now;
-    expect(slides.title).toBe("Your turn: check your slides");
-    expect(slides.detail).toContain("Nothing is running");
+    expect(slides.title).toBe("Check the slides");
+    expect(slides.detail).toMatch(/approve/i);
   });
 
   it("is honest about a step that is not built: not 'current', not 'in progress' (future steps use this)", () => {
@@ -79,8 +79,8 @@ describe("what is happening now", () => {
   });
 
   it("the video, review and published steps are built now", () => {
-    expect(describeLesson({ ...base, stage: "video", hasPlan: true }).now.title).toBe("Your turn: choose the voice, then make the video");
-    expect(describeLesson({ ...base, stage: "review", hasPlan: true }).now.title).toBe("Your turn: watch the video");
+    expect(describeLesson({ ...base, stage: "video", hasPlan: true }).now.title).toBe("Make the video");
+    expect(describeLesson({ ...base, stage: "review", hasPlan: true }).now.title).toBe("Watch the video");
   });
 });
 
@@ -134,7 +134,7 @@ describe("the video job", () => {
   });
 
   it("a job only matters on the video step", () => {
-    expect(describeLesson({ ...base, stage: "slides", hasPlan: true, job: job({ state: "working" }) }).now.title).toBe("Your turn: check your slides");
+    expect(describeLesson({ ...base, stage: "slides", hasPlan: true, job: job({ state: "working" }) }).now.title).toBe("Check the slides");
   });
 });
 
@@ -256,7 +256,7 @@ describe("moving around a lesson", () => {
 describe("a published lesson with no approved video", () => {
   it("asks the person to choose one instead of saying it is finished", () => {
     const d = describeLesson({ stage: "published", hasProposals: true, hasPlan: true, activities: [], nowMs: 0, approved: false });
-    expect(d.now.title).toMatch(/choose a video to approve/i);
+    expect(d.now.title).toMatch(/choose a video/i);
     expect(d.steps.find((s) => s.key === "published")?.state).not.toBe("done");
     expect(d.steps.every((s) => s.reachable)).toBe(true);
   });

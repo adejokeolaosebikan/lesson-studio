@@ -3,11 +3,12 @@
 import { useActionState, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { createLesson, type FormState } from "@/app/(app)/lessons/actions";
+import ReferencesField from "@/components/ReferencesField";
 import { freeLine, TOPIC_IDEAS } from "@/lib/onboarding";
 
 /**
  * The big blue card at the top of the home page for someone with no lessons: one question, one box, one arrow.
- * The pills fill the box with a full sentence to edit; links and notes are tucked away until wanted.
+ * The pills fill the box with a full sentence to edit; references are tucked away until wanted.
  */
 export default function StartCard({ videosPerDay }: { videosPerDay: number }) {
   const [state, action, pending] = useActionState<FormState, FormData>(createLesson, null);
@@ -15,7 +16,7 @@ export default function StartCard({ videosPerDay }: { videosPerDay: number }) {
   const box = useRef<HTMLTextAreaElement>(null);
 
   return (
-    <form action={action} className="grid gap-4 rounded-3xl bg-blue p-5 text-white sm:p-6" aria-label="Start a lesson">
+    <form action={action} className="grid grid-cols-[minmax(0,1fr)] gap-4 rounded-3xl bg-blue p-5 text-white sm:p-6" aria-label="Start a lesson">
       <label htmlFor="start-prompt" className="text-xl font-extrabold sm:text-2xl">What&apos;s your lesson about?</label>
 
       <div className="flex items-end gap-2 rounded-2xl bg-white p-2 pl-4 text-ink">
@@ -46,12 +47,8 @@ export default function StartCard({ videosPerDay }: { videosPerDay: number }) {
       </div>
 
       <details className="text-sm text-white/90">
-        <summary className="w-fit cursor-pointer font-medium underline-offset-2 hover:underline">Add links or notes to use</summary>
-        <textarea
-          name="sources" rows={3} maxLength={4000} disabled={pending} aria-label="Links or notes the lesson should use"
-          placeholder={"Paste links or text, one per line."}
-          className="mt-2 w-full rounded-2xl bg-white p-3 text-base text-ink outline-none placeholder:text-muted"
-        />
+        <summary className="w-fit cursor-pointer font-medium underline-offset-2 hover:underline">Add references</summary>
+        <div className="mt-3"><ReferencesField tone="blue" disabled={pending} /></div>
       </details>
 
       {pending && <p role="status" className="text-sm">Coming up with ideas…</p>}
