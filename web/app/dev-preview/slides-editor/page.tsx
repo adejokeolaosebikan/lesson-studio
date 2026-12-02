@@ -9,7 +9,7 @@ const PLAN: Plan = {
   objective: "Give feedback people act on.",
   approved: true,
   sections: [
-    { design: "cover", heading: "Feedback that lands", subtitle: "A 90-second lesson for new team leads.", points: ["A 90-second lesson for new team leads."], narration: "Most feedback never changes anything. Here is how to fix that." },
+    { design: "cover", heading: "Feedback that lands", subtitle: "A 90-second lesson for new team leads.", points: ["A 90-second lesson for new team leads."], narration: "Most feedback never changes anything. Here is how to fix that.", extras: [{ id: "i-ab12", type: "image", x: 560, y: 150, w: 340, h: 191.3, src: "/samples/sample-lesson.jpg", alt: "Sample picture" }] },
     {
       design: "cards", heading: "Why feedback gets ignored", subtitle: "Three common reasons", points: [],
       cards: [
@@ -26,7 +26,7 @@ const PLAN: Plan = {
         { title: "Tone", body: "", items: ["Direct but kind", "No sarcasm", "Ready to listen"] },
       ],
       note: "If you would not say it face to face, rewrite it.",
-      narration: "Run two checks before you speak: the content, and your tone.",
+      narration: "Run two checks before you speak: the content, and your tone.", shot: { capture: "The feedback form with the tone field open", point: "the Tone dropdown" },
     },
     { design: "bullets", heading: "Recap", points: ["Lead with the outcome", "Name one behaviour", "Agree the next step"], narration: "To recap, lead with the outcome, name one behaviour, and agree the next step." },
   ],

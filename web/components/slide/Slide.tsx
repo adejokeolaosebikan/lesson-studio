@@ -35,6 +35,7 @@ function styled(base: CSSProperties, o?: ElementStyle): CSSProperties {
   const out: CSSProperties = { ...base };
   if (o.hidden) out.display = "none";
   if (o.dx || o.dy) out.transform = `${base.transform ?? ""} translate(${U(o.dx ?? 0)}, ${U(o.dy ?? 0)})`.trim();
+  if (o.rotate) out.transform = `${out.transform ?? ""} rotate(${o.rotate}deg)`.trim(); // after the move, so a turned element still follows the mouse
   if (o.w != null) out.width = U(o.w);
   if (o.scale && typeof base.fontSize === "string") out.fontSize = `calc(${o.scale} * ${base.fontSize})`;
   if (o.color) out.color = o.color;
@@ -135,8 +136,40 @@ function Extras({ c }: { c: SlideContent }) {
             </p>
           );
         }
+        if (e.type === "mark") {
+          // An arrow that points at the spot, a ring around it, or a blur over something private. Drawn on top of a screenshot.
+          if (e.mark === "ring") {
+            const ring: CSSProperties = { ...at(e.x, e.y, e.w, e.h), border: `${U(4)} solid ${RED}`, borderRadius: U(14), boxShadow: `0 0 0 ${U(2)} rgba(255,255,255,.75)` };
+            return <div key={e.id} data-el={key} style={boxStyled(styled(ring, o), o)} />;
+          }
+          if (e.mark === "blur") {
+            const blur: CSSProperties = { ...at(e.x, e.y, e.w, e.h), backdropFilter: `blur(${U(14)})`, WebkitBackdropFilter: `blur(${U(14)})`, background: "rgba(255,255,255,.3)", borderRadius: U(6) };
+            return <div key={e.id} data-el={key} style={boxStyled(styled(blur, o), o)} />;
+          }
+          const arrow: CSSProperties = { ...at(e.x, e.y, e.w, e.h), overflow: "visible", filter: `drop-shadow(0 ${U(2)} ${U(3)} rgba(0,0,0,.35))` };
+          // An arrow that was never turned uses the angle it was created with; a turn from the editor replaces it.
+          const placed = styled(arrow, o && { ...o, rotate: undefined });
+          placed.transform = `${placed.transform ?? ""} rotate(${o?.rotate ?? e.turn ?? 0}deg)`.trim();
+          // The height is set here because `styled` only does width.
+          if (o?.h != null) placed.height = U(o.h);
+          return (
+            <svg key={e.id} data-el={key} viewBox="0 0 100 100" style={placed} aria-hidden>
+              <polygon points="8,8 66,24 48,42 92,86 86,92 42,48 24,66" style={{ fill: o?.fill ?? RED, stroke: "#fff", strokeWidth: 4, strokeLinejoin: "round" }} />
+            </svg>
+          );
+        }
         const base: CSSProperties = { ...at(e.x, e.y, e.w, e.h), background: RED, borderRadius: e.shape === "ellipse" ? "50%" : U(12) };
         if (e.type === "shape") return <div key={e.id} data-el={key} style={boxStyled(styled(base, o), o)} />;
+        if (e.crop) {
+          // Cropped: the whole picture is drawn larger than its frame and moved so only the chosen part shows. Nothing is cut from the file.
+          const c = e.crop;
+          return (
+            <div key={e.id} data-el={key} role="img" aria-label={e.alt ?? ""} style={boxStyled(styled({ ...at(e.x, e.y, e.w, e.h), overflow: "hidden" }, o), o)}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- the video maker draws this page in a plain browser, so a plain img is what we want */}
+              <img src={e.src} alt="" draggable={false} style={{ position: "absolute", maxWidth: "none", left: `${(-c.x / c.w) * 100}%`, top: `${(-c.y / c.h) * 100}%`, width: `${100 / c.w}%`, height: `${100 / c.h}%` }} />
+            </div>
+          );
+        }
         // eslint-disable-next-line @next/next/no-img-element -- the video maker draws this page in a plain browser, so a plain img is what we want
         return <img key={e.id} data-el={key} src={e.src} alt={e.alt ?? ""} style={boxStyled(styled({ ...at(e.x, e.y, e.w, e.h), objectFit: "contain" }, o), o)} draggable={false} />;
       })}

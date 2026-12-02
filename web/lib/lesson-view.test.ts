@@ -48,3 +48,15 @@ describe("toLesson", () => {
     expect(l.narrations).toEqual(["a b c", "d e"]);
   });
 });
+
+describe("toLesson icon and colour", () => {
+  it("always picks a real icon and theme, whatever the lesson's id", () => {
+    // Ids that hash to a large number used to give a negative position in the icon list (no icon, and a crash on the home page).
+    for (let i = 0; i < 500; i++) {
+      const id = `${(i * 2654435761 >>> 0).toString(16).padStart(8, "0")}-0000-4000-8000-${i.toString(16).padStart(12, "0")}`;
+      const l = toLesson({ ...base, id }, NOW);
+      expect(["people", "code", "design", "book", "chart"]).toContain(l.icon);
+      expect(["blue", "ink", "mint", "sun"]).toContain(l.theme);
+    }
+  });
+});

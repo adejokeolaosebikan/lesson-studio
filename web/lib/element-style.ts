@@ -1,6 +1,7 @@
 // Per-element styling on a slide: moving, resizing, recolouring, changing an icon, hiding. Stored on the slide as plain data
 // (`overrides`, keyed by the element's name), so the editor, the thumbnails and the video all draw the same result.
 // Pure functions only, so every rule here is tested.
+import { normalizeAngle } from "@/lib/rotate";
 
 /** Icons a user can pick for a card's round badge. The first six are the template's own, in their original order. */
 export const ICON_IDS = [
@@ -39,6 +40,8 @@ export type ElementStyle = {
   /** Border thickness in template points; 0 removes the border. */
   borderWidth?: number;
   shadow?: Shadow;
+  /** Turned clockwise by this many degrees (0 to 359). Pictures, shapes, arrows, rings and blurs. */
+  rotate?: number;
 };
 export const SHADOWS = ["none", "soft", "strong"] as const;
 export type Shadow = (typeof SHADOWS)[number];
@@ -52,7 +55,7 @@ const MAX_KEYS = 60;
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
 /** Names an element can have: heading, subtitle, note, tip (the tip bar), points.N, cards.K (a whole card), cards.K.title|body|icon, cards.K.items.N. */
-const KEY = /^(heading|subtitle|note|tip|x\.[tsi]-[a-z0-9]{4,8}|points\.\d{1,2}|cards\.\d{1,2}|cards\.\d{1,2}\.(title|body|icon)|cards\.\d{1,2}\.items\.\d{1,2})$/;
+const KEY = /^(heading|subtitle|note|tip|x\.[tsim]-[a-z0-9]{4,8}|points\.\d{1,2}|cards\.\d{1,2}|cards\.\d{1,2}\.(title|body|icon)|cards\.\d{1,2}\.items\.\d{1,2})$/;
 export const isElementKey = (k: unknown): k is string => typeof k === "string" && KEY.test(k);
 
 const num = (v: unknown, min: number, max: number, places = 1): number | undefined => {
@@ -90,6 +93,7 @@ export function cleanStyle(raw: unknown): ElementStyle | null {
   const bw = num(r.borderWidth, 0, 20);
   if (bw !== undefined) out.borderWidth = bw;
   if ((SHADOWS as readonly string[]).includes(r.shadow as string)) out.shadow = r.shadow as Shadow;
+  if (typeof r.rotate === "number") { const a = normalizeAngle(r.rotate); if (a) out.rotate = a; }
   return Object.keys(out).length ? out : null;
 }
 
@@ -126,6 +130,7 @@ export function describeElement(key: string): { label: string; kind: "text" | "i
   if (/^x\.t-/.test(key)) return { label: "Text box", kind: "text" };
   if (/^x\.s-/.test(key)) return { label: "Shape", kind: "box" };
   if (/^x\.i-/.test(key)) return { label: "Image", kind: "box" };
+  if (/^x\.m-/.test(key)) return { label: "Pointer", kind: "box" };
   const g = key.match(/^cards\.(\d+)$/);
   if (g) return { label: `Card ${Number(g[1]) + 1}`, kind: "box" };
   if (key === "tip") return { label: "Tip bar", kind: "box" };

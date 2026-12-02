@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { normalizeSection } from "@/lib/ai/prompts";
 import { newExtra } from "@/lib/extras";
-import { addExtra, applyInline, applyRevision, applyStyle, removeExtra, cleanInlineText, diffSections, moveItem, parseInlineTarget, stylingOf, withBackground, withStyling } from "@/lib/slides-edit";
+import type { Section } from "@/lib/ai/prompts";
+import { addExtra, applyInline, applyRevision, applyStyle, removeExtra, cleanInlineText, diffSections, moveItem, parseInlineTarget, stylingOf, cropPicture, withBackground, withStyling } from "@/lib/slides-edit";
 
 const slide = normalizeSection({
   design: "cards", heading: "Why it fails", subtitle: "Three reasons", narration: "Say it plainly.",
@@ -269,5 +270,21 @@ describe("what the AI is shown", () => {
     expect(prompt).not.toContain("#112233");
     expect(prompt).not.toContain("Mine");
     expect(prompt).toContain("Why it fails");
+  });
+});
+
+describe("cropPicture", () => {
+  const pic = { id: "i-ab12", type: "image" as const, x: 100, y: 50, w: 600, h: 300, src: "https://x.test/a.png", alt: "" };
+  const text = { id: "t-ab12", type: "text" as const, x: 1, y: 1, w: 100, h: 30, text: "hi" };
+  const base = { design: "bullets", heading: "H", points: [], narration: "", extras: [pic, text] } as unknown as Section;
+  it("crops one picture and leaves the rest", () => {
+    const out = cropPicture(base, "x.i-ab12", { x: 0, y: 0, w: 1, h: 0.5 });
+    expect(out.extras![0].crop).toEqual({ x: 0, y: 0, w: 1, h: 0.5 });
+    expect(out.extras![0].h).toBe(150);
+    expect(out.extras![1]).toBe(text);
+  });
+  it("ignores something that isn't a picture, or isn't there", () => {
+    expect(cropPicture(base, "x.t-ab12", { x: 0, y: 0, w: 0.5, h: 0.5 })).toBe(base);
+    expect(cropPicture(base, "x.i-zzzz", { x: 0, y: 0, w: 0.5, h: 0.5 })).toBe(base);
   });
 });

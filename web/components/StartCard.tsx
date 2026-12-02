@@ -16,7 +16,7 @@ export default function StartCard({ videosPerDay }: { videosPerDay: number }) {
   const box = useRef<HTMLTextAreaElement>(null);
 
   return (
-    <form action={action} className="grid grid-cols-[minmax(0,1fr)] gap-4 rounded-3xl bg-blue p-5 text-white sm:p-6" aria-label="Start a lesson">
+    <form action={action} data-tour="start" className="grid grid-cols-[minmax(0,1fr)] gap-4 rounded-3xl bg-blue p-5 text-white sm:p-6" aria-label="Start a lesson">
       <label htmlFor="start-prompt" className="text-xl font-extrabold sm:text-2xl">What&apos;s your lesson about?</label>
 
       <div className="flex items-end gap-2 rounded-2xl bg-white p-2 pl-4 text-ink">

@@ -13,6 +13,7 @@ from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlparse
 
+from .images import inline_images
 from .pipeline import make_video
 from .store import StoreError, SupabaseStore
 
@@ -148,6 +149,7 @@ def process_job(
         video_plan = {"title": plan.get("title") or lesson.get("title") or "", "sections": plan["sections"], "settings": lesson.get("settings") or {}}
         if theme:
             video_plan["theme"] = theme
+        video_plan = inline_images(video_plan, lambda path: store.download_slide_image(path))  # private screenshots become part of the page Chrome draws
         result = render(video_plan, work_dir, app_url, token, on_progress=reporter)
 
         store.update_job(job_id, progress=0.98, message="Saving the video")

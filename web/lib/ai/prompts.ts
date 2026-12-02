@@ -4,9 +4,11 @@ import { DESIGN_IDS, DESIGNS, type Card, type SlideContent } from "@/lib/designs
 import { normalizeOverrides } from "@/lib/element-style";
 import { normalizeExtras } from "@/lib/extras";
 import { fmt, lengths, slideCount, targetWords, words, type LessonSettings } from "@/lib/timing";
+import { normalizeShot, type Shot } from "@/lib/shots";
 
 export type Proposal = { title: string; hook: string; objective: string; audience: string; angle: string };
-export type Section = SlideContent & { narration: string; points: string[] };
+/** `shot` is a request for a screenshot, shown to the author in the editor (never in the video). */
+export type Section = SlideContent & { narration: string; points: string[]; shot?: Shot };
 export type Plan = {
   title: string;
   objective: string;
@@ -96,9 +98,10 @@ Rules:
 - Section 1 is the hook. The last section is a short recap with one action to take.
 ${designRulesText()}
 - narration: what the voiceover says for this slide. Conversational, second person, no stage directions.
+- Screenshots: when the lesson teaches someone to do something in an app or website (go here, click this, switch that on), add "shot" to the slide where it happens: {"capture": "what the screen should show", "point": "the one thing to point at"}. Only where a screenshot really helps, at most one per slide, never on the hook or the recap. Leave "shot" out of slides that don't need one. Describe the screen in plain words. Use the exact names of buttons and menus only if the references give them; otherwise don't invent them ("the skills section of the settings page").
 
 Reply with only JSON:
-{"title": "...", "objective": "...", "assumptions": ["..."], "sections": [{"design": "cover", "heading": "...", "points": ["..."], "narration": "..."}, {"design": "...", "heading": "...", "subtitle": "...", "cards": [{"title": "...", "body": "...", "items": ["..."]}], "note": "...", "narration": "..."}]}`;
+{"title": "...", "objective": "...", "assumptions": ["..."], "sections": [{"design": "cover", "heading": "...", "points": ["..."], "narration": "..."}, {"design": "...", "heading": "...", "subtitle": "...", "cards": [{"title": "...", "body": "...", "items": ["..."]}], "note": "...", "narration": "...", "shot": {"capture": "...", "point": "..."}}]}`;
 }
 
 export function normalizeSection(s: Record<string, unknown>): Section {
@@ -118,7 +121,8 @@ export function normalizeSection(s: Record<string, unknown>): Section {
   const overrides = normalizeOverrides(s.overrides);
   const background = typeof s.background === "string" && /^#[0-9a-fA-F]{6}$/.test(s.background.trim()) ? s.background.trim().toUpperCase() : undefined;
   const extras = normalizeExtras(s.extras);
-  const styled = { ...(overrides ? { overrides } : {}), ...(background ? { background } : {}), ...(extras ? { extras } : {}) };
+  const shot = normalizeShot(s.shot);
+  const styled = { ...(overrides ? { overrides } : {}), ...(background ? { background } : {}), ...(extras ? { extras } : {}), ...(shot ? { shot } : {}) };
   if (!known) return { ...base, ...styled, design: "bullets" };
   return { ...base, ...styled, design: design as Section["design"], subtitle: String(s.subtitle ?? ""), cards, note: String(s.note ?? "") };
 }

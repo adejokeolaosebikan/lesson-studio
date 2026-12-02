@@ -1,6 +1,7 @@
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { signOut } from "@/app/(auth)/actions";
+import TourAgainButton from "@/components/TourAgainButton";
 import Slide from "@/components/slide/Slide";
 import { Progress, TopBar } from "@/components/ui";
 import { normalizeSection } from "@/lib/ai/prompts";
@@ -81,9 +82,12 @@ async function Account() {
         </div>
       </div>
 
-      <form action={signOut}>
-        <button className="rounded-2xl border border-line px-5 py-3 text-sm font-bold transition hover:bg-blue-soft">Sign out</button>
-      </form>
+      <div className="flex flex-wrap items-center gap-3">
+        <form action={signOut}>
+          <button className="rounded-2xl border border-line px-5 py-3 text-sm font-bold transition hover:bg-blue-soft">Sign out</button>
+        </form>
+        <TourAgainButton />
+      </div>
     </>
   );
 }

@@ -12,7 +12,10 @@ import { fetchLatestVideo, fetchVideoJob, fetchVideos, fetchVideoSummaries, type
 export async function listLessons(): Promise<LessonRow[]> {
   await connection(); // per-user data: never prerender
   const supabase = await createClient();
-  const { data, error } = await supabase.from("lessons").select("*").order("updated_at", { ascending: false }).limit(200);
+  // Row-level security also lets an admin read everyone's lessons, so ask for "mine" explicitly.
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return [];
+  const { data, error } = await supabase.from("lessons").select("*").eq("owner_id", auth.user.id).order("updated_at", { ascending: false }).limit(200);
   if (error) console.error(`[listLessons] ${error.code} ${error.message}`);
   return (data as LessonRow[] | null) ?? [];
 }

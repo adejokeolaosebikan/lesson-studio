@@ -102,3 +102,27 @@ describe("stepScale", () => {
     expect(stepScale(0.5, -1)).toBe(0.5);
   });
 });
+
+describe("every kind of element a person can add can be styled", () => {
+  // Moving, resizing and recolouring all go through these two functions, and both silently ignore a name they don't know.
+  // An arrow, ring or blur used to be refused here, so dragging them did nothing.
+  it.each(["x.t-ab12", "x.s-ab12", "x.i-ab12", "x.m-ab12"])("accepts %s", (key) => {
+    expect(isElementKey(key)).toBe(true);
+    expect(setOverride(undefined, key, { dx: 10, dy: 5 })).toEqual({ [key]: { dx: 10, dy: 5 } });
+    expect(normalizeOverrides({ [key]: { dx: 10 } })).toEqual({ [key]: { dx: 10 } });
+  });
+  it("still refuses a name that isn't an element", () => {
+    expect(isElementKey("x.z-ab12")).toBe(false);
+    expect(setOverride(undefined, "x.z-ab12", { dx: 10 })).toBeUndefined();
+  });
+});
+
+describe("rotate", () => {
+  it("is kept as a whole-turn-safe angle, and dropped when it is no turn at all", () => {
+    expect(cleanStyle({ rotate: 90 })).toEqual({ rotate: 90 });
+    expect(cleanStyle({ rotate: -90 })).toEqual({ rotate: 270 });
+    expect(cleanStyle({ rotate: 450 })).toEqual({ rotate: 90 });
+    expect(cleanStyle({ rotate: 360 })).toBeNull();
+    expect(cleanStyle({ rotate: "90" })).toBeNull();
+  });
+});

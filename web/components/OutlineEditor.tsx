@@ -73,7 +73,8 @@ export default function OutlineEditor({
 
       {(draft.assumptions?.length ?? 0) > 0 && (
         <div className="grid gap-1 rounded-2xl bg-[#fff2d6] p-4 text-sm text-[#8e5b00]">
-          <strong>Check these: your sources didn&apos;t confirm them</strong>
+          <strong>The script assumes these things about your viewers</strong>
+          <span>You didn&apos;t say so, so the AI guessed. If any are wrong, change the script.</span>
           <ul className="m-0 list-disc pl-5">{draft.assumptions!.map((a, i) => <li key={i}>{a}</li>)}</ul>
         </div>
       )}

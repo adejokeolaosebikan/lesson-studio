@@ -181,14 +181,22 @@ export async function writeOutline(_prev: FormState, fd: FormData): Promise<Form
     return { error: "The AI's answer came back in the wrong shape. Try again." };
   }
 
-  const { error } = await supabase
+  const { data: saved, error } = await supabase
     .from("lessons")
     .update({ title: plan.title, settings, plan: { ...plan, rev: (row.plan?.rev ?? 0) + 1, approved: false } })
-    .eq("id", row.id);
+    .eq("id", row.id)
+    .select("id");
   if (error) {
     console.error(`[writeOutline] save failed: ${error.code} ${error.message}`);
     await activity.fail("The outline was written but couldn't be saved.");
     return { error: "Couldn't save the outline. Try again." };
+  }
+  if (!saved?.length) {
+    // The database refuses a change to someone else's lesson by changing nothing, with no error. Say so instead of looking like it worked.
+    const { data: auth } = await supabase.auth.getUser();
+    console.error(`[writeOutline] save changed nothing: signed in as ${auth.user?.id ?? "nobody"}, lesson owner ${(row as { owner_id?: string }).owner_id ?? "unknown"}`);
+    await activity.fail("The outline was written but couldn't be saved.");
+    return { error: "The outline was written, but this account isn't allowed to change this lesson, so it wasn't saved. Sign in with the account that created the lesson." };
   }
   const totalWords = plan.sections.reduce((n, s) => n + words(s.narration), 0);
   await activity.done(`${plan.sections.length} slides, ${totalWords} words, in ${seconds(started)} s · ${aiLabel()}`);

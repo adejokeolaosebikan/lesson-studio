@@ -6,6 +6,7 @@ import type { SlideContent } from "@/lib/designs";
 import TextToolbar from "@/components/slide/TextToolbar";
 import { describeElement, SLIDE_W, stepScale, type ElementStyle } from "@/lib/element-style";
 import { cleanInlineText, parseInlineTarget, type InlineTarget } from "@/lib/slides-edit";
+import { rotationFor } from "@/lib/rotate";
 import type { Theme } from "@/lib/theme";
 
 type Drawn = { content: SlideContent; reveal: number; page: number; theme?: Theme };
@@ -29,7 +30,7 @@ const invisible = (node: Element) => Boolean(node.closest('[style*="opacity: 0;"
 
 type Corner = "nw" | "ne" | "sw" | "se" | "e" | "w";
 type Drag = {
-  mode: "move" | Corner;
+  mode: "move" | "rotate" | Corner;
   key: string;
   startX: number; startY: number;
   pxPerPt: number;
@@ -39,6 +40,8 @@ type Drag = {
   moved: boolean;
   node: HTMLElement;
   started: boolean;         // the undo step has been recorded
+  cx: number; cy: number;   // the element's centre on screen, for turning it
+  rest: number;             // the direction it faces when not turned (an arrow is drawn pointing up and to the left)
 };
 type Frame = { x: number; y: number; w: number; h: number };
 
@@ -166,6 +169,8 @@ export default function EditableSlide({
     drag.current = {
       mode, key, startX: e.clientX, startY: e.clientY, pxPerPt, base: styleOf(key),
       w0: rect.width / pxPerPt, h0: rect.height / pxPerPt, wasSelected: selected === key, moved: false, node, started: false,
+      cx: rect.left + rect.width / 2, cy: rect.top + rect.height / 2,
+      rest: content.extras?.some((x) => `x.${x.id}` === key && x.mark === "arrow") ? -45 : 0,
     };
     root.setPointerCapture(e.pointerId);
   };
@@ -178,7 +183,7 @@ export default function EditableSlide({
       const node = rootRef.current?.querySelector<HTMLElement>("[data-selected]");
       if (!node) return;
       e.preventDefault();
-      begin(e, handle.dataset.handle as Corner, node);
+      begin(e, (handle.dataset.handle === "rotate" ? "rotate" : handle.dataset.handle) as Drag["mode"], node);
       return;
     }
     const node = keyOf(e.target);
@@ -202,6 +207,7 @@ export default function EditableSlide({
     if (!d.started) { d.started = true; onStyleStart(); }
     const base = { dx: d.base.dx ?? 0, dy: d.base.dy ?? 0 };
     if (d.mode === "move") { onStyle(d.key, { dx: base.dx + dx, dy: base.dy + dy }); return; }
+    if (d.mode === "rotate") { onStyle(d.key, { rotate: rotationFor(d.cx, d.cy, e.clientX, e.clientY, d.rest, e.shiftKey) }); return; }
 
     const kind = describeElement(d.key).kind;
     const fromLeft = d.mode === "nw" || d.mode === "sw" || d.mode === "w";
@@ -285,6 +291,8 @@ export default function EditableSlide({
 
   const kind = selected ? describeElement(selected).kind : null;
   const handles: Corner[] = kind === "text" ? ["w", "e"] : kind ? ["nw", "ne", "sw", "se"] : [];
+  // Things the person added (pictures, shapes, arrows, rings, blurs) can be turned to face any way.
+  const canRotate = Boolean(selected && /^x\.[ism]-/.test(selected));
 
   return (
     <div
@@ -333,6 +341,16 @@ export default function EditableSlide({
       )}
       {frame && !editing && (
         <div aria-hidden className="pointer-events-none absolute" style={{ left: frame.x, top: frame.y, width: frame.w, height: frame.h }}>
+          {canRotate && (
+            <>
+              <span className="absolute left-1/2 h-4 w-px -translate-x-1/2 bg-blue" style={{ top: -16 }} />
+              <span
+                data-handle="rotate" title="Drag to turn. Hold Shift for steps of 15 degrees."
+                className="pointer-events-auto absolute h-3.5 w-3.5 -translate-x-1/2 rounded-full border-2 border-blue bg-white"
+                style={{ left: "50%", top: -30, cursor: "grab" }}
+              />
+            </>
+          )}
           {handles.map((h) => (
             <span
               key={h} data-handle={h}

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUp, Circle, Plus, Redo2, SlidersHorizontal, Square, Type, Undo2 } from "lucide-react";
+import { ArrowUp, Circle, Crop as CropIcon, EyeOff, Focus, ImagePlus, MoveUpLeft, Plus, Redo2, SlidersHorizontal, Square, Type, Undo2 } from "lucide-react";
 import { memo, useActionState, useEffect, useRef, useState, useTransition } from "react";
 import type { FormState } from "@/app/(app)/lessons/actions";
 import { approveSlides, askForChange, resolveChange, restoreVersion, saveSlides, setLessonTemplate } from "@/app/(app)/lessons/slide-actions";
@@ -9,14 +9,18 @@ import Slide from "@/components/slide/Slide";
 import AskPopover from "@/components/slide/AskPopover";
 import PropertiesPanel from "@/components/slide/PropertiesPanel";
 import SlideFields, { fieldId, input, label, small } from "@/components/SlideFields";
+import CropDialog from "@/components/CropDialog";
+import { ShotCard, ShotChecklist } from "@/components/ShotGuide";
 import SubmitButton from "@/components/SubmitButton";
 import type { Plan, Section } from "@/lib/ai/prompts";
 import { meterState } from "@/lib/outline";
 import { describeElement, hiddenKeys, stepScale, type ElementStyle } from "@/lib/element-style";
-import { MAX_EXTRAS, extraKey, newExtra, type ExtraType, type ShapeKind } from "@/lib/extras";
-import { addExtra, applyInline, applyRevision, applyStyle, removeExtra, diffSections, moveItem, stylingOf, withBackground, withStyling, type InlineTarget, type Styling } from "@/lib/slides-edit";
+import { MAX_EXTRAS, extraKey, imageExtra, newExtra, type ExtraType, type MarkKind, type ShapeKind } from "@/lib/extras";
+import { shrinkImage } from "@/lib/image-shrink";
+import { addExtra, applyInline, applyRevision, applyStyle, removeExtra, cropPicture, diffSections, moveItem, stylingOf, withBackground, withStyling, type InlineTarget, type Styling } from "@/lib/slides-edit";
 import type { CommentRow, SlidesResult, VersionRow } from "@/lib/slides-types";
 import { DEFAULT_THEME, type Theme } from "@/lib/theme";
+import { setShotSkipped, shotState, summarizeShots } from "@/lib/shots";
 import { fmt, slideTimecodes, tc, words, type SpeedId } from "@/lib/timing";
 
 const btn = "rounded-xl border border-line bg-white px-3 py-1.5 text-xs font-semibold transition hover:bg-blue-soft disabled:cursor-not-allowed disabled:opacity-50";
@@ -57,6 +61,10 @@ export default function SlidesEditor({
   const [reveal, setReveal] = useState(99);
   const [fieldsKey, setFieldsKey] = useState(0);
   const [selectedEl, setSelectedEl] = useState<string | null>(null);
+  const [imageNote, setImageNote] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [cropping, setCropping] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
   const [selSize, setSelSize] = useState<{ w: number; h: number } | null>(null);
   const [showThumbs, setShowThumbs] = useState(true);
   const [showPanel, setShowPanel] = useState(true);
@@ -98,6 +106,7 @@ export default function SlidesEditor({
   const codes = slideTimecodes(sections, speed);
   const s = sections[Math.min(sel, sections.length - 1)];
   const index = sections.indexOf(s);
+  const shots = summarizeShots(sections);
   const here = comments.filter((c) => c.slide_index === index);
   const proposals = here.filter((c) => c.status === "open" && c.patch);
   const pending = proposals[0];
@@ -174,6 +183,53 @@ export default function SlidesEditor({
     setSections((a) => a.map((x, j) => (j === index ? addExtra(x, extra) : x)));
     setSelectedEl(extraKey(extra));
   };
+  const addMark = (mark: MarkKind) => {
+    const extra = newExtra("mark", (s.extras ?? []).map((e) => e.id), undefined, "rect", mark);
+    record();
+    setSections((a) => a.map((x, j) => (j === index ? addExtra(x, extra) : x)));
+    setSelectedEl(extraKey(extra));
+  };
+  const selectedPicture = selectedEl ? s.extras?.find((e) => extraKey(e) === selectedEl && e.type === "image") : undefined;
+  // A picture (a screenshot): shrunk in the browser, saved to the person's private storage, then placed on this slide.
+  const addImage = async (file: File) => {
+    if ((s.extras?.length ?? 0) >= MAX_EXTRAS) { setImageNote("This slide has as many things on it as it can hold."); return; }
+    setUploading(true);
+    setImageNote(null);
+    try {
+      const small = await shrinkImage(file);
+      if (!small) { setImageNote("Use a PNG, JPG or WebP picture."); return; }
+      const body = new FormData();
+      body.append("file", small.blob, small.name);
+      body.append("lessonId", lessonId);
+      const res = await fetch("/api/slide-image", { method: "POST", body });
+      const out = (await res.json().catch(() => null)) as { src?: string; error?: string } | null;
+      if (!res.ok || !out?.src) { setImageNote(out?.error ?? "Couldn't add the picture. Try again."); return; }
+      const taken = (s.extras ?? []).map((e) => e.id);
+      const extra = imageExtra(out.src, small.width, small.height, s.shot?.capture || "Screenshot", taken);
+      // A slide that asked for a screenshot also gets an arrow on it, ready to drag to the spot (the AI can't see the picture).
+      const arrow = s.shot ? newExtra("mark", [...taken, extra.id], undefined, "rect", "arrow") : null;
+      record();
+      setSections((a) => a.map((x, j) => (j === index ? (arrow ? addExtra(addExtra(x, extra), arrow) : addExtra(x, extra)) : x)));
+      setSelectedEl(extraKey(arrow ?? extra));
+    } finally {
+      setUploading(false);
+    }
+  };
+  // Paste a screenshot straight onto the slide (Ctrl+V), unless the person is typing in a box.
+  const pasteRef = useRef(addImage);
+  useEffect(() => { pasteRef.current = addImage; });
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      const file = Array.from(e.clipboardData?.files ?? []).find((f) => f.type.startsWith("image/"));
+      if (!file) return;
+      e.preventDefault();
+      void pasteRef.current(file);
+    };
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, []);
   const removeKey = (key: string) => {
     record();
     setSections((a) => a.map((x, j) => (j === index ? removeExtra(x, key) : x)));
@@ -249,6 +305,19 @@ export default function SlidesEditor({
         </p>
       </div>
 
+      {cropping && selectedPicture?.src && selectedEl && (
+        <CropDialog
+          src={selectedPicture.src} initial={selectedPicture.crop} onCancel={() => setCropping(false)}
+          onApply={(crop) => {
+            record();
+            setSections((a) => a.map((x, j) => (j === index ? cropPicture(x, selectedEl, crop) : x)));
+            setCropping(false);
+          }}
+        />
+      )}
+
+      <ShotChecklist summary={shots} onJump={select} />
+
       <div className="grid gap-5">
         {/* filmstrip */}
         {showThumbs && <div className="hide-scrollbar -mx-1 flex gap-3 overflow-x-auto px-1 pb-1" role="list" aria-label="Slides">
@@ -277,6 +346,15 @@ export default function SlidesEditor({
             <button type="button" className={btn} disabled={busy || anyOpen || index === sections.length - 1} title={lockedHint} onClick={() => move(index + 1)}>Move down</button>
             <button type="button" className={btn} disabled={busy || anyOpen || sections.length <= 2} title={lockedHint} onClick={remove}>Remove</button>
           </div>
+
+          {s.shot && (
+            <ShotCard
+              shot={s.shot} state={shotState(s)} busy={busy} uploading={uploading}
+              onAdd={() => picker.current?.click()}
+              onSkip={() => { record(); setSections((a) => a.map((x, j) => (j === index ? setShotSkipped(x, true) : x))); }}
+              onUndoSkip={() => { record(); setSections((a) => a.map((x, j) => (j === index ? setShotSkipped(x, false) : x))); }}
+            />
+          )}
 
           <div className={`grid items-start gap-4 ${showPanel ? "xl:grid-cols-[minmax(0,1fr)_300px]" : ""}`}>
             <div className="grid gap-3 rounded-3xl bg-[#ececec] p-3 sm:p-4" aria-label="Slide canvas">
@@ -329,11 +407,24 @@ export default function SlidesEditor({
                   <button type="button" disabled={busy} onClick={() => resolve(pending.id, false)} className="rounded-xl border border-white/60 px-4 py-1.5 font-bold transition hover:bg-white/10 disabled:opacity-60">Dismiss</button>
                 </div>
               )}
-              <div className="mx-auto flex items-center gap-1 rounded-2xl bg-white p-1 shadow-sm" role="toolbar" aria-label="Add to this slide">
+              <div className="mx-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-2xl bg-white p-1 shadow-sm" role="toolbar" aria-label="Add to this slide">
                 <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addNew("text")}><Type size={16} aria-hidden /> Text</button>
                 <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addNew("shape", "rect")}><Square size={16} aria-hidden /> Box</button>
                 <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addNew("shape", "ellipse")}><Circle size={16} aria-hidden /> Circle</button>
+                <span aria-hidden className="mx-1 h-5 w-px bg-line" />
+                <button type="button" className={bar} disabled={busy || uploading || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => picker.current?.click()} title="Add a screenshot. You can also paste one with Ctrl+V."><ImagePlus size={16} aria-hidden /> {uploading ? "Adding…" : "Picture"}</button>
+                <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addMark("arrow")} title="An arrow that points at something"><MoveUpLeft size={16} aria-hidden /> Arrow</button>
+                <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addMark("ring")} title="A ring around something"><Focus size={16} aria-hidden /> Ring</button>
+                <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addMark("blur")} title="Blur out something private"><EyeOff size={16} aria-hidden /> Blur</button>
+                {selectedPicture?.src && (
+                  <button type="button" className={bar} disabled={busy} onClick={() => setCropping(true)} title="Trim the picture"><CropIcon size={16} aria-hidden /> Crop</button>
+                )}
+                <input
+                  ref={picker} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" tabIndex={-1} aria-label="Choose a picture"
+                  onChange={(e) => { const f = e.target.files?.[0]; if (f) void addImage(f); e.target.value = ""; }}
+                />
               </div>
+              {imageNote && <p role="alert" className="mx-auto text-sm text-[#b0281f]">{imageNote}</p>}
               <form
                 onSubmit={(e) => { e.preventDefault(); if (instruction.trim() && !busy && !pending) ask(); }}
                 className="mx-auto flex w-full max-w-xl items-center gap-2 rounded-2xl bg-white p-1.5 pl-4 shadow-sm"
@@ -426,6 +517,7 @@ export default function SlidesEditor({
           <input type="hidden" name="lessonId" value={lessonId} />
           <input type="hidden" name="sections" value={JSON.stringify(sections)} />
           {approveState?.error && <p role="alert" className="rounded-2xl bg-[#fde8e6] px-4 py-3 text-sm text-[#b0281f]">{approveState.error}</p>}
+          {shots.needed > 0 && <p className="rounded-2xl bg-[#fff6dd] px-4 py-3 text-sm text-[#8e5b00]">{shots.needed === 1 ? "1 slide still needs a screenshot." : `${shots.needed} slides still need a screenshot.`} You can approve without {shots.needed === 1 ? "it" : "them"}, and the video will show those slides as they are.</p>}
           <div className="flex justify-end">
             <SubmitButton pending={approving} pendingText="Approving…" disabled={busy || save === "saving"}>Approve slides</SubmitButton>
           </div>

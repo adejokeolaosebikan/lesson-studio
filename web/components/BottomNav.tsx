@@ -29,6 +29,7 @@ export default function BottomNav() {
               <Link
                 href={href}
                 aria-label={label}
+                data-tour={`nav-${label.toLowerCase()}`}
                 aria-current={on ? "page" : undefined}
                 className={
                   accent

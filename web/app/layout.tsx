@@ -1,26 +1,113 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Lato, Merriweather, Montserrat, Nunito, Open_Sans, Plus_Jakarta_Sans, Playfair_Display, Poppins, Raleway, Roboto } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import Backdrop from "@/components/Backdrop";
 
-const jakarta = Plus_Jakarta_Sans({
+// Fonts are kept in app/fonts and loaded from there, not downloaded from Google when the page is built. A failed download used to
+// leave a stand-in font and a faked bold, which looked blurry; this also means the video maker always has the same fonts.
+// The slide fonts are the ones a template can choose (lib/theme.ts lists them).
+const jakarta = localFont({
   variable: "--font-jakarta",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
+  display: "swap",
+  src: [
+    { path: "./fonts/plus-jakarta-sans-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/plus-jakarta-sans-500.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/plus-jakarta-sans-600.woff2", weight: "600", style: "normal" },
+    { path: "./fonts/plus-jakarta-sans-700.woff2", weight: "700", style: "normal" },
+    { path: "./fonts/plus-jakarta-sans-800.woff2", weight: "800", style: "normal" },
+  ],
 });
 
-// Slide fonts, from the Found42 template
-const montserrat = Montserrat({ variable: "--font-montserrat", subsets: ["latin"], weight: ["300", "400", "700"] });
-const openSans = Open_Sans({ variable: "--font-opensans", subsets: ["latin"], weight: ["400", "700"] });
-// More slide fonts a template can choose (lib/theme.ts lists them). Each is loaded by the app so the video maker has it too.
-const inter = Inter({ variable: "--font-inter", subsets: ["latin"], weight: ["400", "700"] });
-const poppins = Poppins({ variable: "--font-poppins", subsets: ["latin"], weight: ["400", "700"] });
-const lato = Lato({ variable: "--font-lato", subsets: ["latin"], weight: ["400", "700"] });
-const roboto = Roboto({ variable: "--font-roboto", subsets: ["latin"], weight: ["400", "700"] });
-const nunito = Nunito({ variable: "--font-nunito", subsets: ["latin"], weight: ["400", "700"] });
-const raleway = Raleway({ variable: "--font-raleway", subsets: ["latin"], weight: ["400", "700"] });
-const playfair = Playfair_Display({ variable: "--font-playfair", subsets: ["latin"], weight: ["400", "700"] });
-const merriweather = Merriweather({ variable: "--font-merriweather", subsets: ["latin"], weight: ["400", "700"] });
+const montserrat = localFont({
+  variable: "--font-montserrat",
+  display: "swap",
+  src: [
+    { path: "./fonts/montserrat-300.woff2", weight: "300", style: "normal" },
+    { path: "./fonts/montserrat-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/montserrat-700.woff2", weight: "700", style: "normal" },
+  ],
+});
+
+const openSans = localFont({
+  variable: "--font-opensans",
+  display: "swap",
+  src: [
+    { path: "./fonts/open-sans-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/open-sans-700.woff2", weight: "700", style: "normal" },
+  ],
+});
+
+const inter = localFont({
+  variable: "--font-inter",
+  display: "swap",
+  src: [
+    { path: "./fonts/inter-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/inter-700.woff2", weight: "700", style: "normal" },
+  ],
+});
+
+const poppins = localFont({
+  variable: "--font-poppins",
+  display: "swap",
+  src: [
+    { path: "./fonts/poppins-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/poppins-700.woff2", weight: "700", style: "normal" },
+  ],
+});
+
+const lato = localFont({
+  variable: "--font-lato",
+  display: "swap",
+  src: [
+    { path: "./fonts/lato-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/lato-700.woff2", weight: "700", style: "normal" },
+  ],
+});
+
+const roboto = localFont({
+  variable: "--font-roboto",
+  display: "swap",
+  src: [
+    { path: "./fonts/roboto-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/roboto-700.woff2", weight: "700", style: "normal" },
+  ],
+});
+
+const nunito = localFont({
+  variable: "--font-nunito",
+  display: "swap",
+  src: [
+    { path: "./fonts/nunito-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/nunito-700.woff2", weight: "700", style: "normal" },
+  ],
+});
+
+const raleway = localFont({
+  variable: "--font-raleway",
+  display: "swap",
+  src: [
+    { path: "./fonts/raleway-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/raleway-700.woff2", weight: "700", style: "normal" },
+  ],
+});
+
+const playfair = localFont({
+  variable: "--font-playfair",
+  display: "swap",
+  src: [
+    { path: "./fonts/playfair-display-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/playfair-display-700.woff2", weight: "700", style: "normal" },
+  ],
+});
+
+const merriweather = localFont({
+  variable: "--font-merriweather",
+  display: "swap",
+  src: [
+    { path: "./fonts/merriweather-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/merriweather-700.woff2", weight: "700", style: "normal" },
+  ],
+});
 
 export const metadata: Metadata = {
   title: "Lesson Studio",

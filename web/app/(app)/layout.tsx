@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import BottomNav from "@/components/BottomNav";
 import Gate from "@/components/Gate";
+import Tour from "@/components/Tour";
 
 // The signed-in app: the white card on the gradient, the floating nav, and a gate that checks login and approval.
 export default function AppLayout({ children }: LayoutProps<"/">) {
@@ -17,6 +18,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
       </div>
       <Suspense fallback={null}>
         <BottomNav />
+        <Tour />
       </Suspense>
     </>
   );

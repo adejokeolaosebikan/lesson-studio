@@ -1,7 +1,7 @@
 // Pure helpers for the Slides step: showing what an AI change would alter, and safe reordering.
 import type { Section } from "@/lib/ai/prompts";
 import { setOverride, type ElementStyle, type Overrides } from "@/lib/element-style";
-import { MAX_EXTRAS, extraKey, isExtraKey, type Extra } from "@/lib/extras";
+import { MAX_EXTRAS, cropExtra, extraKey, isExtraKey, type Crop, type Extra } from "@/lib/extras";
 
 export type Change = { key: string; label: string; before: string; after: string };
 
@@ -177,4 +177,11 @@ export function removeExtra(section: Section, key: string): Section {
   const extras = section.extras.filter((e) => extraKey(e) !== key);
   const overrides = setOverride(section.overrides, key, null);
   return withStyling(section, { ...stylingOf(section), extras: extras.length ? extras : undefined, overrides });
+}
+
+/** The slide with one picture cropped (or its crop removed when `crop` is undefined). Anything that isn't a picture is left alone. */
+export function cropPicture(section: Section, key: string, crop: Crop | undefined): Section {
+  const extra = section.extras?.find((e) => extraKey(e) === key);
+  if (!extra || extra.type !== "image") return section;
+  return { ...section, extras: section.extras!.map((e) => (e === extra ? cropExtra(e, crop) : e)) };
 }

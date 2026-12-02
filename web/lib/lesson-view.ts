@@ -66,7 +66,7 @@ export function toLesson(row: LessonRow, now: number): Lesson {
     slides: sections.length,
     captions: settings.captions,
     theme: THEMES[h % THEMES.length],
-    icon: ICONS[(h >> 3) % ICONS.length],
+    icon: ICONS[(h >>> 3) % ICONS.length], // >>> keeps the number positive; >> would turn large hashes negative and find no icon
     updatedAt: ago(row.updated_at, now),
     scriptWords: sections.reduce((a, s) => a + words(s.narration), 0),
     slideTitles: sections.map((s, i) => ({ title: s.heading, sec: Math.round(codes[i].end - codes[i].start) })),

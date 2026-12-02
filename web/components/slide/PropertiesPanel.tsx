@@ -171,6 +171,7 @@ export default function PropertiesPanel({
           <Section title="Size">
             <Row label="Width"><Num label="Width" value={style?.w ?? size?.w} min={20} max={960} suffix="pt" disabled={disabled} onChange={(n) => onStyle({ w: n })} /></Row>
             {info.kind === "box" && <Row label="Height"><Num label="Height" value={style?.h ?? size?.h} min={10} max={540} suffix="pt" disabled={disabled} onChange={(n) => onStyle({ h: n })} /></Row>}
+            {selected && /^x\.[ism]-/.test(selected) && <Row label="Rotation"><Num label="Rotation" value={style?.rotate ?? 0} min={0} max={359} suffix="°" disabled={disabled} onChange={(n) => onStyle({ rotate: n })} /></Row>}
           </Section>
 
           <Section title="Position">
