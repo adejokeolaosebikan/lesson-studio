@@ -1,7 +1,7 @@
 "use client";
 
-import { ArrowUp, Circle, Crop as CropIcon, EyeOff, Focus, ImagePlus, MoveUpLeft, Plus, Redo2, SlidersHorizontal, Square, Type, Undo2 } from "lucide-react";
-import { memo, useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { ArrowUp, Circle, Crop as CropIcon, EyeOff, Focus, ImagePlus, Monitor, MoveUpLeft, Plus, Redo2, SlidersHorizontal, Square, Type, Undo2 } from "lucide-react";
+import { memo, useActionState, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import type { FormState } from "@/app/(app)/lessons/actions";
 import { approveSlides, askForChange, resolveChange, restoreVersion, saveSlides, setLessonTemplate } from "@/app/(app)/lessons/slide-actions";
 import EditableSlide from "@/components/slide/EditableSlide";
@@ -17,6 +17,7 @@ import { meterState } from "@/lib/outline";
 import { describeElement, hiddenKeys, stepScale, type ElementStyle } from "@/lib/element-style";
 import { MAX_EXTRAS, extraKey, imageExtra, newExtra, type ExtraType, type MarkKind, type ShapeKind } from "@/lib/extras";
 import { shrinkImage } from "@/lib/image-shrink";
+import { canShareTab, grabFrame, shareProblem, startShare, stopShare, type TabShare } from "@/lib/tab-capture";
 import { addExtra, applyInline, applyRevision, applyStyle, removeExtra, cropPicture, diffSections, moveItem, stylingOf, withBackground, withStyling, type InlineTarget, type Styling } from "@/lib/slides-edit";
 import type { CommentRow, SlidesResult, VersionRow } from "@/lib/slides-types";
 import { DEFAULT_THEME, type Theme } from "@/lib/theme";
@@ -65,6 +66,12 @@ export default function SlidesEditor({
   const [uploading, setUploading] = useState(false);
   const [cropping, setCropping] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
+  // Sharing a browser tab: set once, then "Take screenshot" grabs what that tab shows at that moment, as often as needed.
+  const shareRef = useRef<TabShare | null>(null);
+  const [sharing, setSharing] = useState(false);
+  // Only the browser knows whether it can share a tab; the server's answer is "no", so both agree on the first draw.
+  const canShare = useSyncExternalStore(() => () => {}, canShareTab, () => false);
+  useEffect(() => () => stopShare(shareRef.current), []);
   const [selSize, setSelSize] = useState<{ w: number; h: number } | null>(null);
   const [showThumbs, setShowThumbs] = useState(true);
   const [showPanel, setShowPanel] = useState(true);
@@ -215,6 +222,25 @@ export default function SlidesEditor({
       setUploading(false);
     }
   };
+  const endSharing = () => { stopShare(shareRef.current); shareRef.current = null; setSharing(false); };
+  const startSharing = async () => {
+    setImageNote(null);
+    try {
+      const share = await startShare();
+      shareRef.current = share;
+      setSharing(true);
+      // The person can also stop from the browser's own "Stop sharing" bar; keep the buttons in step with that.
+      share.stream.getVideoTracks()[0]?.addEventListener("ended", () => { if (shareRef.current === share) { shareRef.current = null; setSharing(false); } });
+    } catch (e) {
+      const why = shareProblem(e);
+      if (why) setImageNote(why);
+    }
+  };
+  const takeFromShare = async () => {
+    const share = shareRef.current;
+    if (!share) return;
+    try { await addImage(await grabFrame(share)); } catch (e) { setImageNote(shareProblem(e)); }
+  };
   // Paste a screenshot straight onto the slide (Ctrl+V), unless the person is typing in a box.
   const pasteRef = useRef(addImage);
   useEffect(() => { pasteRef.current = addImage; });
@@ -351,6 +377,7 @@ export default function SlidesEditor({
             <ShotCard
               shot={s.shot} state={shotState(s)} busy={busy} uploading={uploading}
               onAdd={() => picker.current?.click()}
+              canShare={canShare} sharing={sharing} onShare={() => void startSharing()} onTake={() => void takeFromShare()} onStopShare={endSharing}
               onSkip={() => { record(); setSections((a) => a.map((x, j) => (j === index ? setShotSkipped(x, true) : x))); }}
               onUndoSkip={() => { record(); setSections((a) => a.map((x, j) => (j === index ? setShotSkipped(x, false) : x))); }}
             />
@@ -413,6 +440,13 @@ export default function SlidesEditor({
                 <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addNew("shape", "ellipse")}><Circle size={16} aria-hidden /> Circle</button>
                 <span aria-hidden className="mx-1 h-5 w-px bg-line" />
                 <button type="button" className={bar} disabled={busy || uploading || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => picker.current?.click()} title="Add a screenshot. You can also paste one with Ctrl+V."><ImagePlus size={16} aria-hidden /> {uploading ? "Adding…" : "Picture"}</button>
+                {canShare && (
+                  <button
+                    type="button" className={bar} disabled={busy || uploading || (s.extras?.length ?? 0) >= MAX_EXTRAS}
+                    onClick={() => (sharing ? void takeFromShare() : void startSharing())}
+                    title={sharing ? "Take a picture of the tab you are sharing, as it looks right now" : "Share a browser tab, then take pictures of it"}
+                  ><Monitor size={16} aria-hidden /> {sharing ? "Take screenshot" : "Capture a tab"}</button>
+                )}
                 <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addMark("arrow")} title="An arrow that points at something"><MoveUpLeft size={16} aria-hidden /> Arrow</button>
                 <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addMark("ring")} title="A ring around something"><Focus size={16} aria-hidden /> Ring</button>
                 <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addMark("blur")} title="Blur out something private"><EyeOff size={16} aria-hidden /> Blur</button>
@@ -424,6 +458,12 @@ export default function SlidesEditor({
                   onChange={(e) => { const f = e.target.files?.[0]; if (f) void addImage(f); e.target.value = ""; }}
                 />
               </div>
+              {sharing && (
+                <p className="mx-auto flex flex-wrap items-center justify-center gap-2 text-sm text-muted">
+                  <span>Sharing a tab. Open the page you want in it, come back here, and press Take screenshot.</span>
+                  <button type="button" className={small} onClick={endSharing}>Stop sharing</button>
+                </p>
+              )}
               {imageNote && <p role="alert" className="mx-auto text-sm text-[#b0281f]">{imageNote}</p>}
               <form
                 onSubmit={(e) => { e.preventDefault(); if (instruction.trim() && !busy && !pending) ask(); }}

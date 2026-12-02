@@ -31,8 +31,10 @@ export function ShotChecklist({ summary, onJump }: { summary: ShotSummary; onJum
 }
 
 /** On a slide that asks for a screenshot: what to capture, what to point at, and the button to add it (or skip it). */
-export function ShotCard({ shot, state, busy, uploading, onAdd, onSkip, onUndoSkip }: {
-  shot: Shot; state: ShotState; busy: boolean; uploading: boolean; onAdd: () => void; onSkip: () => void; onUndoSkip: () => void;
+export function ShotCard({ shot, state, busy, uploading, onAdd, canShare, sharing, onShare, onTake, onStopShare, onSkip, onUndoSkip }: {
+  shot: Shot; state: ShotState; busy: boolean; uploading: boolean; onAdd: () => void;
+  canShare: boolean; sharing: boolean; onShare: () => void; onTake: () => void; onStopShare: () => void;
+  onSkip: () => void; onUndoSkip: () => void;
 }) {
   if (state === "done" || state === "none") return null;
   if (state === "skipped") {
@@ -51,10 +53,23 @@ export function ShotCard({ shot, state, busy, uploading, onAdd, onSkip, onUndoSk
         {shot.point && <p><span className="text-muted">Point at:</span> {shot.point}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" disabled={busy || uploading} onClick={onAdd} className="rounded-xl bg-blue px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-deep disabled:opacity-60">
-          {uploading ? "Adding…" : "Add screenshot"}
-        </button>
-        <span className="text-xs text-muted">or take one and press Ctrl+V</span>
+        {sharing ? (
+          <>
+            <button type="button" disabled={busy || uploading} onClick={onTake} className="rounded-xl bg-blue px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-deep disabled:opacity-60">
+              {uploading ? "Adding…" : "Take screenshot"}
+            </button>
+            <span className="text-xs text-muted">of the tab you are sharing, as it looks now</span>
+            <button type="button" className={small} onClick={onStopShare}>Stop sharing</button>
+          </>
+        ) : (
+          <>
+            <button type="button" disabled={busy || uploading} onClick={canShare ? onShare : onAdd} className="rounded-xl bg-blue px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-deep disabled:opacity-60">
+              {uploading ? "Adding…" : canShare ? "Capture from a tab" : "Add screenshot"}
+            </button>
+            {canShare && <button type="button" className={small} disabled={busy || uploading} onClick={onAdd}>Choose a file</button>}
+            <span className="text-xs text-muted">or take one and press Ctrl+V</span>
+          </>
+        )}
         <span className="flex-1" />
         <button type="button" className={small} disabled={busy} onClick={onSkip}>Skip</button>
       </div>
