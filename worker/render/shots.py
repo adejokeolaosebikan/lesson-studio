@@ -7,6 +7,7 @@ picture at a time, and takes a screenshot at twice the video's size.
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Callable
 
 from playwright.sync_api import Error as PlaywrightError
@@ -19,8 +20,11 @@ Progress = Callable[[str, float, str], None]
 
 
 def _families(loaded: list[str]) -> set[str]:
-    """Font names reduced to lowercase words ('__Open_Sans_a1b2c3' -> 'open sans a1b2c3') so they can be searched."""
-    return {f.replace("_", " ").replace('"', "").lower() for f in loaded}
+    """Font names reduced to lowercase letters and digits so they can be searched.
+
+    The browser spells the same font differently: '__Open_Sans_a1b2c3' in a production build, 'openSans' while the app
+    runs in development. Both become 'opensansa1b2c3' / 'opensans', so a search for 'opensans' finds either."""
+    return {re.sub(r"[^a-z0-9]", "", f.lower()) for f in loaded}
 
 
 def take_shots(
@@ -59,7 +63,7 @@ def take_shots(
             # A video drawn in a fallback font would look wrong in subtle ways, so check the real ones loaded.
             loaded = _families(page.evaluate("[...document.fonts].filter(f => f.status === 'loaded').map(f => f.family)"))
             needs_open_sans = any(s.content.get("design") != "cover" for s in states)
-            missing = [name for name, needed in (("montserrat", True), ("open sans", needs_open_sans)) if needed and not any(name in f for f in loaded)]
+            missing = [name for name, needed in (("montserrat", True), ("opensans", needs_open_sans)) if needed and not any(name in f for f in loaded)]
             if missing:
                 raise RuntimeError(f"The slide fonts didn't load ({', '.join(missing)}). The video would use the wrong typeface.")
         finally:

@@ -23,6 +23,8 @@ export type SlideContent = {
   background?: string;
   /** Text boxes, shapes and images the user added on top of the layout. See lib/extras.ts. */
   extras?: Extra[];
+  /** A screenshot was asked for on this slide (see lib/shots.ts). Unless it was skipped, the text keeps to the left half. */
+  shot?: { skipped?: boolean };
 };
 
 export type DesignSpec = {

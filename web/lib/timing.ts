@@ -18,7 +18,7 @@ export const PAUSE = 0.7; // pause after each slide's voice
 export const OUTRO = 3.2; // closing card
 
 export type LessonSettings = { durationSec: number; voice: string; speed: SpeedId; captions: boolean; /** The slide template this lesson uses (a templates row), or none for the built-in look. */ templateId?: string };
-export const DEFAULTS: LessonSettings = { durationSec: 90, voice: "en-US-JennyNeural", speed: "normal", captions: true };
+export const DEFAULTS: LessonSettings = { durationSec: 180, voice: "en-US-JennyNeural", speed: "normal", captions: true };
 
 export const MIN_SECONDS = 30;
 export const MAX_SECONDS = 600;
@@ -29,8 +29,11 @@ export const words = (t: string | null | undefined) => (String(t ?? "").trim().m
 
 export const wpm = (speed: string) => (SPEEDS.find((s) => s.id === speed) ?? SPEEDS[1]).wpm;
 
-/** Slides for a length: about one per 18 seconds, between 3 and 8. */
-export const slideCount = (durationSec: number) => Math.max(3, Math.min(8, Math.round(durationSec / 18)));
+/** The most slides a lesson can have. */
+export const MAX_SLIDES = 10;
+
+/** Slides for a length: about one per 18 seconds, between 3 and MAX_SLIDES. */
+export const slideCount = (durationSec: number) => Math.max(3, Math.min(MAX_SLIDES, Math.round(durationSec / 18)));
 
 /** Words that fill the length, after the pauses between slides. */
 export function targetWords(st: Pick<LessonSettings, "durationSec" | "speed">, n = slideCount(st.durationSec)) {

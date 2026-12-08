@@ -5,9 +5,12 @@ import { AIUserError } from "@/lib/ai/errors";
 import { openAICompatibleProvider } from "@/lib/ai/openai-compatible";
 import { clampPlan, ideaProblems, planProblems, planScore, repairPrompt } from "@/lib/ai/validate";
 import type { DesignKind } from "@/lib/designs";
+import { parseTarget, type Box } from "@/lib/placement";
+import { parseClaims, verifyPrompt, type Claim, type VerifyInput } from "@/lib/ai/verify";
+import { parseScreenReading, type Screen } from "@/lib/screens";
 import { slideCount, targetWords, words, type LessonSettings } from "@/lib/timing";
 import {
-  applyFit, fitPrompt, ideasPrompt, normalizePlan, normalizeProposals, normalizeRevision, planPrompt, revisePrompt, scriptFits,
+  applyFit, describePrompt, fitPrompt, ideasPrompt, locatePrompt, normalizePlan, normalizeProposals, normalizeRevision, planPrompt, revisePrompt, scriptFits,
   type Plan, type PlanPromptInput, type Proposal, type RevisePromptInput, type Section,
 } from "@/lib/ai/prompts";
 
@@ -17,7 +20,13 @@ export type AIRequest =
   | { kind: "ideas"; prompt: string; idea: string }
   | { kind: "plan"; prompt: string; title: string; settings: Pick<LessonSettings, "durationSec" | "speed"> }
   | { kind: "fit"; prompt: string; sections: Section[] }
-  | { kind: "revise"; prompt: string; section: Section; instruction: string; selectedText?: string };
+  | { kind: "revise"; prompt: string; section: Section; instruction: string; selectedText?: string }
+  | { kind: "locate"; prompt: string; image: AIImage }
+  | { kind: "describe"; prompt: string; image: AIImage }
+  | { kind: "verify"; prompt: string };
+
+/** A picture sent along with a request, as base64 (no "data:" prefix). */
+export type AIImage = { mime: string; base64: string };
 
 export interface AIProvider {
   readonly name: string;
@@ -76,7 +85,10 @@ export const mockProvider: AIProvider = {
       });
       return { title: req.title, objective: "Mock objective", assumptions: [], sections };
     }
+    if (req.kind === "verify") return { problems: [] };
     if (req.kind === "revise") return mockRevise(req.section, req.instruction, req.selectedText);
+    if (req.kind === "describe") return { shows: "A screen", click: "Continue", box: [550, 400, 700, 600] };
+    if (req.kind === "locate") return { found: true, box: [550, 400, 700, 600] }; // somewhere in the middle, so the flow can be tried with no key
     // fit: leave the narrations as they are
     return req.sections.map((s) => s.narration);
   },
@@ -178,4 +190,23 @@ export async function reviseSlide(ai: AIProvider, input: RevisePromptInput): Pro
   if (!revised) revised = normalizeRevision(await ask(`${revisePrompt(input)}\n\nReply with only ONE JSON object for the slide. No other text.`), input.section);
   if (!revised) return null;
   return clampPlan({ title: "", objective: "", sections: [revised] }).sections[0]; // never let an edit break the design limits
+}
+
+/** Where the thing to point at is in a screenshot, as a box of fractions, or null when the AI can't clearly see it. */
+export async function locateTarget(ai: AIProvider, shot: { capture: string; point: string }, image: AIImage): Promise<Box | null> {
+  return parseTarget(await ai.json({ kind: "locate", prompt: locatePrompt(shot), image }));
+}
+
+/** A second, separate look at a finished lesson: every specific claim that none of the author's sources says. Throws if the AI can't be reached. */
+export async function checkClaims(ai: AIProvider, input: VerifyInput): Promise<Claim[]> {
+  return parseClaims(await ai.json({ kind: "verify", prompt: verifyPrompt(input) }), input.slides.length);
+}
+
+/** What one screenshot shows and what to click on it, read by the AI. Always returns something, even if it saw little. */
+export async function readScreen(ai: AIProvider, image: AIImage, note?: string): Promise<Pick<Screen, "shows" | "click" | "box">> {
+  const raw = await ai.json({ kind: "describe", prompt: describePrompt({ note }), image });
+  const reading = parseScreenReading(raw);
+  // Server log only: when the AI answers but nothing in the answer is usable, the shape it used is the clue.
+  if (!reading.shows && !reading.click) console.warn(`[describe] nothing usable in the answer: ${JSON.stringify(raw).slice(0, 300)}`);
+  return reading;
 }

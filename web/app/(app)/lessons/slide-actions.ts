@@ -15,7 +15,7 @@ import { isTemplateId } from "@/lib/templates";
 import { fetchComments, fetchVersions, saveVersion } from "@/lib/slides-data";
 import type { CommentRow, SlidesResult } from "@/lib/slides-types";
 import { createClient } from "@/lib/supabase/server";
-import { DEFAULTS, slideCount, targetWords } from "@/lib/timing";
+import { DEFAULTS, MAX_SLIDES, slideCount, targetWords } from "@/lib/timing";
 import type { FormState } from "@/app/(app)/lessons/actions";
 
 const MAX_CHARS = 100_000;
@@ -55,7 +55,7 @@ export async function saveSlides(lessonId: string, sections: unknown): Promise<S
   const found = await slidesLesson(String(lessonId));
   if ("error" in found) return found;
   const clean = cleanSections(sections, found.row.title);
-  if (!clean) return { error: "Keep between 2 and 8 slides." };
+  if (!clean) return { error: `Keep between 2 and ${MAX_SLIDES} slides.` };
   const error = await setSections(found.supabase, found.row, clean);
   return error ? { error } : {};
 }

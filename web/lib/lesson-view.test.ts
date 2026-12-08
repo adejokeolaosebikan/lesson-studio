@@ -24,7 +24,7 @@ describe("toLesson", () => {
     expect(l.scriptWords).toBe(0);
     expect(l.summary).toBe("teach feedback");
     expect(l.voice).toBe("Jenny");
-    expect(l.durationSec).toBe(90);
+    expect(l.durationSec).toBe(180);
     expect(l.updatedAt).toBe("1 hour ago");
   });
 

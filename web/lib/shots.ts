@@ -13,6 +13,28 @@ export type Shot = {
 
 type HasShot = { shot?: Shot; extras?: { type: string }[] };
 
+/** Where a screenshot goes on a slide that asked for one, in the slide's 960 x 540 points: the right side, under the title. */
+export const SHOT_SLOT = { x: 500, y: 150, w: 400, h: 290 } as const;
+
+type Roomable = { design: string; heading: string; subtitle?: string; points?: string[]; cards?: { title?: string; body?: string; items?: string[] }[]; note?: string; shot?: Shot };
+
+/** True when the slide's text sits on the left and leaves the right side free for the screenshot. */
+export const hasRoomForShot = (s: Roomable): boolean => s.design === "bullets" && Boolean(s.shot);
+
+/**
+ * The slide turned into a title with a short list on the left, so the right side is free for the screenshot. The words of a
+ * card slide (each card's title and text) become the list; nothing is thrown away except the card styling. Slides with no
+ * screenshot request, the opening slide, and slides already laid out this way are left alone.
+ */
+export function roomForShot<T extends Roomable>(s: T): T {
+  if (!s.shot || s.design === "cover" || hasRoomForShot(s)) return s;
+  const fromCards = (s.cards ?? []).map((c) => [c.title, c.body || (c.items ?? []).join(", ")].filter(Boolean).join(": ")).filter(Boolean);
+  const points = (s.points?.length ? s.points : fromCards).slice(0, 5);
+  const { cards: _c, note: _n, ...rest } = s;
+  void _c; void _n;
+  return { ...rest, design: "bullets", points } as unknown as T;
+}
+
 /** Anything (saved data, an AI answer) turned into a safe request, or undefined if it has no usable text. */
 export function normalizeShot(raw: unknown): Shot | undefined {
   if (!raw || typeof raw !== "object") return undefined;
@@ -46,6 +68,13 @@ export function summarizeShots(sections: HasShot[]): ShotSummary {
     else missing.push({ index, capture: s.shot!.capture, point: s.shot!.point });
   });
   return { total, done, needed: missing.length, missing };
+}
+
+/** A screenshot spot added by hand on a slide that had none: what to capture comes from the slide's title. Not for the opening slide. */
+export function addShotSpot<T extends Roomable>(s: T): T {
+  if (s.shot || s.design === "cover") return s;
+  const title = s.heading.replace(/\s+/g, " ").trim().slice(0, 120);
+  return roomForShot({ ...s, shot: { capture: title ? `The screen for \u201c${title}\u201d` : "The screen for this step", point: "" } });
 }
 
 /** The slide with its screenshot request skipped, or asked for again. Slides with no request are left alone. */

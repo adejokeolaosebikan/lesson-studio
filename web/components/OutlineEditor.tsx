@@ -6,8 +6,9 @@ import LengthPace from "@/components/LengthPace";
 import SubmitButton from "@/components/SubmitButton";
 import SlideFields, { input, label, small } from "@/components/SlideFields";
 import type { Plan, Section } from "@/lib/ai/prompts";
+import { REORDER_PREFIX } from "@/lib/screens";
 import { meterState, withSection } from "@/lib/outline";
-import { fmt, slideTimecodes, tc, words, type SpeedId } from "@/lib/timing";
+import { fmt, MAX_SLIDES, slideTimecodes, tc, words, type SpeedId } from "@/lib/timing";
 
 const errBox = (s: FormState) => (s?.error ? <p role="alert" className="rounded-2xl bg-[#fde8e6] px-4 py-3 text-sm text-[#b0281f]">{s.error}</p> : null);
 
@@ -24,8 +25,11 @@ export default function OutlineEditor({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [rewriteState, rewrite, rewriting] = useActionState<FormState, FormData>(writeOutline, null);
   const [askState, ask, asking] = useActionState<FormState, FormData>(writeOutline, null);
+  const [keepState, keepMine, keeping] = useActionState<FormState, FormData>(writeOutline, null);
   const [approveState, approve, approving] = useActionState<FormState, FormData>(approveOutline, null);
-  const busy = rewriting || asking || approving;
+  const busy = rewriting || asking || approving || keeping;
+  const reordered = draft.assumptions?.find((a) => a.startsWith(REORDER_PREFIX));
+  const guesses = (draft.assumptions ?? []).filter((a) => a !== reordered);
 
   // Autosave 0.7 s after the last edit.
   const lastSaved = useRef(JSON.stringify(plan));
@@ -71,11 +75,26 @@ export default function OutlineEditor({
         </p>
       </div>
 
-      {(draft.assumptions?.length ?? 0) > 0 && (
+      {reordered && (
+        <form
+          action={keepMine}
+          onSubmit={(e) => { if (ahead && !window.confirm("Writing again replaces the words on your slides and any styling you added to them. Your videos are not changed. Continue?")) e.preventDefault(); }}
+          className="grid gap-2 rounded-2xl bg-blue-soft p-4 text-sm"
+        >
+          {hidden()}
+          <input type="hidden" name="keepOrder" value="1" />
+          <strong>Your screenshots are in a different order</strong>
+          <span>{reordered.replace(/^I reordered your screenshots: /, "Reordered: ")}</span>
+          {errBox(keepState)}
+          <div><SubmitButton variant="ghost" pending={keeping} pendingText="Writing again…" disabled={busy}>Use my order instead</SubmitButton></div>
+        </form>
+      )}
+
+      {guesses.length > 0 && (
         <div className="grid gap-1 rounded-2xl bg-[#fff2d6] p-4 text-sm text-[#8e5b00]">
-          <strong>The script assumes these things about your viewers</strong>
-          <span>You didn&apos;t say so, so the AI guessed. If any are wrong, change the script.</span>
-          <ul className="m-0 list-disc pl-5">{draft.assumptions!.map((a, i) => <li key={i}>{a}</li>)}</ul>
+          <strong>Check these before you approve</strong>
+          <span>The AI guessed these, or said something your sources don&apos;t back. If any are wrong, change the script.</span>
+          <ul className="m-0 list-disc pl-5">{guesses.map((a, i) => <li key={i}>{a}</li>)}</ul>
         </div>
       )}
 
@@ -111,7 +130,7 @@ export default function OutlineEditor({
         ))}
         <div>
           <button
-            type="button" disabled={busy || draft.sections.length >= 8}
+            type="button" disabled={busy || draft.sections.length >= MAX_SLIDES}
             onClick={() => {
               setDraft((d) => ({ ...d, sections: [...d.sections, { design: "bullets", heading: "New slide", points: [], narration: "" }] }));
               setIds((a) => [...a, nextId.current++]);
@@ -120,7 +139,7 @@ export default function OutlineEditor({
           >
             Add a slide
           </button>
-          {draft.sections.length >= 8 && <span className={small + " ml-3"}>Lessons hold up to 8 slides.</span>}
+          {draft.sections.length >= MAX_SLIDES && <span className={small + " ml-3"}>Lessons hold up to {MAX_SLIDES} slides.</span>}
         </div>
       </div>
 

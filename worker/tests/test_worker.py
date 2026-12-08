@@ -342,3 +342,13 @@ def test_making_another_video_from_review_keeps_the_lesson_where_it_is(tmp_path)
         ok, _ = run(store, tmp=tmp_path)
         assert ok is True
         assert "insert_video" in store.names() and "set_stage" not in store.names()
+
+
+def test_font_names_match_however_the_browser_spells_them():
+    from render.shots import _families
+
+    names = _families(["__Open_Sans_a1b2c3", "openSans", "montserrat", '"Montserrat"'])
+    assert any("opensans" in n for n in names)
+    assert all("montserrat" in n for n in names if n.startswith("montserrat"))
+    assert "opensans" in _families(["openSans"]).pop()  # the development spelling
+    assert not any("opensans" in n for n in _families(["jakarta", "Inter"]))

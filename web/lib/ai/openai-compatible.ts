@@ -5,6 +5,7 @@ import { extractJson } from "@/lib/ai/json";
 import type { AIProvider, AIRequest } from "@/lib/ai/provider";
 
 const SYSTEM = "You write short educational micro-lessons. Reply with only the JSON the user asks for: no explanation, no markdown fences.";
+const SYSTEM_LOCATE = "You find things in screenshots. Reply with only the JSON the user asks for: no explanation, no markdown fences.";
 const TIMEOUT_MS = 120_000;
 
 /** JSON mode only allows an object at the top. Prompts that ask for a list get it wrapped, then unwrapped here. */
@@ -44,9 +45,11 @@ export function openAICompatibleProvider(cfg: Config): AIProvider {
     });
 
   async function once(req: AIRequest, options?: CallOptions): Promise<unknown> {
+    const asked = req.prompt + (WRAP[req.kind] ?? "");
     const messages = [
-      { role: "system", content: SYSTEM },
-      { role: "user", content: req.prompt + (WRAP[req.kind] ?? "") },
+      { role: "system", content: "image" in req ? SYSTEM_LOCATE : SYSTEM },
+      // With a picture, the message is a list: the picture, then the words.
+      { role: "user", content: "image" in req ? [{ type: "image_url", image_url: { url: `data:${req.image.mime};base64,${req.image.base64}` } }, { type: "text", text: asked }] : asked },
     ];
     // JSON mode and a low temperature keep the answers well-formed; a few services reject them, so retry once without.
     const plain = { model: cfg.model, messages };

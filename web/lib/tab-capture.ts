@@ -10,16 +10,23 @@ export const canShareTab = (): boolean =>
 /** A plain-words reason for a failed share or capture. Pure, so it is tested. Empty when the person simply closed the picker. */
 export function shareProblem(error: unknown): string {
   const name = error instanceof Error ? error.name : "";
-  if (name === "NotAllowedError" || name === "AbortError") return ""; // they pressed Cancel: not an error worth showing
+  if (name === "AbortError") return "";
+  // Pressing Cancel and a browser that won't show the picker look the same from here, so say what to try instead of staying silent.
+  if (name === "NotAllowedError") return "No tab was shared. If no picker appeared, this browser blocks tab sharing: open Lesson Studio in Chrome, or take a screenshot and press Ctrl+V.";
   if (name === "NotFoundError") return "There was nothing to share. Open the page you want in another tab, then try again.";
   if (name === "NotSupportedError" || name === "TypeError") return "This browser can't share a tab. Take a screenshot yourself and press Ctrl+V.";
   if (error instanceof Error && error.message === "no-frame") return "The shared tab hasn't shown anything yet. Look at that tab for a second, then try again.";
   return "Couldn't capture the tab. Take a screenshot yourself and press Ctrl+V.";
 }
 
-/** Asks the browser which tab to share (the browser shows its own picker). Throws if the person cancels. */
+/**
+ * Asks the browser which tab to share (the browser shows its own picker). Throws if the person cancels.
+ * `selfBrowserSurface: "exclude"` keeps this page's own tab out of the list: sharing it is never what anyone wants here, and
+ * it is the easiest mistake to make because the browser tends to highlight it first.
+ */
 export async function startShare(): Promise<TabShare> {
-  const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+  const options = { video: true, audio: false, selfBrowserSurface: "exclude" } as DisplayMediaStreamOptions;
+  const stream = await navigator.mediaDevices.getDisplayMedia(options);
   const video = document.createElement("video");
   video.muted = true;
   video.playsInline = true;

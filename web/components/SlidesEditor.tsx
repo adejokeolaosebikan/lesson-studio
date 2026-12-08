@@ -1,7 +1,7 @@
 "use client";
 
-import { ArrowUp, Circle, Crop as CropIcon, EyeOff, Focus, ImagePlus, Monitor, MoveUpLeft, Plus, Redo2, SlidersHorizontal, Square, Type, Undo2 } from "lucide-react";
-import { memo, useActionState, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { ArrowUp, Camera, Circle, Download, Crop as CropIcon, EyeOff, Focus, ImagePlus, Monitor, MoveUpLeft, Plus, Redo2, SlidersHorizontal, Square, Type, Undo2 } from "lucide-react";
+import { memo, useActionState, useEffect, useRef, useState, useTransition } from "react";
 import type { FormState } from "@/app/(app)/lessons/actions";
 import { approveSlides, askForChange, resolveChange, restoreVersion, saveSlides, setLessonTemplate } from "@/app/(app)/lessons/slide-actions";
 import EditableSlide from "@/components/slide/EditableSlide";
@@ -17,17 +17,19 @@ import { meterState } from "@/lib/outline";
 import { describeElement, hiddenKeys, stepScale, type ElementStyle } from "@/lib/element-style";
 import { MAX_EXTRAS, extraKey, imageExtra, newExtra, type ExtraType, type MarkKind, type ShapeKind } from "@/lib/extras";
 import { shrinkImage } from "@/lib/image-shrink";
-import { canShareTab, grabFrame, shareProblem, startShare, stopShare, type TabShare } from "@/lib/tab-capture";
+import { placeOnTarget, suggestCrop, type Box } from "@/lib/placement";
+import SharePreview from "@/components/SharePreview";
+import { useTabShare } from "@/components/useTabShare";
 import { addExtra, applyInline, applyRevision, applyStyle, removeExtra, cropPicture, diffSections, moveItem, stylingOf, withBackground, withStyling, type InlineTarget, type Styling } from "@/lib/slides-edit";
 import type { CommentRow, SlidesResult, VersionRow } from "@/lib/slides-types";
 import { DEFAULT_THEME, type Theme } from "@/lib/theme";
-import { setShotSkipped, shotState, summarizeShots } from "@/lib/shots";
-import { fmt, slideTimecodes, tc, words, type SpeedId } from "@/lib/timing";
+import { addShotSpot, hasRoomForShot, roomForShot, setShotSkipped, SHOT_SLOT, shotState, summarizeShots } from "@/lib/shots";
+import { fmt, MAX_SLIDES, slideTimecodes, tc, words, type SpeedId } from "@/lib/timing";
 
+const SLOT_AREA = { top: SHOT_SLOT.y, height: SHOT_SLOT.h, left: SHOT_SLOT.x, width: SHOT_SLOT.w };
 const btn = "rounded-xl border border-line bg-white px-3 py-1.5 text-xs font-semibold transition hover:bg-blue-soft disabled:cursor-not-allowed disabled:opacity-50";
 /** The time, read from a function outside the component: it is only used inside click handlers, never while drawing. */
 const clock = () => Date.now();
-const MAX_SLIDES = 8;
 const bar = "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-semibold transition hover:bg-blue-soft disabled:cursor-not-allowed disabled:opacity-45";
 
 const Thumb = memo(function Thumb({ section, page, theme }: { section: Section; page: number; theme: Theme }) {
@@ -67,11 +69,11 @@ export default function SlidesEditor({
   const [cropping, setCropping] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   // Sharing a browser tab: set once, then "Take screenshot" grabs what that tab shows at that moment, as often as needed.
-  const shareRef = useRef<TabShare | null>(null);
-  const [sharing, setSharing] = useState(false);
-  // Only the browser knows whether it can share a tab; the server's answer is "no", so both agree on the first draw.
-  const canShare = useSyncExternalStore(() => () => {}, canShareTab, () => false);
-  useEffect(() => () => stopShare(shareRef.current), []);
+  const tab = useTabShare((m) => setImageNote(m));
+  const { canShare, sharing } = tab;
+  // After a screenshot lands on a slide that asked for one, the AI finds the thing to point at; this remembers what it chose so it can be undone.
+  const [locating, setLocating] = useState(false);
+  const [placement, setPlacement] = useState<{ index: number; imageId: string; arrowId: string; target: Box; aspect: number; zoomed: boolean; canZoom: boolean; point: string } | null>(null);
   const [selSize, setSelSize] = useState<{ w: number; h: number } | null>(null);
   const [showThumbs, setShowThumbs] = useState(true);
   const [showPanel, setShowPanel] = useState(true);
@@ -212,35 +214,49 @@ export default function SlidesEditor({
       const out = (await res.json().catch(() => null)) as { src?: string; error?: string } | null;
       if (!res.ok || !out?.src) { setImageNote(out?.error ?? "Couldn't add the picture. Try again."); return; }
       const taken = (s.extras ?? []).map((e) => e.id);
-      const extra = imageExtra(out.src, small.width, small.height, s.shot?.capture || "Screenshot", taken);
+      const extra = imageExtra(out.src, small.width, small.height, s.shot?.capture || "Screenshot", taken, undefined, s.shot ? SHOT_SLOT : undefined);
       // A slide that asked for a screenshot also gets an arrow on it, ready to drag to the spot (the AI can't see the picture).
       const arrow = s.shot ? newExtra("mark", [...taken, extra.id], undefined, "rect", "arrow") : null;
       record();
-      setSections((a) => a.map((x, j) => (j === index ? (arrow ? addExtra(addExtra(x, extra), arrow) : addExtra(x, extra)) : x)));
+      setSections((a) => a.map((x, j) => (j === index ? roomForShot(arrow ? addExtra(addExtra(x, extra), arrow) : addExtra(x, extra)) : x)));
       setSelectedEl(extraKey(arrow ?? extra));
+      if (arrow && s.shot) void suggestPlacement(index, out.src, extra.id, arrow.id, s.shot, small.width / small.height);
     } finally {
       setUploading(false);
     }
   };
-  const endSharing = () => { stopShare(shareRef.current); shareRef.current = null; setSharing(false); };
-  const startSharing = async () => {
-    setImageNote(null);
+  /** The arrow added with a screenshot is taken off again when the AI can't say where to point, so it never sits in the wrong place. */
+  const dropArrow = (slide: number, arrowId: string) => setSections((a) => a.map((x, j) => (j === slide ? { ...x, extras: (x.extras ?? []).filter((e) => e.id !== arrowId) } : x)));
+  const suggestPlacement = async (slide: number, src: string, imageId: string, arrowId: string, shot: { capture: string; point: string }, aspect: number) => {
+    setLocating(true);
+    setPlacement(null);
     try {
-      const share = await startShare();
-      shareRef.current = share;
-      setSharing(true);
-      // The person can also stop from the browser's own "Stop sharing" bar; keep the buttons in step with that.
-      share.stream.getVideoTracks()[0]?.addEventListener("ended", () => { if (shareRef.current === share) { shareRef.current = null; setSharing(false); } });
-    } catch (e) {
-      const why = shareProblem(e);
-      if (why) setImageNote(why);
+      const res = await fetch("/api/slide-image/locate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ src, capture: shot.capture, point: shot.point }) });
+      const out = (await res.json().catch(() => null)) as { target?: Box | null; error?: string } | null;
+      if (!res.ok) { dropArrow(slide, arrowId); setImageNote((out?.error ?? "Couldn't find the spot just now.") + " Press Arrow above the slide, then drag it onto the right spot."); return; }
+      const target = out?.target;
+      if (!target) { dropArrow(slide, arrowId); setImageNote("The AI couldn't clearly see that in the picture, so there is no arrow yet. Press Arrow above the slide, then drag it onto the right spot."); return; }
+      const canZoom = suggestCrop(target, aspect) !== null;
+      record();
+      setSections((a) => a.map((x, j) => (j === slide ? placeOnTarget(x, imageId, arrowId, target, aspect, false, SLOT_AREA) : x)));
+      setPlacement({ index: slide, imageId, arrowId, target, aspect, zoomed: false, canZoom, point: shot.point || shot.capture });
+    } catch {
+      dropArrow(slide, arrowId);
+      setImageNote("Couldn't find the spot just now. Press Arrow above the slide, then drag it onto the right spot.");
+    } finally {
+      setLocating(false);
     }
   };
-  const takeFromShare = async () => {
-    const share = shareRef.current;
-    if (!share) return;
-    try { await addImage(await grabFrame(share)); } catch (e) { setImageNote(shareProblem(e)); }
+  const toggleZoom = () => {
+    if (!placement) return;
+    const zoomed = !placement.zoomed;
+    record();
+    setSections((a) => a.map((x, j) => (j === placement.index ? placeOnTarget(x, placement.imageId, placement.arrowId, placement.target, placement.aspect, zoomed, SLOT_AREA) : x)));
+    setPlacement({ ...placement, zoomed });
   };
+  const endSharing = tab.stop;
+  const startSharing = async () => { setImageNote(null); await tab.start(); };
+  const takeFromShare = async () => { const f = await tab.grab(); if (f) await addImage(f); };
   // Paste a screenshot straight onto the slide (Ctrl+V), unless the person is typing in a box.
   const pasteRef = useRef(addImage);
   useEffect(() => { pasteRef.current = addImage; });
@@ -368,6 +384,9 @@ export default function SlidesEditor({
             <strong className="text-sm">Slide {index + 1} of {sections.length}</strong>
             <span className="rounded-md bg-blue-soft px-2 py-0.5 text-xs tabular-nums text-muted">{tc(codes[index].start)}–{tc(codes[index].end)}</span>
             <span className="flex-1" />
+            {!s.shot && index > 0 && (
+              <button type="button" className={btn} disabled={busy || anyOpen} title={lockedHint ?? "Reserve a place on this slide for a screenshot"} onClick={() => { record(); setSections((a) => a.map((x, j) => (j === index ? addShotSpot(x) : x))); }}><Camera size={14} className="mr-1 inline" aria-hidden />Add a screenshot spot</button>
+            )}
             <button type="button" className={btn} disabled={busy || anyOpen || index === 0} title={lockedHint} onClick={() => move(index - 1)}>Move up</button>
             <button type="button" className={btn} disabled={busy || anyOpen || index === sections.length - 1} title={lockedHint} onClick={() => move(index + 1)}>Move down</button>
             <button type="button" className={btn} disabled={busy || anyOpen || sections.length <= 2} title={lockedHint} onClick={remove}>Remove</button>
@@ -383,6 +402,13 @@ export default function SlidesEditor({
             />
           )}
 
+          {shotState(s) === "needed" && !hasRoomForShot(s) && (
+            <p className="flex flex-wrap items-center gap-2 rounded-xl bg-[#fff2d6] px-3 py-2 text-sm text-[#8e5b00]">
+              This slide&apos;s text takes up the space the screenshot needs.
+              <button type="button" className={btn} disabled={busy} onClick={() => { record(); setSections((a) => a.map((x, j) => (j === index ? roomForShot(x) : x))); }}>Make room for it</button>
+            </p>
+          )}
+
           <div className={`grid items-start gap-4 ${showPanel ? "xl:grid-cols-[minmax(0,1fr)_300px]" : ""}`}>
             <div className="grid gap-3 rounded-3xl bg-[#ececec] p-3 sm:p-4" aria-label="Slide canvas">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -396,6 +422,8 @@ export default function SlidesEditor({
                     </div>
                   </details>
                   <span aria-hidden className="mx-1 h-5 w-px bg-line" />
+                  <a href={`/export/${lessonId}`} target="_blank" rel="noopener" className={bar + " no-underline"} title="Open the slides as a PDF you can save and share"><Download size={16} aria-hidden /> Export</a>
+                  <span aria-hidden className="mx-1 h-5 w-px bg-line" />
                   <button type="button" className={bar} disabled={busy || past.length === 0} onClick={undo} aria-label="Undo style change"><Undo2 size={16} aria-hidden /></button>
                   <button type="button" className={bar} disabled={busy || future.length === 0} onClick={redo} aria-label="Redo style change"><Redo2 size={16} aria-hidden /></button>
                 </div>
@@ -408,7 +436,16 @@ export default function SlidesEditor({
               </div>
 
               <div className="mx-auto w-full" style={{ maxWidth: `${zoom}%` }}>
-                <div ref={previewRef} onMouseUp={onPreviewSelect} onKeyUp={onPreviewSelect} className="overflow-hidden rounded-xl bg-white shadow-md">
+                <div ref={previewRef} onMouseUp={onPreviewSelect} onKeyUp={onPreviewSelect} className="relative overflow-hidden rounded-xl bg-white shadow-md">
+                  {shotState(s) === "needed" && (
+                    <div
+                      aria-hidden
+                      className="pointer-events-none absolute z-10 grid place-items-center rounded-lg border-2 border-dashed border-blue bg-blue-soft/70 p-3 text-center text-blue"
+                      style={{ left: `${(SHOT_SLOT.x / 960) * 100}%`, top: `${(SHOT_SLOT.y / 540) * 100}%`, width: `${(SHOT_SLOT.w / 960) * 100}%`, height: `${(SHOT_SLOT.h / 540) * 100}%` }}
+                    >
+                      <span className="grid justify-items-center gap-1 text-sm font-semibold"><Camera size={22} aria-hidden />Screenshot goes here{s.shot?.capture && <span className="text-xs font-normal text-muted">{s.shot.capture}</span>}</span>
+                    </div>
+                  )}
                   {preview ? (
                     <Slide content={preview} reveal={reveal} page={index + 1} theme={theme} />
                   ) : (
@@ -458,10 +495,21 @@ export default function SlidesEditor({
                   onChange={(e) => { const f = e.target.files?.[0]; if (f) void addImage(f); e.target.value = ""; }}
                 />
               </div>
-              {sharing && (
-                <p className="mx-auto flex flex-wrap items-center justify-center gap-2 text-sm text-muted">
-                  <span>Sharing a tab. Open the page you want in it, come back here, and press Take screenshot.</span>
-                  <button type="button" className={small} onClick={endSharing}>Stop sharing</button>
+              {tab.stream && (
+                <div className="mx-auto flex flex-wrap items-center justify-center gap-3 rounded-2xl bg-blue-soft p-3 text-sm">
+                  <SharePreview stream={tab.stream} />
+                  <div className="grid max-w-xs gap-2">
+                    <p><strong>This is the tab you shared, live.</strong> Go to it, open the page you want, come back, and press Take screenshot. You get exactly what is shown here.</p>
+                    <button type="button" className={`${btn} justify-self-start`} onClick={endSharing}>Stop sharing</button>
+                  </div>
+                </div>
+              )}
+              {locating && <p role="status" className="mx-auto text-sm text-muted">Finding the spot to point at…</p>}
+              {placement && placement.index === index && !locating && (
+                <p className="mx-auto flex flex-wrap items-center justify-center gap-2 rounded-2xl bg-blue-soft px-3 py-2 text-sm">
+                  <span>{placement.zoomed ? "The AI zoomed in and pointed at" : "The AI pointed at"} &ldquo;{placement.point.replace(/[.\s]+$/, "")}&rdquo;. Check it&apos;s the right spot.</span>
+                  {placement.canZoom && <button type="button" className={btn} onClick={toggleZoom}>{placement.zoomed ? "Show the whole picture" : "Zoom in"}</button>}
+                  <button type="button" className={btn} onClick={() => setPlacement(null)}>Looks right</button>
                 </p>
               )}
               {imageNote && <p role="alert" className="mx-auto text-sm text-[#b0281f]">{imageNote}</p>}

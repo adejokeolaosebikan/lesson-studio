@@ -12,9 +12,9 @@ describe("timing parity with the artifact", () => {
     expect(slideCount(60)).toBe(3);
     expect(slideCount(90)).toBe(5);
     expect(slideCount(120)).toBe(7);
-    expect(slideCount(180)).toBe(8);
+    expect(slideCount(180)).toBe(10);
     expect(slideCount(30)).toBe(3);
-    expect(slideCount(600)).toBe(8);
+    expect(slideCount(600)).toBe(10);
   });
 
   it("target words fill the length after the fixed overhead", () => {

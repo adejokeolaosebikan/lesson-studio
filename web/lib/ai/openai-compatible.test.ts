@@ -33,6 +33,16 @@ describe("request", () => {
     expect(b.messages[1]).toEqual({ role: "user", content: "Write the plan." });
   });
 
+  it("sends a picture, then the question, when asked to find something in a screenshot", async () => {
+    const t = make([chat('{"found":true,"box":[1,2,3,4]}')]);
+    const out = await t.provider.json({ kind: "locate", prompt: "Find the button.", image: { mime: "image/webp", base64: "QUJD" } });
+    expect(out).toEqual({ found: true, box: [1, 2, 3, 4] });
+    const content = t.body().messages[1].content as unknown as { type: string; image_url?: { url: string }; text?: string }[];
+    expect(content[0]).toEqual({ type: "image_url", image_url: { url: "data:image/webp;base64,QUJD" } });
+    expect(content[1]).toEqual({ type: "text", text: "Find the button." });
+    expect(t.body().messages[0].content).toContain("screenshots");
+  });
+
   it("sends no Authorization header when there is no key (Ollama)", async () => {
     const t = make([chat("{}")], { apiKey: undefined });
     await t.provider.json(plan);

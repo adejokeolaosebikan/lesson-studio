@@ -1,7 +1,7 @@
 // Decorative shapes behind the app, taken from the reference: big outline loops, solid dots and small sparkles.
 export default function Backdrop() {
   return (
-    <div aria-hidden className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+    <div aria-hidden className="pointer-events-none fixed inset-0 z-0 overflow-hidden print:hidden">
       <svg className="absolute -left-40 top-10 h-[640px] w-[640px] opacity-70" viewBox="0 0 600 600" fill="none">
         <ellipse cx="300" cy="300" rx="190" ry="290" transform="rotate(35 300 300)" stroke="white" strokeWidth="2.5" />
       </svg>

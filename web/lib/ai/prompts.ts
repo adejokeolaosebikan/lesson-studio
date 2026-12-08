@@ -3,17 +3,20 @@
 import { DESIGN_IDS, DESIGNS, type Card, type SlideContent } from "@/lib/designs";
 import { normalizeOverrides } from "@/lib/element-style";
 import { normalizeExtras } from "@/lib/extras";
-import { fmt, lengths, slideCount, targetWords, words, type LessonSettings } from "@/lib/timing";
+import { fmt, lengths, MAX_SLIDES, slideCount, targetWords, words, type LessonSettings } from "@/lib/timing";
 import { normalizeShot, type Shot } from "@/lib/shots";
+import { MAX_SCREENS, screensBlock, type Screen } from "@/lib/screens";
+import { CLAUDE_KNOWLEDGE } from "@/lib/claude-knowledge";
 
 export type Proposal = { title: string; hook: string; objective: string; audience: string; angle: string };
 /** `shot` is a request for a screenshot, shown to the author in the editor (never in the video). */
-export type Section = SlideContent & { narration: string; points: string[]; shot?: Shot };
+export type Section = SlideContent & { narration: string; points: string[]; shot?: Shot; /** A word-for-word quote from the references that backs a teaching slide. Checked, then removed. */ source?: string; /** One sentence under a screenshot: what to do here and why. Turned into text on the slide. */ caption?: string; /** Which captured screen (1-based) this slide is built around. Used once, then turned into a picture on the slide. */ screen?: number };
 export type Plan = {
   title: string;
   objective: string;
   sections: Section[];
   assumptions?: string[]; // things the writer had to guess; shown as "Check these"
+  orderWhy?: string; // why the writer put the screenshots in a different order (used once, to write the note)
   rev?: number; // bumped on every AI rewrite, so the editor remounts with the new text
   approved?: boolean;
 };
@@ -80,9 +83,13 @@ export type PlanPromptInput = {
   note?: string;
   currentPlan?: Plan | null;
   sources?: string;
+  /** Real screenshots the author captured, already read by the AI. The lesson is written around them. */
+  screens?: Screen[];
+  /** Use the screens in the order the author added them instead of putting them in the order a person would do the steps. */
+  keepOrder?: boolean;
 };
 
-export function planPrompt({ proposal: p, idea, settings: st, note, currentPlan, sources }: PlanPromptInput): string {
+export function planPrompt({ proposal: p, idea, settings: st, note, currentPlan, sources, screens, keepOrder }: PlanPromptInput): string {
   const n = slideCount(st.durationSec), total = targetWords(st, n), budget = Math.round(total / n);
   return `Write the outline and narration for a micro-lesson video.
 
@@ -91,17 +98,18 @@ Objective: ${p.objective ?? ""}
 Audience: ${p.audience ?? ""}
 Opening hook: ${p.hook ?? ""}
 Original idea: ${idea}
-${referencesBlock(sources)}${sources ? `\nBase the lesson on the references. List anything you had to assume in "assumptions".\n` : ""}${note ? `\nChanges the user asked for:\n${note}\n` : ""}${currentPlan && note ? `\nCurrent draft to revise:\n${JSON.stringify({ title: currentPlan.title, sections: currentPlan.sections }).slice(0, 12000)}\n` : ""}
+${CLAUDE_KNOWLEDGE}
+${referencesBlock(sources)}${teachingArc(!!sources?.trim(), screens?.length ?? 0)}${screens?.length ? screensRules(screens, !!keepOrder) : ""}${sources ? `\nBase the lesson on the references. List anything you had to assume in "assumptions".\n` : ""}${note ? `\nChanges the user asked for:\n${note}\n` : ""}${currentPlan && note ? `\nCurrent draft to revise:\n${JSON.stringify({ title: currentPlan.title, sections: currentPlan.sections }).slice(0, 12000)}\n` : ""}
 Rules:
 - Exactly ${n} sections. Each section becomes one slide.
 - Each narration is ${budget - 5} to ${budget} words, so the total is about ${total} words (${fmt(st.durationSec)} of speech). Count the words: going over makes the video too long.
 - Section 1 is the hook. The last section is a short recap with one action to take.
 ${designRulesText()}
 - narration: what the voiceover says for this slide. Conversational, second person, no stage directions.
-- Screenshots: when the lesson teaches someone to do something in an app or website (go here, click this, switch that on), add "shot" to the slide where it happens: {"capture": "what the screen should show", "point": "the one thing to point at"}. Only where a screenshot really helps, at most one per slide, never on the hook or the recap. Leave "shot" out of slides that don't need one. Describe the screen in plain words. Use the exact names of buttons and menus only if the references give them; otherwise don't invent them ("the skills section of the settings page").
+${screens?.length ? '- Screenshots: the author already captured the real screens (see above), so do NOT add "shot" to any slide.' : `- Screenshots: when the lesson teaches someone to do something in an app or website (go here, click this, switch that on), add "shot" to the slide where it happens: {"capture": "what the screen should show", "point": "the one thing to point at"}. When the lesson is a how-to in an app or website, put "shot" on EVERY slide between the hook and the recap that tells the viewer to do something on screen, so each step has a picture. Leave it out only of slides that are pure explanation with nothing to look at. At most one per slide, never on the hook or the recap. Describe the screen in plain words. NEVER name a page, menu, button, tab or setting unless the references name it: you cannot see the app, and an invented name sends the author hunting for something that doesn't exist. When the references don't name it, describe the step instead of the interface ("the screen where you add the skill", "the button that confirms it"). Keep "point" short and generic in the same way.`}
 
 Reply with only JSON:
-{"title": "...", "objective": "...", "assumptions": ["..."], "sections": [{"design": "cover", "heading": "...", "points": ["..."], "narration": "..."}, {"design": "...", "heading": "...", "subtitle": "...", "cards": [{"title": "...", "body": "...", "items": ["..."]}], "note": "...", "narration": "...", "shot": {"capture": "...", "point": "..."}}]}`;
+{"title": "...", "objective": "...", "assumptions": ["..."], ${screens?.length ? '"order_why": "only if you changed the order of the screens: one plain sentence on why", ' : ""}"sections": [{"design": "cover", "heading": "...", "points": ["..."], "narration": "..."}, {"design": "...", "heading": "...", "subtitle": "...", "cards": [{"title": "...", "body": "...", "items": ["..."]}], "note": "...", "narration": "...", ${sources?.trim() ? '"source": "a word-for-word quote from the references", ' : ""}${screens?.length ? '"screen": 1, "caption": "...", ' : ""}"shot": {"capture": "...", "point": "..."}}]}`;
 }
 
 export function normalizeSection(s: Record<string, unknown>): Section {
@@ -122,19 +130,23 @@ export function normalizeSection(s: Record<string, unknown>): Section {
   const background = typeof s.background === "string" && /^#[0-9a-fA-F]{6}$/.test(s.background.trim()) ? s.background.trim().toUpperCase() : undefined;
   const extras = normalizeExtras(s.extras);
   const shot = normalizeShot(s.shot);
-  const styled = { ...(overrides ? { overrides } : {}), ...(background ? { background } : {}), ...(extras ? { extras } : {}), ...(shot ? { shot } : {}) };
+  const source = typeof s.source === "string" && s.source.trim() ? s.source.replace(/\s+/g, " ").trim().slice(0, 240) : undefined;
+  const caption = typeof s.caption === "string" && s.caption.trim() ? s.caption.replace(/\s+/g, " ").trim().slice(0, 160) : undefined;
+  const screen = typeof s.screen === "number" && Number.isInteger(s.screen) && s.screen >= 1 && s.screen <= MAX_SCREENS ? s.screen : undefined;
+  const styled = { ...(overrides ? { overrides } : {}), ...(background ? { background } : {}), ...(extras ? { extras } : {}), ...(shot ? { shot } : {}), ...(screen ? { screen } : {}), ...(caption ? { caption } : {}), ...(source ? { source } : {}) };
   if (!known) return { ...base, ...styled, design: "bullets" };
   return { ...base, ...styled, design: design as Section["design"], subtitle: String(s.subtitle ?? ""), cards, note: String(s.note ?? "") };
 }
 
 export function normalizePlan(raw: unknown, fallbackTitle: string): Plan | null {
-  const r = raw as { title?: unknown; objective?: unknown; sections?: unknown; assumptions?: unknown } | null;
+  const r = raw as { title?: unknown; objective?: unknown; sections?: unknown; assumptions?: unknown; order_why?: unknown } | null;
   if (!r || !Array.isArray(r.sections)) return null;
   return {
     title: String(r.title || fallbackTitle),
     objective: String(r.objective || ""),
     assumptions: (Array.isArray(r.assumptions) ? r.assumptions : []).map(String).filter(Boolean).slice(0, 10),
-    sections: (r.sections as Record<string, unknown>[]).slice(0, 8).map(normalizeSection),
+    ...(typeof r.order_why === "string" && r.order_why.trim() ? { orderWhy: r.order_why.trim().slice(0, 240) } : {}),
+    sections: (r.sections as Record<string, unknown>[]).slice(0, MAX_SLIDES).map(normalizeSection),
   };
 }
 
@@ -213,4 +225,79 @@ export function normalizeRevision(raw: unknown, original: Section): Section | nu
     ...(revised.background || original.background ? { background: revised.background ?? original.background } : {}),
     ...(revised.extras || original.extras ? { extras: revised.extras ?? original.extras } : {}),
   };
+}
+
+// ---------- finding the thing to point at in a screenshot ----------
+
+/** Asks the AI to find one thing in a screenshot and box it. `point` is what to find, `capture` is what the screen should show. */
+export function locatePrompt({ capture, point }: { capture: string; point: string }): string {
+  return `You are looking at a screenshot for a how-to lesson.
+The screenshot is meant to show: ${capture || "the screen"}
+Find this one thing: ${point || capture}
+
+Reply with JSON only. If you can clearly see it, give a tight box around that single thing:
+{"found": true, "box": [top, left, bottom, right]}
+Each number is from 0 to 1000, as a share of the picture's height (top, bottom) or width (left, right). 0 is the top or left edge, 1000 the bottom or right edge.
+If you cannot clearly see it, do not guess: reply {"found": false}.`;
+}
+
+/**
+ * What makes a lesson usable by someone who did not build the thing: it explains what it is, why, what to bring and what comes
+ * back, not only where to click. Applies to lessons that teach a tool, skill or plugin (they have references or screens).
+ */
+export function teachingArc(hasReferences: boolean, screenCount: number): string {
+  if (!hasReferences && !screenCount) return "";
+  const source = hasReferences
+    ? `- Every slide that explains something (all except the hook, the recap and the screenshot steps) has a "source": a word-for-word quote of 5 to 20 words copied from the references: the line the main point of the slide comes from, so the slide says the same thing as the quote. If you can't find a quote for a point, leave the point out. Never paraphrase inside "source".`
+    : `- There are no references, so teach only what the idea and the author's notes say. Do not add facts about how the thing works that they don't give; list any you needed in "assumptions".`;
+  return `
+Make the lesson usable by someone who did not build this and has never used it. Teaching is more than showing where to click. Build the slides in this arc, in this order. When there are fewer slides than parts, drop parts from the END of this list first (keep the first three):
+1. The hook (section 1).
+2. Why: the problem this solves and who has it, in plain words, with one concrete situation.
+3. What it is: one plain sentence, then how it works in 2 to 4 short steps.
+4. Before you start: what you need, and what to give it.
+5. Do it: ${screenCount ? "the screenshot steps, in order (see the screen rules below)" : "the steps, one per slide, in the order a person does them"}.
+6. What you get back: what a good result looks like, and how to tell.
+7. Watch out for: the mistakes people make, only if the references or the author name them.
+8. The recap (last section): what they can now do, and one thing to do next.
+Rules:
+- Each explaining slide is full and specific: real content from the references, not a few keywords or a restated heading. Use a design with cards for it.
+- Use the references' own terms for modes, inputs and outputs, and say what each one means the first time it appears.
+${source}
+- Where the references give an example, show it. Where they don't, don't invent one.
+`;
+}
+
+/** The part of the plan prompt that tells the AI to build the lesson around the author's own screenshots. */
+function screensRules(screens: Screen[], keepOrder: boolean): string {
+  const order = keepOrder
+    ? `- Use the screens in the order they are numbered. The author put them in that order on purpose.`
+    : `- The numbers are only the order the author added the screens, which may not be the order a person does the steps. Decide the right order using the references, what each screen shows, and the background on Claude above (find it, then open it, then read it, then run it, then check). Use the screens in that order, each exactly once, and put them in the "screen" fields in slide order. If the numbered order is already right, keep it. If you change it, say why in "order_why" in one plain sentence.`;
+  return `
+The author captured these real screenshots. They ARE the steps of the lesson, and what is written here is all you know about them:
+${screensBlock(screens)}
+
+Rules for the screens:
+- Give each screen its own slide. On that slide set "screen" to its number, "design" to "bullets" and "points" to []. The first slide (the hook) and the last (the recap) have no screen.
+${order}
+- Say what a click does only if the author's note or the references say so. Otherwise say only where to click ("open the Add dropdown"), not what it does or adds. Do not invent a step the screens and references don't show.
+- The heading is the step, in a few words ("Open the Skills page"), written only from what the screen shows and what the author said. Never name a page, menu, button or setting that isn't written above.
+- "caption": one sentence, max 22 words, shown under the picture. It says what to do on this screen and why it matters, so the slide teaches even with the sound off. Don't repeat the heading.
+- The narration tells the viewer what to do on that screen, in the order they would do it, and links to the next step ("Next you'll open ...") when there is one.
+- The recap slide says what the viewer now has done, and the one thing to do next.
+- Do not mention the screenshots themselves ("as you can see in the picture").
+`;
+}
+
+// ---------- reading one screenshot ----------
+
+/** Asks the AI to read one screenshot: what it is, what to click, and where that is. `note` is the author's own words about the step. */
+export function describePrompt({ note }: { note?: string }): string {
+  return `You are looking at one screenshot from a how-to lesson.${note ? `\nThe author says what happens here: ${note}` : ""}
+
+Reply with JSON only:
+{"shows": "...", "click": "...", "box": [top, left, bottom, right]}
+- "shows": one plain sentence saying what this screen is. Use only words you can actually read on it. Do not guess names.
+- "click": the exact visible label of the one thing a person would click or use next${note ? " (the thing the author's note points at)" : ""}. Use "" if you can't tell.
+- "box": a tight box around that thing. Each number is 0 to 1000 as a share of the picture's height (top, bottom) or width (left, right). Use null if "click" is "".`;
 }

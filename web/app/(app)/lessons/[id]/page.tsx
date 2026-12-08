@@ -9,6 +9,7 @@ import LessonStatus from "@/components/LessonStatus";
 import LessonTabs from "@/components/LessonTabs";
 import OutlineEditor from "@/components/OutlineEditor";
 import OutlineSetup from "@/components/OutlineSetup";
+import { normalizeScreens } from "@/lib/screens";
 import PastStep from "@/components/PastStep";
 import PublishedStep from "@/components/PublishedStep";
 import SlidesEditor from "@/components/SlidesEditor";
@@ -57,7 +58,7 @@ async function LessonDetail({ params, searchParams }: { params: Promise<{ id: st
   } else if (shown === "outline") {
     // Step 2: set up the length first, then edit the written outline. Editable any time afterwards.
     step = !row.plan
-      ? <OutlineSetup lessonId={row.id} title={row.title} durationSec={settings.durationSec} speed={settings.speed} />
+      ? <OutlineSetup lessonId={row.id} title={row.title} durationSec={settings.durationSec} speed={settings.speed} screens={normalizeScreens(row.idea?.screens)} />
       : (
         <>
           <LaterWorkNote videoCount={summaries.length} staleCount={staleCount} rendering={rendering} videoHref={hrefFor("video")} />

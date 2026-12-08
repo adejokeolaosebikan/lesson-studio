@@ -39,7 +39,7 @@ describe("anthropicProvider request", () => {
     expect(p.model).toBe(DEFAULT_MODEL);
     expect(p.output_config).toEqual({ effort: "medium" });
     expect(p.messages).toEqual([{ role: "user", content: "Write three ideas." }]);
-    expect(p.max_tokens).toBe(16000);
+    expect(p.max_tokens).toBe(20000);
     for (const k of ["temperature", "top_p", "top_k", "thinking", "tool_choice"]) expect(p).not.toHaveProperty(k);
   });
 
@@ -70,6 +70,14 @@ describe("anthropicProvider answer", () => {
     const info = vi.spyOn(console, "info").mockImplementation(() => {});
     await anthropicProvider({ call: fake(reply("[1]", { usage: { input_tokens: 1200, output_tokens: 340 } })) }).json(req);
     expect(info).toHaveBeenCalledWith("[ai] ideas claude-haiku-5-5 in=1200 out=340");
+  });
+
+  it("tries again thinking less when an answer is cut off, and only once", async () => {
+    const calls: Record<string, unknown>[] = [];
+    const replies = [reply('{"a":', { stop_reason: "max_tokens" }), reply('{"a":1}')];
+    const p = anthropicProvider({ effort: "medium", call: async (params) => { calls.push(params); return replies.shift()!; } });
+    await expect(p.json(req)).resolves.toEqual({ a: 1 });
+    expect(calls.map((c) => (c.output_config as { effort: string }).effort)).toEqual(["medium", "low"]);
   });
 
   it("explains a refusal in plain words", async () => {

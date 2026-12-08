@@ -2,7 +2,7 @@
 // "please fix this" message. They work the same for every provider, so a weaker free model gets the same safety net.
 import type { Plan, Proposal, Section } from "@/lib/ai/prompts";
 import { DESIGNS, type Card, type DesignKind, type DesignSpec } from "@/lib/designs";
-import { slideCount, targetWords, words, type LessonSettings } from "@/lib/timing";
+import { MAX_SLIDES, slideCount, targetWords, words, type LessonSettings } from "@/lib/timing";
 
 /**
  * Text a lazy or confused model leaves behind. Short stand-ins only count when they are the WHOLE field
@@ -127,7 +127,7 @@ export function shapeCard(card: Card, roles: DesignSpec["roles"]): Card {
 export function clampPlan(plan: Plan): Plan {
   return {
     ...plan,
-    sections: plan.sections.slice(0, 8).map((s): Section => {
+    sections: plan.sections.slice(0, MAX_SLIDES).map((s): Section => {
       const spec = limits(s.design);
       if (!spec) return { ...s, heading: clampWords(s.heading, 8), points: s.points.map((p) => clampWords(p, 12)) };
       const r = spec.roles;

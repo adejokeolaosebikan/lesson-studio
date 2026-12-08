@@ -4,9 +4,11 @@ import { shareProblem } from "./tab-capture";
 const named = (name: string) => Object.assign(new Error("x"), { name });
 
 describe("shareProblem", () => {
-  it("says nothing when the person just closed the picker", () => {
-    expect(shareProblem(named("NotAllowedError"))).toBe("");
+  it("says nothing only for an abort", () => {
     expect(shareProblem(named("AbortError"))).toBe("");
+  });
+  it("doesn't stay silent when sharing is refused, because a blocked picker looks the same as Cancel", () => {
+    expect(shareProblem(named("NotAllowedError"))).toMatch(/Chrome|Ctrl\+V/);
   });
   it("explains the common failures in plain words", () => {
     expect(shareProblem(named("NotFoundError"))).toMatch(/another tab/);

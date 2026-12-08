@@ -30,7 +30,7 @@ It uses the Chrome already installed on this PC, so nothing else needs downloadi
 The web app must be running (`npm run dev` in `web/`). Then, from this folder:
 
 ```powershell
-C:\Users\adejo\.lesson-studio\venv\Scripts\python.exe -m render samples/sample-lesson.json --out out/sample --app-url http://localhost:3100
+C:\Users\adejo\.lesson-studio\venv\Scripts\python.exe -m render samples/sample-lesson.json --out out/sample --app-url http://localhost:3000
 ```
 
 The app address defaults to `http://localhost:3000`. The shared secret (`RENDER_TOKEN`) is read from `web/.env.local`.

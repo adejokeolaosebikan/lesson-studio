@@ -89,8 +89,13 @@ export function normalizeExtras(raw: unknown): Extra[] | undefined {
 }
 
 /** A picture element sized to fit the slide's middle area (without stretching it) and centred. `natW` and `natH` are the picture's own size. */
-export function imageExtra(src: string, natW: number, natH: number, alt: string, taken: string[], random: () => number = Math.random): Extra {
+export function imageExtra(src: string, natW: number, natH: number, alt: string, taken: string[], random: () => number = Math.random, into?: { x: number; y: number; w: number; h: number }): Extra {
   const base = newExtra("image", taken, random);
+  if (into) {
+    const k = natW > 0 && natH > 0 ? Math.min(into.w / natW, into.h / natH) : 1;
+    const w = Math.max(40, Math.round(natW * k)), h = Math.max(30, Math.round(natH * k));
+    return { ...base, src, alt: alt.slice(0, 200), w, h, x: Math.round(into.x + (into.w - w) / 2), y: Math.round(into.y + (into.h - h) / 2) };
+  }
   const maxW = 640, maxH = 340;
   const scale = natW > 0 && natH > 0 ? Math.min(maxW / natW, maxH / natH) : 1;
   const w = Math.max(40, Math.round(natW * scale)), h = Math.max(30, Math.round(natH * scale));

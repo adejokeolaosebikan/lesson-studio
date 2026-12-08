@@ -214,7 +214,7 @@ def main() -> int:
         print("The video maker isn't set up yet. Missing: " + ", ".join(missing))
         print(f"Put the missing values in {secret_file()} (a template is there), then start it again.")
         return 2
-    app_url = s.get("APP_URL", "http://localhost:3100")
+    app_url = s.get("APP_URL", "http://localhost:3000")
     work_root = s.get("WORK_DIR") or str(Path.home() / ".lesson-studio" / "work")
     os.makedirs(work_root, exist_ok=True)
 

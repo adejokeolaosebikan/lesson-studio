@@ -10,7 +10,7 @@ const EFFORTS = ["low", "medium", "high"] as const;
 type Effort = (typeof EFFORTS)[number];
 
 const SYSTEM = "You write short educational micro-lessons. Reply with only the JSON the user asks for: no explanation, no markdown fences.";
-const MAX_TOKENS = 16000; // room for thinking plus the answer; each answer is far shorter
+const MAX_TOKENS = 20000; // room for thinking plus the answer. The SDK refuses a non-streaming request above about 21,000.
 
 /** The slice of a Messages response this file reads. */
 export type AIResponse = {
@@ -49,18 +49,22 @@ export function anthropicProvider(opts: { call?: AICall; model?: string; effort?
   return {
     name: "anthropic",
     async json(req, options) {
-      let res: AIResponse;
-      try {
-        res = await call(
-          { model, max_tokens: MAX_TOKENS, system: SYSTEM, output_config: { effort }, messages: [{ role: "user", content: req.prompt }] },
-          { signal: options?.signal },
-        );
-      } catch (e) {
-        throw translate(e, model);
+      // A long answer can use up its whole allowance on thinking and get cut off. Once, try again thinking less, which leaves room to finish.
+      const attempts: Effort[] = effort === "low" ? ["low"] : [effort, "low"];
+      let res!: AIResponse;
+      for (const level of attempts) {
+        try {
+          res = await call(
+            { model, max_tokens: MAX_TOKENS, system: SYSTEM, output_config: { effort: level }, messages: [{ role: "user", content: "image" in req ? [{ type: "image", source: { type: "base64", media_type: req.image.mime, data: req.image.base64 } }, { type: "text", text: req.prompt }] : req.prompt }] },
+            { signal: options?.signal },
+          );
+        } catch (e) {
+          throw translate(e, model);
+        }
+        // Server-side record of what each call used, so spend can be checked against the Anthropic Console.
+        if (res.usage) console.info(`[ai] ${req.kind} ${model} in=${res.usage.input_tokens} out=${res.usage.output_tokens}`);
+        if (res.stop_reason !== "max_tokens") break;
       }
-
-      // Server-side record of what each call used, so spend can be checked against the Anthropic Console.
-      if (res.usage) console.info(`[ai] ${req.kind} ${model} in=${res.usage.input_tokens} out=${res.usage.output_tokens}`);
 
       if (res.stop_reason === "refusal") throw new AIUserError("The AI declined to write this. Try rewording your idea.");
       if (res.stop_reason === "max_tokens") throw new Error("The AI's answer was cut off before it finished.");

@@ -1,4 +1,5 @@
 // Turns a lesson row from the database into the shape the dashboard cards and tabs display.
+import type { Screen } from "@/lib/screens";
 import type { Lesson, StepKey } from "@/lib/data";
 import type { Plan, Proposal } from "@/lib/ai/prompts";
 import { DEFAULTS, slideTimecodes, words, type LessonSettings } from "@/lib/timing";
@@ -13,6 +14,8 @@ export type IdeaState = {
   round: number;
   approved: boolean;
   approvedProposal?: Proposal;
+  /** Real screenshots of the lesson's steps, added before the outline is written. See lib/screens.ts. */
+  screens?: Screen[];
 };
 
 export type LessonRow = {

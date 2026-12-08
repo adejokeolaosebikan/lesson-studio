@@ -228,7 +228,7 @@ function Bullets({ c }: { c: SlideContent }) {
   return (
     <>
       <Heading c={c} />
-      <ul style={{ ...at(64, 150, 800), margin: 0, padding: 0, listStyle: "none", display: "grid", gap: U(14) }}>
+      <ul style={{ ...at(64, 150, c.shot && !c.shot.skipped ? 400 : 800), margin: 0, padding: 0, listStyle: "none", display: "grid", gap: U(14) }}>
         {(c.points ?? []).slice(0, 5).map((p, i) => (
           <li key={i} data-path="points" {...el(c, `points.${i}`, { ...text(18), display: "flex", gap: U(12), alignItems: "baseline" })}>
             <span style={{ width: U(7), height: U(7), borderRadius: "50%", background: RED, flex: "none", transform: `translateY(${U(-2)})` }} />
