@@ -1,9 +1,11 @@
+import { notFound } from "next/navigation";
 import { TopBar } from "@/components/ui";
 import SlidePreview from "@/components/slide/SlidePreview";
 
 export const metadata = { title: "Slide designs · Lesson Studio" };
 
 export default function SlidesDev() {
+  if (process.env.NODE_ENV === "production") notFound(); // a developer preview, not for the live site
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <TopBar back="/" />

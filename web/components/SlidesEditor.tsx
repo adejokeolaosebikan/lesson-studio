@@ -24,6 +24,7 @@ import { addExtra, applyInline, applyRevision, applyStyle, removeExtra, cropPict
 import type { CommentRow, SlidesResult, VersionRow } from "@/lib/slides-types";
 import { DEFAULT_THEME, type Theme } from "@/lib/theme";
 import { addShotSpot, hasRoomForShot, roomForShot, setShotSkipped, SHOT_SLOT, shotState, summarizeShots } from "@/lib/shots";
+import { postImage } from "@/lib/post-image";
 import { fmt, MAX_SLIDES, slideTimecodes, tc, words, type SpeedId } from "@/lib/timing";
 
 const SLOT_AREA = { top: SHOT_SLOT.y, height: SHOT_SLOT.h, left: SHOT_SLOT.x, width: SHOT_SLOT.w };
@@ -210,9 +211,8 @@ export default function SlidesEditor({
       const body = new FormData();
       body.append("file", small.blob, small.name);
       body.append("lessonId", lessonId);
-      const res = await fetch("/api/slide-image", { method: "POST", body });
-      const out = (await res.json().catch(() => null)) as { src?: string; error?: string } | null;
-      if (!res.ok || !out?.src) { setImageNote(out?.error ?? "Couldn't add the picture. Try again."); return; }
+      const { ok, out } = await postImage(body);
+      if (!ok || !out?.src) { setImageNote(out?.error ?? "Couldn't add the picture. Try again."); return; }
       const taken = (s.extras ?? []).map((e) => e.id);
       const extra = imageExtra(out.src, small.width, small.height, s.shot?.capture || "Screenshot", taken, undefined, s.shot ? SHOT_SLOT : undefined);
       // A slide that asked for a screenshot also gets an arrow on it, ready to drag to the spot (the AI can't see the picture).

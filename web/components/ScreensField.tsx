@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import SharePreview from "@/components/SharePreview";
 import { useTabShare } from "@/components/useTabShare";
 import { shrinkImage } from "@/lib/image-shrink";
+import { postImage } from "@/lib/post-image";
 import { boxFromDrag, MAX_SCREENS, uncheckedCount, type Screen } from "@/lib/screens";
 
 /** A screen in the box: the saved fields, plus what only this form needs while it works. */
@@ -57,9 +58,8 @@ export default function ScreensField({ lessonId, items, setItems, max, disabled 
       const body = new FormData();
       body.append("file", small.blob, small.name);
       body.append("lessonId", lessonId);
-      const res = await fetch("/api/slide-image", { method: "POST", body });
-      const out = (await res.json().catch(() => null)) as { src?: string; error?: string } | null;
-      if (!res.ok || !out?.src) { setNote(out?.error ?? "Couldn't add the picture. Try again."); return; }
+      const { ok, out } = await postImage(body);
+      if (!ok || !out?.src) { setNote(out?.error ?? "Couldn't add the picture. Try again."); return; }
       const key = crypto.randomUUID();
       setItems((a) => [...a, { key, src: out.src!, w: small.width, h: small.height, reading: true, readNote: "" }]);
       void read(key, out.src, "");
