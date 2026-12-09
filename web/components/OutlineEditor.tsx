@@ -1,5 +1,7 @@
 "use client";
 
+import { useReportLessonWork } from "./LessonWork";
+
 import { useActionState, useEffect, useRef, useState } from "react";
 import { approveOutline, savePlan, writeOutline, type FormState } from "@/app/(app)/lessons/actions";
 import LengthPace from "@/components/LengthPace";
@@ -25,6 +27,7 @@ export default function OutlineEditor({
   const [rewriteState, rewrite, rewriting] = useActionState<FormState, FormData>(writeOutline, null);
   const [askState, ask, asking] = useActionState<FormState, FormData>(writeOutline, null);
   const [approveState, approve, approving] = useActionState<FormState, FormData>(approveOutline, null);
+  useReportLessonWork(rewriting || asking, "outline", "Rewriting the outline and script");
   const busy = rewriting || asking || approving;
 
   // Autosave 0.7 s after the last edit.
@@ -89,7 +92,7 @@ export default function OutlineEditor({
           <span>Video length <strong className="tabular-nums">{fmt(meter.autoSec)} of {fmt(meter.targetSec)}</strong></span>
           <span className="text-muted">{meter.hint}</span>
         </div>
-        <div className="h-1.5 overflow-hidden rounded-full bg-white/70" role="progressbar" aria-valuenow={Math.round(meter.pct)} aria-valuemin={0} aria-valuemax={100}>
+        <div className="h-1.5 overflow-hidden rounded-full bg-white/70" role="progressbar" aria-label="Script length compared with target" aria-valuenow={Math.round(meter.pct)} aria-valuemin={0} aria-valuemax={100}>
           <div className={`h-full rounded-full transition-[width] ${meter.verdict === "over" ? "bg-[#c98a12]" : "bg-blue"}`} style={{ width: `${meter.pct}%` }} />
         </div>
         <span className="text-xs tabular-nums text-muted">{meter.words} of about {meter.goalWords} words</span>

@@ -50,9 +50,9 @@ export default function ReferencesField({ disabled = false, tone = "plain" }: { 
   const blue = tone === "blue";
   const field = blue ? "bg-white text-ink placeholder:text-muted" : "border border-line bg-white focus:border-blue";
   const button = blue
-    ? "bg-white/20 text-white hover:bg-white/30"
+    ? "bg-blue-deep text-white hover:bg-ink"
     : "border border-line bg-white text-ink hover:bg-blue-soft";
-  const subtle = blue ? "text-white/80" : "text-muted";
+  const subtle = blue ? "text-white" : "text-muted";
   const chip = blue ? "bg-white text-ink" : "border border-line bg-white";
 
   return (

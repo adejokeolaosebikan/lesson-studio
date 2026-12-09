@@ -1,5 +1,7 @@
 "use client";
 
+import { useReportLessonWork } from "./LessonWork";
+
 import { useActionState, useState } from "react";
 import { approveIdea, suggestIdeas, type FormState } from "@/app/(app)/lessons/actions";
 import SubmitButton from "@/components/SubmitButton";
@@ -20,6 +22,7 @@ export default function IdeaStep({ lessonId, prompt, sources, proposals }: { les
   const [suggestState, suggest, suggesting] = useActionState<FormState, FormData>(suggestIdeas, null);
   const [approveState, approve, approving] = useActionState<FormState, FormData>(approveIdea, null);
   const [chosen, setChosen] = useState<number | null>(null);
+  useReportLessonWork(suggesting, "idea", "Writing lesson ideas");
   const busy = suggesting || approving;
 
   return (

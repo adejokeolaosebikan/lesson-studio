@@ -1,3 +1,4 @@
+import { isDirectZaiEndpoint, zaiPlanNotice, zaiPlanId, zaiPlanBase } from "./zai-plan";
 // Any service that speaks the OpenAI-style chat API: Groq, Google Gemini, OpenRouter, Ollama and many more.
 // Plain fetch, no extra library. Turned on with AI_PROVIDER=groq (or gemini, openrouter, ollama, openai-compatible).
 import { AIUserError } from "@/lib/ai/errors";
@@ -24,7 +25,7 @@ export function unwrapItems(json: unknown): unknown {
 /** The service answered, but the answer was unusable (malformed or cut off). Worth asking again once. */
 class BadOutput extends Error {}
 
-type Config = { name: string; baseUrl: string; model: string; apiKey?: string; fetcher?: typeof fetch; retryDelayMs?: number };
+type Config = { name: string; baseUrl: string; model: string; apiKey?: string; headers?: Record<string, string>; fetcher?: typeof fetch; retryDelayMs?: number };
 type ChatResponse = {
   choices?: { message?: { content?: string | null }; finish_reason?: string | null }[];
   usage?: { prompt_tokens?: number; completion_tokens?: number };
@@ -32,13 +33,15 @@ type ChatResponse = {
 type CallOptions = { signal?: AbortSignal };
 
 export function openAICompatibleProvider(cfg: Config): AIProvider {
+  if (cfg.name === zaiPlanId ? cfg.baseUrl !== zaiPlanBase : isDirectZaiEndpoint(cfg.baseUrl)) throw new AIUserError(zaiPlanNotice);
   const doFetch = cfg.fetcher ?? fetch;
   const url = `${cfg.baseUrl.replace(/\/+$/, "")}/chat/completions`;
 
   const post = (body: Record<string, unknown>, signal?: AbortSignal) =>
     doFetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}) },
+      redirect: "error",
+      headers: { ...cfg.headers, "Content-Type": "application/json", ...(cfg.apiKey ? { Authorization: `Bearer ${cfg.apiKey}` } : {}) },
       body: JSON.stringify(body),
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]) : AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -103,9 +106,9 @@ export function openAICompatibleProvider(cfg: Config): AIProvider {
 }
 
 function statusError(status: number, cfg: Config): Error {
-  if (status === 401 || status === 403) return new AIUserError("The AI key was rejected. Check AI_API_KEY in web/.env.local.");
-  if (status === 404) return new AIUserError(`The AI model "${cfg.model}" wasn't found. Check AI_MODEL and AI_BASE_URL in web/.env.local.`);
-  if (status === 429) return new AIUserError("The free AI limit was reached for now. Wait a minute and try again. If it keeps happening, you've used up today's allowance.");
-  if (status === 503) return new AIUserError("The AI service is overloaded right now. Wait a minute and try again, or pick a different model in AI_MODEL.");
+  if (status === 401 || status === 403) return new AIUserError("The provider rejected this request. Check your account access or choose another writing model.");
+  if (status === 404) return new AIUserError(`The AI model "${cfg.model}" wasn't found. Refresh the catalog and choose another writing model.`);
+  if (status === 429) return new AIUserError("The provider’s usage limit was reached. Try again later or choose another writing model.");
+  if (status === 503) return new AIUserError("The AI service is overloaded right now. Wait a minute and try again, or choose another writing model.");
   return new Error(`The AI service returned an error (${status}).`);
 }

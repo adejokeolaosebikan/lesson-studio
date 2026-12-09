@@ -1,3 +1,4 @@
+import { isDirectZaiEndpoint, zaiPlanNotice } from "./zai-plan";
 // One door for all AI calls. AI_PROVIDER=mock (default) returns canned answers, so the whole app works with no keys.
 // AI_PROVIDER=anthropic is connected in phase 2, once an API key exists.
 import { anthropicProvider } from "@/lib/ai/anthropic";
@@ -97,8 +98,10 @@ export function getProvider(): AIProvider {
   // Pasted settings often carry a stray space or newline; every value is trimmed before it is used.
   const env = (name: string) => process.env[name]?.trim() ?? "";
   const which = env("AI_PROVIDER") || "mock";
+  if (which === "zai") throw new AIUserError(zaiPlanNotice);
   if (which === "mock") return mockProvider;
   if (which === "anthropic") {
+    if (isDirectZaiEndpoint(env("ANTHROPIC_BASE_URL"))) throw new AIUserError(zaiPlanNotice);
     if (!env("ANTHROPIC_API_KEY")) throw new AIUserError("The AI key isn't set up yet. Add ANTHROPIC_API_KEY to web/.env.local and restart the app.");
     return anthropicProvider();
   }

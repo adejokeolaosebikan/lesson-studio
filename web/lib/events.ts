@@ -2,7 +2,7 @@
 // so nothing in here may ever break the action it records: every failure is caught and only written to the server log.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { StepKey } from "@/lib/data";
-import type { Activity } from "@/lib/lesson-steps";
+import { ACTIVITY_PAGE_SIZE, type Activity } from "@/lib/lesson-steps";
 
 export type Tracker = {
   /** Mark it finished. The message is shown in the log, e.g. "5 slides in 8 seconds". */
@@ -56,14 +56,17 @@ export async function logDone(supabase: SupabaseClient, lessonId: string, step: 
   }
 }
 
-/** The newest entries. `available` is false when the table doesn't exist yet, so the page can say how to set it up. */
-export async function fetchActivity(supabase: SupabaseClient, lessonId: string, limit = 40): Promise<{ rows: Activity[]; available: boolean }> {
-  const { data, error } = await supabase
-    .from("lesson_events").select("id, step, label, state, message, created_at, finished_at").eq("lesson_id", lessonId).order("created_at", { ascending: false }).limit(limit);
+/** A page of activity, ordered by start time and a unique tie-breaker. An unreadable history is distinct from an empty one. */
+export async function fetchActivity(supabase: SupabaseClient, lessonId: string, limit = ACTIVITY_PAGE_SIZE, before?: Pick<Activity, "created_at" | "id">): Promise<{ rows: Activity[]; available: boolean; more?: boolean }> {
+  let query = supabase
+    .from("lesson_events").select("id, step, label, state, message, created_at, finished_at").eq("lesson_id", lessonId);
+  if (before) query = query.or(`created_at.lt.${before.created_at},and(created_at.eq.${before.created_at},id.lt.${before.id})`);
+  const { data, error } = await query.order("created_at", { ascending: false }).order("id", { ascending: false }).limit(limit + 1);
   if (error) {
     const missing = error.code === "PGRST205" || error.code === "42P01";
     if (!missing) console.error(`[events] read failed: ${error.code} ${error.message}`);
-    return { rows: [], available: !missing };
+    return { rows: [], available: false };
   }
-  return { rows: (data as Activity[] | null) ?? [], available: true };
+  const rows = (data as Activity[] | null) ?? [];
+  return { rows: rows.slice(0, limit), available: true, more: rows.length > limit };
 }

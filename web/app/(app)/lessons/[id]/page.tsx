@@ -6,6 +6,7 @@ import ContinueLink from "@/components/ContinueLink";
 import IdeaStep from "@/components/IdeaStep";
 import LaterWorkNote from "@/components/LaterWorkNote";
 import LessonStatus from "@/components/LessonStatus";
+import { LessonWorkProvider } from "@/components/LessonWork";
 import LessonTabs from "@/components/LessonTabs";
 import OutlineEditor from "@/components/OutlineEditor";
 import OutlineSetup from "@/components/OutlineSetup";
@@ -15,7 +16,8 @@ import SlidesEditor from "@/components/SlidesEditor";
 import VideoLibrary from "@/components/VideoLibrary";
 import VideoStep from "@/components/VideoStep";
 import type { VideoFacts } from "@/components/VideoDetails";
-import type { StepKey } from "@/lib/data";
+import { lessonProgressDetails } from "@/lib/lesson-progress";
+import { stageLabel, type StepKey } from "@/lib/data";
 import { hasReached, isStale, nextStep, openableStep } from "@/lib/lesson-steps";
 import { loadLesson, loadLessonStatus, loadSlideExtras, loadVideoSummaries, loadVideos } from "@/lib/lessons";
 import { listTemplates, themeForLesson } from "@/lib/templates";
@@ -45,7 +47,7 @@ async function LessonDetail({ params, searchParams }: { params: Promise<{ id: st
   // Videos already made, counted cheaply (no links to sign) for the notes on the other steps.
   const summaries = hasReached(stage, "video") ? await loadVideoSummaries(row.id) : [];
   const staleCount = summaries.filter((v) => isStale(v.plan_rev, row.plan_rev)).length;
-  const rendering = status.running && hasReached(stage, "video");
+  const rendering = Boolean(status.videoRunning);
 
   let step: ReactNode;
   if (shown === "idea") {
@@ -80,7 +82,7 @@ async function LessonDetail({ params, searchParams }: { params: Promise<{ id: st
     );
   } else if (shown === "video" && row.plan) {
     // Step 4: choose the voice and make a video. `busy` covers queued, waiting and in-progress jobs.
-    step = <VideoStep row={row} busy={status.running} theme={theme} videoCount={summaries.length} staleCount={staleCount} reviewHref={hrefFor("review")} slidesHref={hrefFor("slides")} />;
+    step = <VideoStep row={row} busy={rendering && status.now.kind !== "stalled"} theme={theme} videoCount={summaries.length} staleCount={staleCount} reviewHref={hrefFor("review")} slidesHref={hrefFor("slides")} />;
   } else if (shown === "review") {
     // Step 5: every video made, to watch and choose from.
     step = (
@@ -106,13 +108,13 @@ async function LessonDetail({ params, searchParams }: { params: Promise<{ id: st
   const next = nextStep(shown);
 
   return (
-    <>
+    <LessonWorkProvider key={row.id}>
       <h1 className="max-w-3xl text-2xl font-extrabold leading-tight sm:text-3xl">{row.title}</h1>
-      <LessonStatus {...status} lessonId={row.id} current={stage} viewing={viewing} />
-      <AutoRefresh active={status.running} />
-      {step}
+      <LessonStatus {...status} lessonId={row.id} current={stage} viewing={viewing} details={lessonProgressDetails(row, lesson, theme.name, summaries)} />
+      <AutoRefresh active={status.running || rendering} />
+      <section id="lesson-work" tabIndex={-1} aria-label={`${stageLabel(shown)} workspace`} className="grid min-w-0 gap-6 scroll-mt-4">{step}</section>
       {ahead && next && <ContinueLink to={next} href={hrefFor(next)} />}
-    </>
+    </LessonWorkProvider>
   );
 }
 

@@ -1,12 +1,14 @@
 "use server";
 
+import { writingProvider } from "@/lib/ai/writing-choice";
+
 import { revalidatePath } from "next/cache";
 import { aiErrorMessage } from "@/lib/ai/errors";
-import { aiLabel, logDone, seconds, startActivity } from "@/lib/events";
+import { logDone, seconds, startActivity } from "@/lib/events";
 import type { StepKey } from "@/lib/data";
 import { whyNotEditable } from "@/lib/lesson-guard";
 import { advanceStage } from "@/lib/lesson-steps";
-import { getProvider, reviseSlide } from "@/lib/ai/provider";
+import { reviseSlide } from "@/lib/ai/provider";
 import { normalizePlan, normalizeSection, type Plan, type Section } from "@/lib/ai/prompts";
 import type { LessonRow } from "@/lib/lesson-view";
 import { approvalProblems } from "@/lib/outline";
@@ -88,8 +90,11 @@ export async function askForChange(lessonId: string, slideIndex: number, instruc
   const started = Date.now();
   const activity = await startActivity(supabase, row.id, "slides", `Asking the AI to change slide ${slideIndex + 1}`);
   let revised: Section | null = null;
+  let modelLabel: string;
   try {
-    revised = await reviseSlide(getProvider(), {
+    const writer = await writingProvider(row.id);
+    modelLabel = writer.label;
+    revised = await reviseSlide(writer.ai, {
       section, instruction: text, selectedText: selected || undefined, lessonTitle: row.title,
       narrationWords: Math.round(targetWords(settings, n) / n),
     });
@@ -98,23 +103,25 @@ export async function askForChange(lessonId: string, slideIndex: number, instruc
     await drop();
     const message = aiErrorMessage(e, "Couldn't get a suggestion just now. Try again in a moment.");
     await activity.fail(message);
+    revalidatePath(`/lessons/${row.id}`);
     return { error: message };
   }
   if (!revised) {
     await drop();
     await activity.fail("The AI's answer came back in the wrong shape.");
+    revalidatePath(`/lessons/${row.id}`);
     return { error: "The AI's answer came back in the wrong shape. Try again." };
   }
   const proposal = applyRevision(section, revised);
   if (!diffSections(section, proposal).length) {
     await drop();
-    await activity.done(`No change needed (${seconds(started)} s · ${aiLabel()})`);
+    await activity.done(`No change needed (${seconds(started)} s · ${modelLabel})`);
     revalidatePath(`/lessons/${row.id}`);
     return { error: "Nothing needed to change. Try describing the change differently." };
   }
 
   await supabase.from("slide_comments").update({ patch: proposal }).eq("id", comment.id);
-  await activity.done(`Suggestion ready in ${seconds(started)} s · ${aiLabel()}. Accept or dismiss it.`);
+  await activity.done(`Suggestion ready in ${seconds(started)} s · ${modelLabel}. Accept or dismiss it.`);
   revalidatePath(`/lessons/${row.id}`);
   return { comments: await fetchComments(supabase, row.id) };
 }

@@ -29,7 +29,7 @@ export default function VideoLibrary({
       </div>
 
       {rendering && (
-        <p role="status" className="rounded-2xl bg-blue-soft px-4 py-3 text-sm">A new video is being made. It will appear here when it&apos;s ready; the progress is in the panel at the top.</p>
+        <p role="note" className="rounded-2xl bg-blue-soft px-4 py-3 text-sm">A new video is being made. It will appear here when it is ready.</p>
       )}
 
       {videos.length === 0 ? (
@@ -49,7 +49,7 @@ export default function VideoLibrary({
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-base font-bold">Video {n}</h3>
                   {i === 0 && <span className={`${badge} bg-blue-soft text-blue`}>Latest</span>}
-                  {approved && <span className={`${badge} bg-[#1f9d63] text-white`}><CheckCircle2 size={14} aria-hidden /> Approved</span>}
+                  {approved && <span className={`${badge} bg-[#187348] text-white`}><CheckCircle2 size={14} aria-hidden /> Approved</span>}
                   {stale && <span className={`${badge} bg-[#fff2d6] text-[#8e5b00]`}>Made from earlier slides</span>}
                 </div>
                 {stale && <p className="text-sm text-muted">The script or slides changed after this video was made. It still plays, downloads and can be approved.</p>}
