@@ -68,6 +68,7 @@ export function toLesson(row: LessonRow, now: number): Lesson {
     voice: voiceName(settings.voice),
     slides: sections.length,
     captions: settings.captions,
+    approved: row.final_video_id === undefined ? undefined : Boolean(row.final_video_id),
     theme: THEMES[h % THEMES.length],
     icon: ICONS[(h >>> 3) % ICONS.length], // >>> keeps the number positive; >> would turn large hashes negative and find no icon
     updatedAt: ago(row.updated_at, now),

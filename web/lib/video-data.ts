@@ -76,16 +76,17 @@ export async function fetchLatestVideo(supabase: SupabaseClient, lessonId: strin
   return (await fetchVideos(supabase, lessonId, title, 1))[0] ?? null;
 }
 
-export type VideoSummary = { id: string; created_at: string; plan_rev: number | null };
+export const VIDEO_SUMMARY_LIMIT = 50;
+export type VideoSummary = Pick<LessonVideo, "id" | "created_at" | "plan_rev" | "seconds" | "voice" | "captions">;
 
 /** A cheap list of a lesson's videos (no links to sign), for counts and "made from earlier slides" notes. Never throws. */
 export async function fetchVideoSummaries(supabase: SupabaseClient, lessonId: string): Promise<VideoSummary[]> {
-  const ask = (columns: string) => supabase.from("videos").select(columns).eq("lesson_id", lessonId).order("created_at", { ascending: false }).limit(50);
-  let { data, error } = await ask("id, created_at, plan_rev");
-  if (error?.code === "42703") ({ data, error } = await ask("id, created_at"));
+  const ask = (columns: string) => supabase.from("videos").select(columns).eq("lesson_id", lessonId).order("created_at", { ascending: false }).limit(VIDEO_SUMMARY_LIMIT);
+  let { data, error } = await ask("id, created_at, seconds, voice, captions, plan_rev");
+  if (error?.code === "42703") ({ data, error } = await ask("id, created_at, seconds, voice, captions"));
   if (error) {
     console.error(`[fetchVideoSummaries] ${error.code} ${error.message}`);
     return [];
   }
-  return ((data as unknown as { id: string; created_at: string; plan_rev?: number | null }[] | null) ?? []).map((v) => ({ id: v.id, created_at: v.created_at, plan_rev: v.plan_rev ?? null }));
+  return ((data as unknown as VideoSummary[] | null) ?? []).map((v) => ({ ...v, plan_rev: v.plan_rev ?? null }));
 }

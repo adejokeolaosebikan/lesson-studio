@@ -56,6 +56,8 @@ export type LessonStatusView = {
   running: boolean;
   activities: Activity[];
   logAvailable: boolean;
+  moreActivity?: boolean;
+  videoRunning?: boolean;
   nowMs: number;
 };
 
@@ -63,7 +65,7 @@ export type LessonStatusView = {
 export async function loadLessonStatus(row: LessonRow): Promise<LessonStatusView> {
   await connection();
   const supabase = await createClient();
-  const [{ rows, available }, job] = await Promise.all([fetchActivity(supabase, row.id), fetchVideoJob(supabase, row.id)]);
+  const [{ rows, available, more }, job] = await Promise.all([fetchActivity(supabase, row.id), fetchVideoJob(supabase, row.id)]);
   const nowMs = Date.now();
   const idea = row.idea ?? {};
   const view = describeLesson({
@@ -71,7 +73,7 @@ export async function loadLessonStatus(row: LessonRow): Promise<LessonStatusView
     // Before migration 0007 there is no approved-video column: treat a published lesson as approved, as it always was.
     approved: row.final_video_id === undefined ? undefined : row.final_video_id !== null,
   });
-  return { ...view, activities: rows, logAvailable: available, nowMs };
+  return { ...view, videoRunning: job?.state === "working" || job?.state === "queued", activities: rows, logAvailable: available, moreActivity: more, nowMs };
 }
 
 /** The lesson's newest finished video with private, one-hour watch and download links, or null. */

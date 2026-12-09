@@ -1,5 +1,7 @@
 "use client";
 
+import { useReportLessonWork } from "./LessonWork";
+
 import { ArrowUp, Camera, Circle, Download, Crop as CropIcon, EyeOff, Focus, ImagePlus, Monitor, MoveUpLeft, Plus, Redo2, SlidersHorizontal, Square, Type, Undo2 } from "lucide-react";
 import { memo, useActionState, useEffect, useRef, useState, useTransition } from "react";
 import type { FormState } from "@/app/(app)/lessons/actions";
@@ -95,7 +97,9 @@ export default function SlidesEditor({
   const [working, startWork] = useTransition();
   const [approveState, approve, approving] = useActionState<FormState, FormData>(approveSlides, null);
   const previewRef = useRef<HTMLDivElement>(null);
-  const busy = working || approving;
+  const [asking, startAsking] = useTransition();
+  useReportLessonWork(asking, "slides", "Preparing a suggested slide change");
+  const busy = asking || working || approving;
 
   // Autosave 0.7 s after the last edit.
   const lastSaved = useRef(JSON.stringify(plan.sections));
@@ -326,7 +330,7 @@ export default function SlidesEditor({
     return text || describeElement(selectedEl).label;
   };
   const ask = () =>
-    startWork(async () => {
+    startAsking(async () => {
       const res = await askForChange(lessonId, index, instruction, askAbout());
       take(res);
       if (!res.error) { setInstruction(""); setSelectedText(""); setAskOpen(false); }
@@ -335,7 +339,7 @@ export default function SlidesEditor({
   const restore = (id: string) => startWork(async () => take(await restoreVersion(lessonId, id)));
 
   return (
-    <div className="grid gap-6">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
       <div className="grid gap-1">
         <p className="text-xs font-semibold uppercase tracking-wider text-muted">Step 3 · Slides</p>
         <h2 className="text-2xl font-extrabold">Your slides</h2>
@@ -360,12 +364,12 @@ export default function SlidesEditor({
 
       <ShotChecklist summary={shots} onJump={select} />
 
-      <div className="grid gap-5">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
         {/* filmstrip */}
-        {showThumbs && <div className="hide-scrollbar -mx-1 flex gap-3 overflow-x-auto px-1 pb-1" role="list" aria-label="Slides">
+        {showThumbs && <div className="hide-scrollbar -mx-1 flex gap-3 overflow-x-auto px-1 pb-1" role="group" aria-label="Choose a slide">
           {sections.map((sec, i) => (
             <button
-              key={ids[i]} type="button" role="listitem" onClick={() => select(i)} aria-current={i === index}
+              key={ids[i]} type="button" onClick={() => select(i)} aria-current={i === index}
               className={`w-36 shrink-0 rounded-xl p-1.5 text-left transition ${i === index ? "bg-blue-soft ring-2 ring-blue" : "hover:bg-blue-soft/60"}`}
             >
               <Thumb section={sec} page={i + 1} theme={theme} />
@@ -409,12 +413,12 @@ export default function SlidesEditor({
             </p>
           )}
 
-          <div className={`grid items-start gap-4 ${showPanel ? "xl:grid-cols-[minmax(0,1fr)_300px]" : ""}`}>
-            <div className="grid gap-3 rounded-3xl bg-[#ececec] p-3 sm:p-4" aria-label="Slide canvas">
+          <div className={`grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-4 ${showPanel ? "xl:grid-cols-[minmax(0,1fr)_300px]" : ""}`}>
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-3xl bg-[#ececec] p-3 sm:p-4" aria-label="Slide canvas">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1 rounded-2xl bg-white p-1 shadow-sm" role="toolbar" aria-label="Slides">
+                <div className="relative flex flex-wrap items-center gap-1 rounded-2xl bg-white p-1 shadow-sm" role="group" aria-label="Slides">
                   <button type="button" className={bar} disabled={busy || sections.length >= MAX_SLIDES} onClick={add}><Plus size={16} aria-hidden /> Add slide</button>
-                  <details className="relative">
+                  <details className="sm:relative">
                     <summary className={bar + " cursor-pointer list-none"}>View <span aria-hidden>▾</span></summary>
                     <div className="absolute left-0 top-full z-20 mt-1 grid min-w-48 gap-0.5 rounded-2xl border border-line bg-white p-1.5 shadow-lg">
                       <label className="flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-blue-soft"><input type="checkbox" checked={showThumbs} onChange={(e) => setShowThumbs(e.target.checked)} className="accent-blue" /> Slide thumbnails</label>
@@ -457,7 +461,7 @@ export default function SlidesEditor({
                       popover={askOpen && selectedEl ? (
                         <AskPopover
                           where={`Slide ${index + 1} › ${describeElement(selectedEl).label}`} quote={askQuote}
-                          value={instruction} busy={working} error={message} onChange={setInstruction} onSend={ask} onClose={() => setAskOpen(false)}
+                          value={instruction} busy={asking || working} error={message} onChange={setInstruction} onSend={ask} onClose={() => setAskOpen(false)}
                         />
                       ) : null}
                     />
@@ -471,7 +475,7 @@ export default function SlidesEditor({
                   <button type="button" disabled={busy} onClick={() => resolve(pending.id, false)} className="rounded-xl border border-white/60 px-4 py-1.5 font-bold transition hover:bg-white/10 disabled:opacity-60">Dismiss</button>
                 </div>
               )}
-              <div className="mx-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-2xl bg-white p-1 shadow-sm" role="toolbar" aria-label="Add to this slide">
+              <div className="mx-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-2xl bg-white p-1 shadow-sm" role="group" aria-label="Add to this slide">
                 <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addNew("text")}><Type size={16} aria-hidden /> Text</button>
                 <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addNew("shape", "rect")}><Square size={16} aria-hidden /> Box</button>
                 <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addNew("shape", "ellipse")}><Circle size={16} aria-hidden /> Circle</button>
@@ -488,7 +492,7 @@ export default function SlidesEditor({
                 <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addMark("ring")} title="A ring around something"><Focus size={16} aria-hidden /> Ring</button>
                 <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addMark("blur")} title="Blur out something private"><EyeOff size={16} aria-hidden /> Blur</button>
                 {selectedPicture?.src && (
-                  <button type="button" className={bar} disabled={busy} onClick={() => setCropping(true)} title="Trim the picture"><CropIcon size={16} aria-hidden /> Crop</button>
+                  <button type="button" className={bar} disabled={busy} onClick={event => { event.currentTarget.focus(); setCropping(true); }} title="Trim the picture"><CropIcon size={16} aria-hidden /> Crop</button>
                 )}
                 <input
                   ref={picker} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" tabIndex={-1} aria-label="Choose a picture"
@@ -523,7 +527,7 @@ export default function SlidesEditor({
                   placeholder={selectedEl ? `Describe a change to ${describeElement(selectedEl).label.toLowerCase()}` : "Describe a change"} className="min-w-0 flex-1 bg-transparent py-2 text-sm outline-none"
                 />
                 <button type="submit" disabled={busy || Boolean(pending) || !instruction.trim()} aria-label="Send to the AI" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-blue text-white transition hover:bg-blue-deep disabled:opacity-50">
-                  {working ? <span aria-hidden className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> : <ArrowUp size={18} aria-hidden />}
+                  {asking ? <span aria-hidden className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> : <ArrowUp size={18} aria-hidden />}
                 </button>
               </form>
               {message && !askOpen && <p role="alert" className="mx-auto w-full max-w-xl rounded-2xl bg-[#fde8e6] px-4 py-3 text-sm text-[#b0281f]">{message}</p>}

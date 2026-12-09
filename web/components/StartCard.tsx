@@ -24,10 +24,10 @@ export default function StartCard({ videosPerDay }: { videosPerDay: number }) {
           id="start-prompt" ref={box} name="prompt" rows={2} required maxLength={2000} disabled={pending}
           value={prompt} onChange={(e) => setPrompt(e.target.value)}
           placeholder="How to give feedback that lands"
-          className="min-h-12 flex-1 resize-none bg-transparent py-2.5 text-base outline-none placeholder:text-muted"
+          className="min-h-12 min-w-0 flex-1 resize-none bg-transparent py-2.5 text-base outline-none placeholder:text-muted"
         />
         <button
-          type="submit" disabled={pending || !prompt.trim()} aria-label="Start"
+          type="submit" disabled={pending || !prompt.trim()} aria-label={pending ? "Writing lesson ideas" : "Suggest lesson ideas"}
           className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-blue text-white transition hover:bg-blue-deep disabled:opacity-50"
         >
           {pending ? <span aria-hidden className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <ArrowRight size={22} aria-hidden />}
@@ -39,21 +39,21 @@ export default function StartCard({ videosPerDay }: { videosPerDay: number }) {
           <button
             key={t.label} type="button" disabled={pending}
             onClick={() => { setPrompt(t.text); box.current?.focus(); }}
-            className="rounded-full bg-white/20 px-3.5 py-1.5 text-sm font-medium transition hover:bg-white/30 disabled:opacity-60"
+            className="rounded-full bg-blue-deep px-3.5 py-1.5 text-sm font-medium transition hover:bg-ink disabled:opacity-60"
           >
             {t.label}
           </button>
         ))}
       </div>
 
-      <details className="text-sm text-white/90">
+      <details className="text-sm text-white">
         <summary className="w-fit cursor-pointer font-medium underline-offset-2 hover:underline">Add references</summary>
         <div className="mt-3"><ReferencesField tone="blue" disabled={pending} /></div>
       </details>
 
       {pending && <p role="status" className="text-sm">Coming up with ideas…</p>}
       {state?.error && <p role="alert" className="rounded-2xl bg-white px-4 py-3 text-sm text-[#b0281f]">{state.error}</p>}
-      <p className="text-xs text-white/80">{freeLine(videosPerDay)}</p>
+      <p className="text-xs text-white">{freeLine(videosPerDay)}</p>
     </form>
   );
 }

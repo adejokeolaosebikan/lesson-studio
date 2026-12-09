@@ -13,10 +13,10 @@ Written 2026-12-08. Not run yet. Facts below come from Firebase's docs as found 
 - Firebase's pay-as-you-go "Blaze" plan (a card). Eligible new users may get $300 of credit on upgrade. Free allowances (Cloud Run: 180,000
   vCPU-seconds, 2 million requests a month; 10 GiB of outgoing data) are published on Firebase's App Hosting costs page.
 - A budget alert in Google Cloud Billing, set BEFORE the first build.
-- A fresh Supabase project with migrations 0001 to 0009 run (so the two public values can go in `apphosting.yaml`).
+- A fresh Supabase project with migrations 0001 to 0010 applied (so the two public values can go in `apphosting.yaml`).
 
 ## Steps (you, with Claude)
-1. Supabase: new project, run `web/supabase/migrations/0001` to `0009` in the SQL editor, copy the project URL and publishable key.
+1. Supabase: new project, run `web/supabase/migrations/0001` to `0010` in the SQL editor, copy the project URL and publishable key.
 2. Google Cloud console: create/choose a project, upgrade Firebase to Blaze, set a budget alert ($20, alerts at 50% and 90%).
 3. Install the Firebase tools on your PC and sign in: `npm install -g firebase-tools`, then `firebase login`.
 4. Create the three secrets (the tool asks you to paste each value; nothing goes in chat):

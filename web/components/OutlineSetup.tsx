@@ -1,5 +1,7 @@
 "use client";
 
+import { useReportLessonWork } from "./LessonWork";
+
 import { useActionState, useState } from "react";
 import { writeOutline, type FormState } from "@/app/(app)/lessons/actions";
 import LengthPace from "@/components/LengthPace";
@@ -12,6 +14,7 @@ import { MAX_SECONDS, MIN_SECONDS, type SpeedId } from "@/lib/timing";
 
 export default function OutlineSetup({ lessonId, title, durationSec: d0, speed: s0, screens: saved }: { lessonId: string; title: string; durationSec: number; speed: SpeedId; screens?: Screen[] }) {
   const [state, action, pending] = useActionState<FormState, FormData>(writeOutline, null);
+  useReportLessonWork(pending, "outline", "Writing the outline and script");
   const [durationSec, setDuration] = useState(d0);
   const [speed, setSpeed] = useState<SpeedId>(s0);
   const [screens, setScreens] = useState<ScreenItem[]>(() => toItems(saved));

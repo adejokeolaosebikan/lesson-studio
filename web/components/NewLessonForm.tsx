@@ -3,6 +3,7 @@
 import { useActionState, useRef, useState } from "react";
 import { createLesson, type FormState } from "@/app/(app)/lessons/actions";
 import ReferencesField from "@/components/ReferencesField";
+import { useReportLessonWork } from "./LessonWork";
 import SubmitButton from "@/components/SubmitButton";
 import { TOPIC_IDEAS } from "@/lib/onboarding";
 
@@ -14,6 +15,7 @@ const box = "rounded-2xl border border-line bg-white p-4 font-normal outline-non
  */
 export default function NewLessonForm({ compact = false, submitLabel = "Suggest ideas" }: { compact?: boolean; submitLabel?: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(createLesson, null);
+  useReportLessonWork(pending, "idea", "Writing lesson ideas");
   const [prompt, setPrompt] = useState("");
   const promptBox = useRef<HTMLTextAreaElement>(null);
 
