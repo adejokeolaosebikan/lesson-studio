@@ -53,12 +53,16 @@ async function Account() {
             {usage ? (
               <>
                 <p className="text-lg font-bold">{usage.label}</p>
-                <Progress pct={usage.pct} />
+                <Progress label="Daily video allowance used" pct={usage.pct} />
                 <p className="text-xs text-muted">Resets at midnight UTC. Only videos that were queued or finished count; failed ones don&apos;t.</p>
               </>
             ) : (
               <p className="text-sm text-muted">Sign in to see your usage.</p>
             )}
+          </Card>
+
+          <Card title="Writing model" action={<Link href="/profile/writing-model" className={linkBtn}>Choose model</Link>}>
+            <p className="text-sm">{profile?.writing_model ? profile.writing_model.provider + " · " + profile.writing_model.model : "Server default"}</p>
           </Card>
 
           <Card title="Coming soon">

@@ -17,7 +17,7 @@ function fakeDb(opts: { insert?: Result; update?: Result; select?: Result } = {}
         update(payload: unknown) {
           return { eq: async (_c: string, id: string) => { calls.push({ op: "update", table, payload, id }); return opts.update ?? { error: null }; } };
         },
-        select: () => ({ eq: () => ({ order: () => ({ limit: async () => opts.select ?? { data: [], error: null } }) }) }),
+        select: () => ({ eq: () => ({ order: () => ({ order: () => ({ limit: async () => opts.select ?? { data: [], error: null } }) }) }) }),
       };
     },
   };
@@ -71,6 +71,11 @@ describe("startActivity", () => {
 });
 
 describe("logDone and fetchActivity", () => {
+  it("keeps the extra row as a signal that earlier activity is available", async () => {
+    const page = fakeDb({ select: { data: [{ id: "3" }, { id: "2" }, { id: "1" }] } });
+    expect(await fetchActivity(page.db, "L1", 2)).toEqual({ rows: [{ id: "3" }, { id: "2" }], available: true, more: true });
+  });
+
   it("logs an instant event as already finished", async () => {
     const { db, calls } = fakeDb();
     await logDone(db, "L1", "idea", "Idea approved", "My title");
@@ -78,12 +83,12 @@ describe("logDone and fetchActivity", () => {
     expect((calls[0].payload as { finished_at: string }).finished_at).toBeTruthy();
   });
 
-  it("says the log is unavailable only when the table is missing", async () => {
+  it("distinguishes an unavailable history from an empty history", async () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const missing = fakeDb({ select: { data: null, error: { code: "PGRST205", message: "x" } } });
     expect(await fetchActivity(missing.db, "L1")).toEqual({ rows: [], available: false });
     const other = fakeDb({ select: { data: null, error: { code: "XX000", message: "x" } } });
-    expect(await fetchActivity(other.db, "L1")).toEqual({ rows: [], available: true });
+    expect(await fetchActivity(other.db, "L1")).toEqual({ rows: [], available: false });
     const ok = fakeDb({ select: { data: [{ id: "1" }], error: null } });
     expect((await fetchActivity(ok.db, "L1")).rows).toHaveLength(1);
     spy.mockRestore();

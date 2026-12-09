@@ -114,10 +114,10 @@ describe("errors", () => {
   const run = (r: Response | Error) => make([r]).provider.json(plan).catch((e: unknown) => e);
 
   it("explains a rejected key, a missing model and a used-up allowance", async () => {
-    expect(((await run(status(401))) as Error).message).toMatch(/AI_API_KEY/);
-    expect(((await run(status(403))) as Error).message).toMatch(/AI_API_KEY/);
+    expect(((await run(status(401))) as Error).message).toMatch(/provider rejected/);
+    expect(((await run(status(403))) as Error).message).toMatch(/provider rejected/);
     expect(((await run(status(404))) as Error).message).toMatch(/"m-1" wasn't found/);
-    expect(((await run(status(429))) as Error).message).toMatch(/free AI limit/);
+    expect(((await run(status(429))) as Error).message).toMatch(/usage limit/);
   });
 
   it("keeps other server errors generic", async () => {

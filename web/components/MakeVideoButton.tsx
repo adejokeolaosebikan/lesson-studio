@@ -19,7 +19,7 @@ export default function MakeVideoButton({ lessonId, busy }: { lessonId: string; 
       <p className="text-sm text-ink/80">
         {busy
           ? "A video is already being made. Watch its progress in the panel at the top of the page."
-          : "This adds your lesson to the video maker's queue. It runs on your PC and takes several minutes. You can leave this page while it works."}
+          : "The video maker runs on your computer. You can leave this page while it works."}
       </p>
     </form>
   );

@@ -23,6 +23,7 @@ export async function createClient() {
 
 export type Profile = {
   id: string; email: string; display_name: string | null;
+  writing_model?: import("@/lib/ai/catalog/types").Choice | null;
   is_admin: boolean; approved: boolean; suspended: boolean; daily_render_limit: number;
 };
 

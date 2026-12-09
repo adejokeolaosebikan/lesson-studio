@@ -97,7 +97,7 @@ describe("the video job", () => {
   it("a job nobody picks up says the video maker isn't running, and how to start it", () => {
     const r = describeLesson({ ...video, job: job({ created_at: ago(QUEUE_PATIENCE_SEC + 40) }) });
     expect(r.now.kind).toBe("waiting");
-    expect(r.now.detail).toContain("separate program that runs on your PC");
+    expect(r.now.detail).toContain("running on your computer");
     expect(r.now.command).toBe(WORKER_COMMAND);
     expect(r.steps.find((s) => s.key === "video")!.status).toBe("Waiting…");
     expect(r.running).toBe(true); // the page keeps checking, so it starts moving the moment the worker picks it up
@@ -121,11 +121,11 @@ describe("the video job", () => {
     expect(r.now.kind).toBe("working");
   });
 
-  it("a failed job shows why, and that nothing was lost", () => {
+  it("a failed job shows why, and where to retry", () => {
     const r = describeLesson({ ...video, job: job({ state: "error", message: "The voice service didn't respond." }) });
     expect(r.now.kind).toBe("error");
     expect(r.now.detail).toContain("The voice service didn't respond.");
-    expect(r.now.detail).toContain("Nothing was lost");
+    expect(r.now.detail).toContain("Video step");
     expect(r.steps.find((s) => s.key === "video")!.status).toBe("Needs a retry");
   });
 

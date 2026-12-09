@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import Modal from "./Modal";
 import { moveStep, stepsFor, TOUR_KEY, type TourStep } from "@/lib/tour";
 
 type Box = { top: number; left: number; width: number; height: number };
@@ -58,18 +59,11 @@ export default function Tour() {
 
   useEffect(() => { if (box) next.current?.focus(); }, [box, index]);
 
-  useEffect(() => {
-    if (!steps.length) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") end(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [steps.length, end]);
-
   if (!step || !box) return null;
 
   const go = (delta: 1 | -1) => {
     const to = moveStep(index, delta, steps.length);
-    if (to === null) end(); else { setBox(null); setIndex(to); }
+    if (to === null) end(); else setIndex(to);
   };
 
   const pad = 6;
@@ -79,7 +73,7 @@ export default function Tour() {
   const last = index === steps.length - 1;
 
   return (
-    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Quick tour">
+    <Modal className="tour-window" label="Quick tour" onCancel={end}>
       {/* The whole page is covered so nothing underneath is clicked by accident; the glow ring leaves the target lit. */}
       <div className="absolute inset-0" />
       <div
@@ -112,6 +106,6 @@ export default function Tour() {
           </div>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

@@ -33,7 +33,7 @@ export function nextAction(stage: StepKey, { hasProposals = true, hasPlan = true
     case "slides":
       return { label: "Check the slides", hint: "Edit them or ask the AI for changes, then approve. Next you pick a voice." };
     case "video":
-      return { label: "Make the video", hint: "Pick a voice, then press Make the video. It takes about 5 minutes." };
+      return { label: "Make the video", hint: "Pick a voice, then press Make the video. You can watch it on the Review step when it is ready." };
     case "review":
       return { label: "Watch the video", hint: "Approve the one you like, or make another." };
     case "published":

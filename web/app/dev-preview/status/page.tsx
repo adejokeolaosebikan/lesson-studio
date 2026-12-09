@@ -46,7 +46,7 @@ export default function StatusPreview() {
           <section key={s.title} className="grid gap-2">
             <h2 className="text-sm font-bold uppercase tracking-wider text-white/90">{s.title}</h2>
             <div className="rounded-[28px] bg-white/95 p-4 sm:p-6">
-              <LessonStatus {...view} activities={s.activities} logAvailable nowMs={NOW} />
+              <LessonStatus previewLabel={s.title} {...view} activities={s.activities} logAvailable nowMs={NOW} />
             </div>
           </section>
         );

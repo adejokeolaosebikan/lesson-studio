@@ -1,9 +1,11 @@
 ﻿"use server";
 
+import { writingProvider } from "@/lib/ai/writing-choice";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { aiErrorMessage } from "@/lib/ai/errors";
-import { aiLabel, logDone, seconds, startActivity } from "@/lib/events";
+import { logDone, seconds, startActivity } from "@/lib/events";
 import { checkClaims, getProvider, proposeIdeas, writePlan } from "@/lib/ai/provider";
 import { normalizePlan, type Plan, type Proposal } from "@/lib/ai/prompts";
 import type { IdeaState, LessonRow } from "@/lib/lesson-view";
@@ -38,8 +40,11 @@ async function generateIdeas(row: LessonRow, feedback: string): Promise<string |
   const activity = await startActivity(supabase, row.id, "idea", previous.length ? "Asking the AI for new lesson ideas" : "Asking the AI for three lesson ideas");
 
   let proposals: Proposal[] = [];
+  let modelLabel: string;
   try {
-    proposals = await proposeIdeas(getProvider(), idea.prompt ?? row.title, previous, feedback, undefined, idea.sources || undefined);
+    const writer = await writingProvider(row.id);
+    modelLabel = writer.label;
+    proposals = await proposeIdeas(writer.ai, idea.prompt ?? row.title, previous, feedback, undefined, idea.sources || undefined);
   } catch (e) {
     console.error(`[generateIdeas] ${(e as Error).message}`);
     const message = aiErrorMessage(e, "Couldn't get ideas just now. Try again in a moment.");
@@ -61,7 +66,7 @@ async function generateIdeas(row: LessonRow, feedback: string): Promise<string |
     await activity.fail("The ideas were written but couldn't be saved.");
     return "Couldn't save the ideas. Try again.";
   }
-  await activity.done(`${proposals.length} ideas in ${seconds(started)} s · ${aiLabel()}`);
+  await activity.done(`${proposals.length} ideas in ${seconds(started)} s · ${modelLabel}`);
   return null;
 }
 
@@ -93,8 +98,8 @@ export async function suggestIdeas(_prev: FormState, fd: FormData): Promise<Form
   if (found.row.stage !== "idea") return { error: "This idea is already approved." };
   const feedback = String(fd.get("feedback") ?? "").trim().slice(0, 1000);
   const error = await generateIdeas(found.row, feedback || (found.row.idea?.proposals?.length ? "Try three different angles." : ""));
-  if (error) return { error };
   revalidatePath(`/lessons/${found.row.id}`);
+  if (error) return { error };
   return null;
 }
 
@@ -216,8 +221,11 @@ export async function writeOutline(_prev: FormState, fd: FormData): Promise<Form
   const activity = await startActivity(supabase, row.id, "outline", row.plan ? "Rewriting the outline and script" : "Writing the outline and script");
 
   let plan: Plan | null = null;
+  let modelLabel: string;
   try {
-    plan = await writePlan(getProvider(), {
+    const writer = await writingProvider(row.id);
+    modelLabel = writer.label;
+    plan = await writePlan(writer.ai, {
       proposal: idea.approvedProposal ?? { title: row.title },
       idea: idea.prompt ?? row.title,
       settings,
@@ -231,10 +239,12 @@ export async function writeOutline(_prev: FormState, fd: FormData): Promise<Form
     console.error(`[writeOutline] ${(e as Error).message}`);
     const message = aiErrorMessage(e, "Couldn't write the outline just now. Try again in a moment.");
     await activity.fail(message);
+    revalidatePath(`/lessons/${row.id}`);
     return { error: message };
   }
   if (!plan) {
     await activity.fail("The AI's answer came back in the wrong shape.");
+    revalidatePath(`/lessons/${row.id}`);
     return { error: "The AI's answer came back in the wrong shape. Try again." };
   }
 
@@ -288,6 +298,7 @@ export async function writeOutline(_prev: FormState, fd: FormData): Promise<Form
   if (error) {
     console.error(`[writeOutline] save failed: ${error.code} ${error.message}`);
     await activity.fail("The outline was written but couldn't be saved.");
+    revalidatePath(`/lessons/${row.id}`);
     return { error: "Couldn't save the outline. Try again." };
   }
   if (!saved?.length) {
@@ -295,10 +306,11 @@ export async function writeOutline(_prev: FormState, fd: FormData): Promise<Form
     const { data: auth } = await supabase.auth.getUser();
     console.error(`[writeOutline] save changed nothing: signed in as ${auth.user?.id ?? "nobody"}, lesson owner ${(row as { owner_id?: string }).owner_id ?? "unknown"}`);
     await activity.fail("The outline was written but couldn't be saved.");
+    revalidatePath(`/lessons/${row.id}`);
     return { error: "The outline was written, but this account isn't allowed to change this lesson, so it wasn't saved. Sign in with the account that created the lesson." };
   }
   const totalWords = plan.sections.reduce((n, s) => n + words(s.narration), 0);
-  await activity.done(`${plan.sections.length} slides, ${totalWords} words, in ${seconds(started)} s · ${aiLabel()}`);
+  await activity.done(`${plan.sections.length} slides, ${totalWords} words, in ${seconds(started)} s · ${modelLabel}`);
   revalidatePath(`/lessons/${row.id}`);
   return null;
 }

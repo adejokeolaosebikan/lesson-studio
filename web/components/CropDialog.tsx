@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import Modal from "./Modal";
 import { dragCrop, HANDLES, type DragMode } from "@/lib/crop";
-import { normalizeCrop, type Crop } from "@/lib/extras";
+import { MIN_CROP, normalizeCrop, type Crop } from "@/lib/extras";
 
 const WHOLE: Crop = { x: 0, y: 0, w: 1, h: 1 };
 
@@ -15,14 +16,6 @@ export default function CropDialog({ src, initial, onApply, onCancel }: { src: s
   const [loaded, setLoaded] = useState(false);
   const area = useRef<HTMLDivElement>(null);
   const drag = useRef<{ mode: DragMode; x: number; y: number; start: Crop } | null>(null);
-  const apply = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    apply.current?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onCancel(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onCancel]);
 
   const begin = (e: React.PointerEvent, mode: DragMode) => {
     e.preventDefault();
@@ -41,8 +34,8 @@ export default function CropDialog({ src, initial, onApply, onCancel }: { src: s
   const btn = "rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold transition hover:bg-blue-soft";
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Crop picture">
-      <div className="grid max-h-full w-full max-w-3xl gap-4 overflow-auto rounded-3xl bg-white p-5 shadow-2xl">
+    <Modal label="Crop picture" onCancel={onCancel} className="crop-window">
+      <div className="grid w-full gap-4 rounded-3xl bg-white p-5 shadow-2xl">
         <div className="grid gap-1">
           <h2 className="text-lg font-extrabold">Crop picture</h2>
           <p className="text-sm text-muted">Drag the box to move it. Drag its edges or corners to change the size.</p>
@@ -72,15 +65,29 @@ export default function CropDialog({ src, initial, onApply, onCancel }: { src: s
           </div>
         </div>
 
+        <details className="text-sm">
+          <summary className="cursor-pointer py-2 font-semibold">Adjust crop by percentage</summary>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {(["x", "y", "w", "h"] as const).map(axis => {
+              const horizontal = axis === "x" || axis === "w";
+              const position = axis === "x" || axis === "y";
+              const limit = position ? 1 - (horizontal ? crop.w : crop.h) : 1 - (horizontal ? crop.x : crop.y);
+              return <label key={axis} className="grid gap-1">{({ x: "Left", y: "Top", w: "Width", h: "Height" })[axis]} · {Math.round(crop[axis] * 100)}%
+                <input type="range" min={position ? 0 : Math.ceil(MIN_CROP * 100)} max={Math.round(limit * 100)}
+                  value={Math.round(crop[axis] * 100)} onChange={e => setCrop({ ...crop, [axis]: Math.min(limit, Number(e.target.value) / 100) })}/>
+              </label>;
+            })}
+          </div>
+        </details>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className={btn} onClick={() => setCrop(WHOLE)}>Show whole picture</button>
           <span className="flex-1" />
           <button type="button" className={btn} onClick={onCancel}>Cancel</button>
-          <button ref={apply} type="button" onClick={() => onApply(normalizeCrop(crop))} className="rounded-xl bg-blue px-5 py-2 text-sm font-semibold text-white transition hover:bg-blue-deep">
+          <button type="button" onClick={() => onApply(normalizeCrop(crop))} className="rounded-xl bg-blue px-5 py-2 text-sm font-semibold text-white transition hover:bg-blue-deep">
             Apply
           </button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

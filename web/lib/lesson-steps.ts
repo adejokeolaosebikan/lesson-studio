@@ -7,7 +7,8 @@ import { nextAction } from "@/lib/next-action";
 export const BUILT_STEPS: readonly StepKey[] = ["idea", "outline", "slides", "video", "review", "published"];
 export const isBuilt = (k: StepKey, built: readonly StepKey[] = BUILT_STEPS) => built.includes(k);
 
-/** A running step older than this is treated as interrupted rather than still working. */
+export const ACTIVITY_PAGE_SIZE = 40;
+/** How long a writing request can be silent before the user should check it. */
 export const STALE_AFTER_SEC = 180;
 /** A queued video that nobody has picked up after this long means the video maker probably is not running. */
 export const QUEUE_PATIENCE_SEC = 20;
@@ -39,7 +40,7 @@ export type StepState = "done" | "now" | "todo" | "soon";
 /** `reachable`: the lesson has got this far, so the step can be opened (and edited) any time. Steps ahead of the lesson are locked. */
 export type StepView = { key: StepKey; label: string; state: StepState; status: string; reachable: boolean };
 export type NowKind = "working" | "waiting" | "your-turn" | "stalled" | "error" | "blocked" | "done";
-export type NowView = { kind: NowKind; title: string; detail: string; progress?: number; command?: string };
+export type NowView = { step?: StepKey; kind: NowKind; title: string; detail: string; progress?: number; command?: string };
 
 /** "12 seconds", "1 minute", "3 minutes". */
 export function fmtAge(sec: number): string {
@@ -84,13 +85,12 @@ function videoJobNow(job: VideoJob, nowMs: number): NowView | null {
   if (job.state === "queued") {
     const age = secondsSince(job.created_at, nowMs);
     if (age <= QUEUE_PATIENCE_SEC) {
-      return { kind: "working", title: "Video queued…", detail: "Waiting for the video maker to pick it up.", progress: 0 };
+      return { kind: "working", title: "Video queued…", detail: "Waiting for the video maker to pick it up." };
     }
     return {
       kind: "waiting",
       title: "Waiting for the video maker to start",
-      detail: `This was queued ${fmtAge(age)} ago and nothing has picked it up. The video maker is a separate program that runs on your PC, and it does not seem to be running. Start it, and this will begin by itself.`,
-      progress: 0,
+      detail: `The video has been in line for ${fmtAge(age)}. Check that the video maker is running on your computer. It will pick up this request.`,
       command: WORKER_COMMAND,
     };
   }
@@ -100,32 +100,38 @@ function videoJobNow(job: VideoJob, nowMs: number): NowView | null {
       return {
         kind: "stalled",
         title: "The video maker stopped reporting",
-        detail: `No progress for ${fmtAge(silent)}, so it has probably stopped (for example if its window was closed). Start the video maker again, then click “Make the video” again. Nothing was lost.`,
+        detail: `The last update was ${fmtAge(silent)} ago. Check the video maker on your computer. If it stopped, start it again and return to the Video step to retry.`,
         command: WORKER_COMMAND,
       };
     }
-    return { kind: "working", title: "Making the video…", detail: job.message || "Working.", progress: job.progress ?? 0 };
+    return { kind: "working", title: "Making the video…", detail: job.message || "Working.", progress: job.progress ?? undefined };
   }
   if (job.state === "error") {
-    return { kind: "error", title: "Making the video failed", detail: `${job.message || "Something went wrong."} Nothing was lost. You can try again.` };
+    return { kind: "error", title: "Making the video failed", detail: `${job.message || "Something went wrong."} Go to the Video step to try again.` };
   }
   return null;
 }
 
 export function describeLesson({ stage, hasProposals, hasPlan, activities, nowMs, job, built = BUILT_STEPS, approved }: Input): { steps: StepView[]; now: NowView; running: boolean } {
-  const run = runningActivity(activities, nowMs);
-  const newest = [...activities].sort((x, y) => y.created_at.localeCompare(x.created_at))[0];
-  const jobNow = stage === "video" && job ? videoJobNow(job, nowMs) : null;
+  const recent = [...activities].sort((x, y) => y.created_at.localeCompare(x.created_at) || y.id.localeCompare(x.id));
+  const newest = recent[0];
+  // A completed retry supersedes an abandoned attempt. Both remain in the step history.
+  const run = runningActivity(recent.filter((event, index) =>
+    event.state === "working" && recent.findIndex(other => other.step === event.step) === index &&
+    !(event.step === "video" && job?.state === "done")
+  ), nowMs);
+  const makingAnotherVideo = (stage === "review" || stage === "published") && (job?.state === "working" || job?.state === "queued" || (job?.state === "error" && newest?.step === "video"));
+  const jobNow = (stage === "video" || makingAnotherVideo) && job ? videoJobNow(job, nowMs) : null;
 
   let now: NowView;
   if (jobNow) {
-    now = jobNow;
+    now = { ...jobNow, step: "video" };
   } else if (run && !run.stalled) {
-    now = { kind: "working", title: `${run.activity.label}…`, detail: `Started ${fmtAge(run.ageSec)} ago. This is usually done within a minute. You can leave this page; it keeps going and the result will be here when you come back.` };
-  } else if (run) {
-    now = { kind: "stalled", title: `${run.activity.label} didn't finish`, detail: `It started ${fmtAge(run.ageSec)} ago and never reported back, so it was probably interrupted. Nothing was lost. Try the step again.` };
+    now = { kind: "working", step: run.activity.step, title: `${run.activity.label}…`, detail: `Started ${fmtAge(run.ageSec)} ago. You can leave this page. The result will appear here when the work finishes.` };
+  } else if (run && run.activity.step === stage) {
+    now = { kind: "stalled", step: run.activity.step, title: `No recent update · ${run.activity.label}`, detail: `The last update was ${fmtAge(run.ageSec)} ago. Check the result before you try this step again.` };
   } else if (newest?.state === "error" && newest.step === stage) {
-    now = { kind: "error", title: `Last attempt failed: ${newest.label.toLowerCase()}`, detail: newest.message ? `${newest.message} Nothing was lost.` : "Nothing was lost. You can try again." };
+    now = { kind: "error", title: `Could not finish · ${newest.label}`, detail: newest.message || "Open this step to try again." };
   } else if (!isBuilt(stage, built)) {
     const label = STEPS.find((s) => s.key === stage)?.label ?? stage;
     now = {
