@@ -1,0 +1,17 @@
+[Unit]
+Description=Lesson Studio website
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=lesson
+WorkingDirectory=/opt/lesson-studio/web
+EnvironmentFile=/etc/lesson-studio/web.env
+Environment=NODE_ENV=production
+# Only Caddy (on this same server) talks to it.
+ExecStart=/usr/bin/npm run start -- -p 3000 -H 127.0.0.1
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

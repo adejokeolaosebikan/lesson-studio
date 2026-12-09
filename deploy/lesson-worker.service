@@ -1,0 +1,15 @@
+[Unit]
+Description=Lesson Studio video maker
+After=network-online.target lesson-web.service
+Wants=network-online.target
+
+[Service]
+User=lesson
+WorkingDirectory=/opt/lesson-studio/worker
+EnvironmentFile=/etc/lesson-studio/worker.env
+ExecStart=/opt/venv/bin/python -m render.worker
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
