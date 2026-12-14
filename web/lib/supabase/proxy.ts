@@ -5,7 +5,8 @@ import { isConfigured, supabaseKey, supabaseUrl } from "@/lib/supabase/env";
 
 // /dev-preview shows screens with sample data so they can be checked without signing in. Development only.
 // /render is the hidden page the video worker photographs slides from; it protects itself with RENDER_TOKEN.
-const PUBLIC_PATHS = ["/login", "/signup", "/auth", "/render", ...(process.env.NODE_ENV === "development" ? ["/dev-preview"] : [])];
+// /privacy and /terms must be readable without signing in: Google's consent screen links to them.
+const PUBLIC_PATHS = ["/login", "/signup", "/auth", "/render", "/privacy", "/terms", ...(process.env.NODE_ENV === "development" ? ["/dev-preview"] : [])];
 
 /** Keeps the login session fresh and sends signed-out visitors to /login. */
 export async function updateSession(request: NextRequest) {
