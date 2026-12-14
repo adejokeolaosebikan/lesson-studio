@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import BottomNav from "@/components/BottomNav";
 import Gate from "@/components/Gate";
@@ -14,6 +15,10 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
             <Suspense fallback={<div className="h-64 animate-pulse rounded-[28px] bg-blue-soft" />}>
               <Gate>{children}</Gate>
             </Suspense>
+            <p className="mt-10 flex justify-center gap-4 text-xs text-muted">
+              <Link href="/terms" className="underline">Terms of service</Link>
+              <Link href="/privacy" className="underline">Privacy policy</Link>
+            </p>
           </main>
         </div>
       </div>
