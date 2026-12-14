@@ -29,7 +29,11 @@ process.stdin.on("end", () => {
     // A push that names main as its destination: `git push origin main`, `git push origin HEAD:main`, `... :refs/heads/main`.
     const targetsMain = pushes && /(^|[\s:/])(main|master)(\s|$)/.test(command.replace(/^.*\bpush\b/, ""));
 
-    if ((commits && onMain) || (pushes && (onMain || targetsMain))) {
+    // Deleting a branch on the remote (`git push origin --delete feature/x`) cannot change main, and the post-merge clean-up needs it
+    // while main is checked out. Deleting main itself is still caught by targetsMain.
+    const deletes = pushes && /\s(--delete|-d)(\s|$)/.test(command.replace(/^.*\bpush\b/, ""));
+
+    if ((commits && onMain) || (pushes && ((onMain && !deletes) || targetsMain))) {
       process.stderr.write(
         "Blocked: do not commit or push to main. Create a feature branch (git checkout -b feature/<name>), commit there, push the branch " +
           "and open a pull request into main. See CLAUDE.md, 'Branches and pull requests'.\n",
