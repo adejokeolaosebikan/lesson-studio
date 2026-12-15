@@ -29,6 +29,12 @@ env:
     value: medium
   - variable: REQUIRE_APPROVAL
     value: "false"
+  # The video maker, as a Google Cloud Run Job that starts when a video is requested (see deploy/CLOUD-RUN-JOB.md and lib/cloud-job.ts).
+  # Not secret. The site's service account needs the "Cloud Run Invoker" role on this job BEFORE this line is deployed;
+  # remove the line to go back to the video maker running on a PC.
+  - variable: CLOUD_RUN_JOB
+    value: projects/lesson-studio-found42/locations/us-central1/jobs/lesson-worker
+    availability: [RUNTIME]
 
   # --- Secret. Create each one with:  firebase apphosting:secrets:set NAME  (it asks you to paste the value) ---
   - variable: SUPABASE_SERVICE_ROLE_KEY

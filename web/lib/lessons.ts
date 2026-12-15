@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { Lesson } from "@/lib/data";
 import { toLesson, type LessonRow } from "@/lib/lesson-view";
 import { fetchActivity } from "@/lib/events";
+import { isCloudWorkerConfigured } from "@/lib/cloud-job";
 import { describeLesson, type Activity, type NowView, type StepView } from "@/lib/lesson-steps";
 import { fetchComments, fetchVersions } from "@/lib/slides-data";
 import { fetchLatestVideo, fetchVideoJob, fetchVideos, fetchVideoSummaries, type LessonVideo, type VideoSummary } from "@/lib/video-data";
@@ -69,7 +70,7 @@ export async function loadLessonStatus(row: LessonRow): Promise<LessonStatusView
   const nowMs = Date.now();
   const idea = row.idea ?? {};
   const view = describeLesson({
-    stage: row.stage, hasProposals: (idea.proposals?.length ?? 0) > 0, hasPlan: !!row.plan, activities: rows, nowMs, job,
+    stage: row.stage, hasProposals: (idea.proposals?.length ?? 0) > 0, hasPlan: !!row.plan, activities: rows, nowMs, job, cloudWorker: isCloudWorkerConfigured(),
     // Before migration 0007 there is no approved-video column: treat a published lesson as approved, as it always was.
     approved: row.final_video_id === undefined ? undefined : row.final_video_id !== null,
   });
