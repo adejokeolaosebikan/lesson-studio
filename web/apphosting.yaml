@@ -22,17 +22,23 @@ env:
     availability: [BUILD, RUNTIME]
 
   - variable: AI_PROVIDER
+    value: openrouter
+  - variable: AI_MODEL
+    value: deepseek/deepseek-v4.1-flash
+  - variable: OPENROUTER_API_KEY
+    secret: openrouter-api-key
+  - variable: IMAGE_PROVIDER
     value: anthropic
+  - variable: VIDEO_JOB
+    value: projects/lesson-studio-found42/locations/us-east4/jobs/lesson-video
   - variable: ANTHROPIC_MODEL
     value: claude-haiku-5-5
   - variable: ANTHROPIC_EFFORT
     value: medium
   - variable: REQUIRE_APPROVAL
-    value: "false"
+    value: "true"
 
   # --- Secret. Create each one with:  firebase apphosting:secrets:set NAME  (it asks you to paste the value) ---
-  - variable: SUPABASE_SERVICE_ROLE_KEY
-    secret: supabase-service-role-key
   - variable: ANTHROPIC_API_KEY
     secret: anthropic-api-key
   # Shared with the video maker, which opens the hidden slide page with it. Make one with: openssl rand -hex 32

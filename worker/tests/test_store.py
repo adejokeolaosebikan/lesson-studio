@@ -163,3 +163,12 @@ def test_insert_video_sends_plan_rev_only_when_known():
     assert bodies[-1]["plan_rev"] == 4
     store.insert_video("L1", "U1", "p.mp4", 10.0, "v", True, 0)  # zero is a real value, not "missing"
     assert bodies[-1]["plan_rev"] == 0
+
+
+def test_a_targeted_claim_cannot_take_an_unrelated_job_when_the_queue_changes():
+    def handler(req):
+        assert req.url.params["id"] == "eq.J2"
+        assert req.url.params["state"] == "eq.queued"
+        return httpx.Response(200, json=[{"id": "J2"}] if req.method == "GET" else [])
+
+    assert make_store(handler).claim_next_job("J2") is None

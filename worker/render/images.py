@@ -23,7 +23,7 @@ class ImageError(ValueError):  # a ValueError, so the worker shows its message t
     pass
 
 
-def inline_images(plan: dict, fetch: Fetch) -> dict:
+def inline_images(plan: dict, fetch: Fetch, *, folder: str) -> dict:
     """A copy of the plan with every stored picture's address replaced by a data address. `fetch(path)` returns the bytes or None."""
     out = copy.deepcopy(plan)
     cache: dict[str, str] = {}
@@ -33,7 +33,7 @@ def inline_images(plan: dict, fetch: Fetch) -> dict:
             if extra.get("type") != "image" or not isinstance(src, str) or not src.startswith(PREFIX):
                 continue
             path = src[len(PREFIX):]
-            if not _PATH.match(path):
+            if not _PATH.fullmatch(path) or not path.startswith(folder):
                 raise ImageError(f"A picture on slide {n} has an address that isn't valid.")
             if path not in cache:
                 data = fetch(path)

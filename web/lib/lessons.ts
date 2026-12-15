@@ -69,14 +69,14 @@ export async function loadLessonStatus(row: LessonRow): Promise<LessonStatusView
   const nowMs = Date.now();
   const idea = row.idea ?? {};
   const view = describeLesson({
-    stage: row.stage, hasProposals: (idea.proposals?.length ?? 0) > 0, hasPlan: !!row.plan, activities: rows, nowMs, job,
+    stage: row.stage, hasProposals: (idea.proposals?.length ?? 0) > 0, hasPlan: !!row.plan, activities: rows, nowMs, job, hosted: Boolean(process.env.VIDEO_JOB),
     // Before migration 0007 there is no approved-video column: treat a published lesson as approved, as it always was.
     approved: row.final_video_id === undefined ? undefined : row.final_video_id !== null,
   });
-  return { ...view, videoRunning: job?.state === "working" || job?.state === "queued", activities: rows, logAvailable: available, moreActivity: more, nowMs };
+  const expired = process.env.VIDEO_JOB && view.now.step === "video" && view.now.kind === "stalled";
+  return { ...view, videoRunning: !expired && (job?.state === "working" || job?.state === "queued"), activities: rows, logAvailable: available, moreActivity: more, nowMs };
 }
 
-/** The lesson's newest finished video with private, one-hour watch and download links, or null. */
 /** A cheap list of a lesson's videos (for counts and out-of-date notes). */
 export async function loadVideoSummaries(lessonId: string): Promise<VideoSummary[]> {
   await connection();

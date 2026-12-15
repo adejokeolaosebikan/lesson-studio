@@ -26,6 +26,10 @@ class FakeStore:
         self._do("get_lesson", lesson_id)
         return self.lesson
 
+    def download_slide_image(self, path):
+        self._do("download_slide_image", path)
+        return b"image"
+
     def get_template(self, template_id):
         self._do("get_template", template_id)
         return getattr(self, "template", None)
@@ -67,7 +71,7 @@ class FakeStore:
 
 
 JOB = {"id": "J1", "lesson_id": "L1", "owner_id": "U1"}
-LESSON = {"id": "L1", "title": "My lesson", "stage": "video", "plan": {"title": "T", "sections": [{"narration": "a"}, {"narration": "b"}]}, "settings": {"voice": "v"}}
+LESSON = {"id": "L1", "owner_id": "U1", "title": "My lesson", "stage": "video", "plan": {"title": "T", "sections": [{"narration": "a"}, {"narration": "b"}]}, "settings": {"voice": "v"}}
 
 
 def fake_render(plan, out_dir, app_url, token, on_progress=None, **_):
@@ -274,7 +278,7 @@ def test_the_loop_backs_off_when_supabase_is_unreachable_and_recovers(tmp_path):
 
 def test_main_refuses_to_start_without_the_secret_key_and_says_where_to_put_it(monkeypatch, capsys, tmp_path):
     monkeypatch.setattr(worker, "load_settings", lambda *a, **k: {"SUPABASE_URL": "https://x", "RENDER_TOKEN": "t"})
-    assert worker.main() == 2
+    assert worker.main([]) == 2
     out = capsys.readouterr().out
     assert "SUPABASE_SERVICE_ROLE_KEY" in out and "worker.env" in out
 
@@ -288,7 +292,7 @@ def test_the_lessons_template_reaches_the_video_maker(tmp_path):
         return fake_render(plan, out_dir, app_url, token, on_progress=on_progress, **kw)
 
     store = FakeStore(lesson={**LESSON, "settings": {"voice": "v", "templateId": "T1"}})
-    store.template = {"id": "T1", "theme": {"name": "Acme", "colors": {"primary": "#1A73E8"}}}
+    store.template = {"id": "T1", "owner_id": "U1", "theme": {"name": "Acme", "colors": {"primary": "#1A73E8"}}}
     assert process_job(store, JOB, app_url="http://x", token="t", work_root=str(tmp_path), render=spy, log=lambda m: None)
     assert seen["plan"]["theme"]["name"] == "Acme"
     assert "get_template" in store.names()
@@ -352,3 +356,43 @@ def test_font_names_match_however_the_browser_spells_them():
     assert all("montserrat" in n for n in names if n.startswith("montserrat"))
     assert "opensans" in _families(["openSans"]).pop()  # the development spelling
     assert not any("opensans" in n for n in _families(["jakarta", "Inter"]))
+
+
+def test_worker_rejects_a_lesson_with_a_different_owner(tmp_path):
+    store = FakeStore({**LESSON, "owner_id": "someone-else"})
+    ok, _ = run(store, tmp=tmp_path)
+    assert not ok
+    assert not any(call[0] == "upload_video" for call in store.calls)
+
+
+def test_missing_activity_log_does_not_undo_a_saved_video(tmp_path):
+    store = FakeStore(LESSON, fail_on={"start_event", "update_event"})
+    ok, _ = run(store, tmp=tmp_path)
+    assert ok
+
+
+def test_cloud_worker_claims_only_the_requested_job_and_exits(monkeypatch, tmp_path):
+    target = "a6346c9e-2ad1-4bd1-9e0c-4248611500ef"
+    monkeypatch.setenv("VIDEO_JOB_ID", target)
+    monkeypatch.setenv("AZURE_SPEECH_KEY", "fixture")
+    monkeypatch.setenv("AZURE_SPEECH_REGION", "test")
+    monkeypatch.setattr(worker, "load_settings", lambda: {
+        "SUPABASE_URL": "https://example.org", "SUPABASE_SERVICE_ROLE_KEY": "fixture",
+        "RENDER_TOKEN": "fixture", "WORK_DIR": str(tmp_path),
+    })
+    calls = []
+    store = FakeStore()
+    monkeypatch.setattr(worker, "SupabaseStore", lambda *args: store)
+    monkeypatch.setattr(store, "claim_next_job", lambda job_id: calls.append(job_id) or JOB)
+    monkeypatch.setattr(worker, "process_job", lambda db, job, **kwargs: job == JOB)
+    assert worker.main(["--once"]) == 0
+    assert calls == [target]
+
+
+def test_narration_is_plain_text_even_if_it_looks_like_markup():
+    from xml.etree import ElementTree
+    from render.azure_voice import speech_markup
+    text = "A & B <break/>"
+    xml = ElementTree.fromstring(speech_markup(text, "en-US-JennyNeural", "+0%"))
+    assert "".join(xml.itertext()) == text
+    assert len(list(xml.iter())) == 3

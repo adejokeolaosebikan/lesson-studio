@@ -107,7 +107,10 @@ export function credential(p: CatalogProvider): string | undefined {
 }
 
 export function configuredProviders() {
-  const list = providers.filter((p) => p.id === "ollama" || credential(p));
+  if (process.env.LOCAL_SQLITE === "1") return [];
+  const list = providers.filter(p => p.id === "ollama"
+    ? process.env.AI_PROVIDER === "ollama" || process.env.NODE_ENV === "development"
+    : credential(p));
   if (
     process.env.AI_PROVIDER === "openai-compatible" &&
     process.env.AI_BASE_URL &&

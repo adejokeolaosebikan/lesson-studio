@@ -7,6 +7,10 @@ type Db = Awaited<ReturnType<typeof createClient>>;
 
 /** Is a video being made (queued or in progress) for this lesson right now? */
 export async function videoBeingMade(supabase: Db, lessonId: string): Promise<boolean> {
+  if (process.env.VIDEO_JOB) {
+    const { data, error } = await supabase.rpc("video_in_progress", { p_lesson: lessonId });
+    return Boolean(error || data);
+  }
   const { data } = await supabase.from("jobs").select("id").eq("lesson_id", lessonId).eq("kind", "video").in("state", ["queued", "working"]).limit(1);
   return Boolean(data?.length);
 }

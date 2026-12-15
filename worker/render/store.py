@@ -46,10 +46,13 @@ class SupabaseStore:
 
     # ---------- jobs ----------
 
-    def claim_next_job(self) -> dict | None:
+    def claim_next_job(self, job_id: str | None = None) -> dict | None:
         """Take the oldest queued video job, or None. The update only succeeds if the job is still queued, so two workers
         can never both take it."""
-        rows = self._call("GET", "/jobs", params={"kind": "eq.video", "state": "eq.queued", "order": "created_at.asc", "limit": "1"}, returning=True)
+        params = {"kind": "eq.video", "state": "eq.queued", "order": "created_at.asc", "limit": "1"}
+        if job_id:
+            params["id"] = f"eq.{job_id}"
+        rows = self._call("GET", "/jobs", params=params, returning=True)
         if not rows:
             return None
         job = rows[0]

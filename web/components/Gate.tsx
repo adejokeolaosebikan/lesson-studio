@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
-import { requireApproval } from "@/lib/config";
+import { activeProfile } from "@/lib/config";
 import { isConfigured } from "@/lib/supabase/env";
 import { getSession } from "@/lib/supabase/server";
 
@@ -20,7 +20,7 @@ export default async function Gate({ children }: { children: ReactNode }) {
       </Note>
     );
   }
-  if (profile.suspended || (requireApproval() && !profile.approved)) redirect("/pending");
+  if (!activeProfile(profile)) redirect("/pending");
   return <>{children}</>;
 }
 

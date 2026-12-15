@@ -8,6 +8,22 @@ Lesson Studio turns a teaching idea into an editable script, a slide deck, and a
 
 ## Quick starts
 
+### Try local drafts with SQLite
+
+With Node 24, run these commands from the repository root.
+
+```sh
+cd web
+npm ci
+npm run dev:local
+```
+
+Open [the local sign-in page](http://127.0.0.1:3100/login) and use `author@example.test` with password `local-only`. Create a lesson, import a skill or plugin folder, add screenshots and approve slides. Expand a reference to inspect its description, keywords and instructions. Only include material you want the writer to read.
+
+The preview runs on loopback with a single demo account and mock writing and image reading. It needs no Docker, cloud account or keys. Drafts and images live in `~/.lesson-studio/drafts.sqlite`. Set `LOCAL_DB=:memory:` to discard the session on exit. Stop with Ctrl+C. No container starts on login or restart.
+
+This development adapter implements only the authoring queries. Do not expose it over a network. Use the connected setup below for real accounts, permissions, paid providers and queued videos.
+
 ### Draft a lesson in the browser
 
 You'll create an account and reach the Slides step with an editable draft. You'll need Node.js 24 with npm and a Supabase project with Auth and Storage available. The [mock writing provider](#writing-models) lets you try the flow without a model API key.
@@ -98,6 +114,8 @@ The [schema migrations](web/supabase/migrations) add the profile signup trigger,
 
 ### Video jobs and rendering
 
+The [hosted setup](deploy/CLOUD-VIDEO.md) launches one Cloud Run execution per request. Apply migration 0011 and configure approved testers, provider secrets and the worker before releasing to main. With `VIDEO_JOB` unset, use the desktop workflow below.
+
 Rendering can take several minutes, so the app sends requests to the Supabase job queue. The worker claims a job and uses Playwright to capture slide states from the app's token-protected `/render/slide` page. It uses `edge-tts` for narration and word timings. Those timings drive slide reveals and captions. FFmpeg encodes the 1080p MP4. The worker uploads the file to private storage and updates the job so the video appears in **Review**.
 
 The [worker notes](worker/README.md) cover the render stages, timing tests, and the limitations of the current speech service.
@@ -171,7 +189,7 @@ The legacy project's anon key. The web app reads it as a fallback when the [publ
 
 #### `REQUIRE_APPROVAL`
 
-Set to `true` to require [account approval](#accounts-and-storage) before a signed-in user can enter the app. Defaults to off.
+Set to `true` to require [account approval](#accounts-and-storage) before a signed-in user can enter the app. Defaults to off locally. The hosted configuration enables approval.
 
 #### `RENDER_TOKEN`
 
@@ -189,6 +207,9 @@ Selects the default writer. Accepts `mock`, `anthropic`, `groq`, `gemini`, `open
 | --- | --- |
 | `AI_MODEL` | Model ID for the OpenAI-compatible defaults. Groq defaults to `openai/gpt-oss-120b`. Set a model ID for the other compatible defaults. |
 | `AI_BASE_URL` | OpenAI-compatible API base URL. Preset providers supply one. Set it for `openai-compatible`. |
+| `OPENROUTER_API_KEY` | Used by the OpenRouter catalog and its default endpoint. Hosted writing uses `deepseek/deepseek-v4.1-flash`. |
+| `IMAGE_PROVIDER` | Set to `anthropic` to analyze screenshots separately from the text writer. Otherwise uses the default provider. |
+| `VIDEO_JOB` | Full Cloud Run job resource name. Omit for desktop polling. |
 | `AI_API_KEY` | Server default API key for an OpenAI-compatible provider. Optional for local Ollama. |
 | `ANTHROPIC_API_KEY` | Server credential required by the Anthropic adapter. |
 | `ANTHROPIC_BASE_URL` | Optional base URL override for the Anthropic SDK. Omit it to use the SDK default. |
@@ -200,6 +221,8 @@ The defaults live in the [provider selector](web/lib/ai/provider.ts) and [Anthro
 ### Worker environment
 
 The [queue worker](#video-jobs-and-rendering) loads shared values from `web/.env.local`, then optional overrides from [worker/.env](worker/.env.example). Values in the home-directory `~/.lesson-studio/worker.env` take precedence over those files. The process environment takes precedence for the queue worker's supported settings.
+
+Set `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION` together in the worker process environment for Azure narration. Cloud jobs require both. Desktop runs without a speech key use Edge speech. Each engine has a separate voice cache.
 
 #### `APP_URL`
 

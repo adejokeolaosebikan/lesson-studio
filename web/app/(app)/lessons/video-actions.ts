@@ -5,11 +5,13 @@ import { logDone } from "@/lib/events";
 import { whyNotEditable } from "@/lib/lesson-guard";
 import { advanceStage, canDeleteVideo } from "@/lib/lesson-steps";
 import { isUuid } from "@/lib/ids";
+import { dispatchVideo } from "@/lib/video-dispatch";
 import { videoRequestMessage } from "@/lib/video-errors";
 import { VOICES } from "@/lib/voices";
 import type { StepKey } from "@/lib/data";
 import type { LessonRow } from "@/lib/lesson-view";
-import { createClient } from "@/lib/supabase/server";
+import { activeProfile } from "@/lib/config";
+import { createClient, getSession } from "@/lib/supabase/server";
 import { DEFAULTS } from "@/lib/timing";
 
 /** Saves the voice and captions choice on the Video step. Returns an error message, or null on success. */
@@ -38,18 +40,26 @@ export async function saveVideoSettings(lessonId: string, voice: string, caption
 
 type FormState = { error?: string } | null;
 
-/**
- * "Make the video": asks the database to queue a job. The database function (request_video) applies the rules, so they
- * hold no matter how this is called: it's your lesson, it's on the Video step, nothing is already running, you're under
- * today's limit. The video maker, a separate program on this PC, picks the job up from there.
- */
 export async function makeVideo(_prev: FormState, fd: FormData): Promise<FormState> {
   const lessonId = String(fd.get("lessonId") ?? "");
   const supabase = await createClient();
-  const { error } = await supabase.rpc("request_video", { p_lesson: lessonId });
+  const { profile } = await getSession();
+  if (!activeProfile(profile)) return { error: "Sign in with an active account to make a video." };
+  const { data: jobId, error } = await supabase.rpc("request_video", { p_lesson: lessonId });
   if (error) {
-    console.error(`[makeVideo] ${error.code} ${error.message}`);
+    if (error.message === "local_only") return { error: "SQLite preview saves drafts only. Use a connected account to render video." };
     return { error: videoRequestMessage(error) };
+  }
+  if (process.env.VIDEO_JOB) {
+    try {
+      await dispatchVideo(process.env.VIDEO_JOB, jobId);
+    } catch (cause) {
+      console.error("[makeVideo] Could not start the renderer", cause instanceof Error ? cause.message : "Unknown error");
+      const release = await supabase.rpc("release_queued_video", { p_job: jobId });
+      revalidatePath(`/lessons/${lessonId}`);
+      if (release.error) return { error: "Couldn't confirm the video request. Check progress before retrying." };
+      if (release.data) return { error: "The video maker couldn't start. Try again in a moment." };
+    }
   }
   await logDone(supabase, lessonId, "video", "Video requested", "Waiting for the video maker to pick it up.");
   revalidatePath(`/lessons/${lessonId}`);

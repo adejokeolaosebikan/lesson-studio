@@ -1,10 +1,11 @@
 r"""The video maker: waits for jobs from the app, makes each video, and reports what it is doing.
 
 Run it with worker\start-worker.bat (or `python -m render.worker`). It keeps running until you close the window.
-The app writes a job when someone clicks "Make the video"; this program picks it up, so nothing happens if it isn't running.
+Cloud Run invokes --once for a single queued VIDEO_JOB_ID and exits.
 """
 from __future__ import annotations
 
+import argparse
 import os
 import sys
 import time
@@ -12,6 +13,7 @@ import traceback
 from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlparse
+from uuid import UUID
 
 from .images import inline_images
 from .pipeline import make_video
@@ -126,14 +128,17 @@ def process_job(
 
     try:
         lesson = store.get_lesson(lesson_id)
-        if not lesson:
+        if not lesson or lesson.get("owner_id") != owner_id:
             return fail("That lesson no longer exists.")
         plan = lesson.get("plan") or {}
         if lesson.get("stage") not in ("video", "review", "published") or not plan.get("sections"):
             return fail("This lesson isn't ready for a video (it needs approved slides).")
 
-        log(f"Making a video for \"{lesson.get('title', lesson_id)}\" ({len(plan['sections'])} slides)")
-        event_id = store.start_event(lesson_id, "video", "Making the video")
+        log(f"Rendering job {job_id} ({len(plan['sections'])} slides)")
+        try:
+            event_id = store.start_event(lesson_id, "video", "Making the video")
+        except StoreError:
+            log("Could not start an activity entry")
         reporter = Reporter(store, job_id, event_id)
         work_dir = os.path.join(work_root, lesson_id)  # per lesson, so recorded voices are reused if the lesson is re-made
 
@@ -142,14 +147,16 @@ def process_job(
         template_id = (lesson.get("settings") or {}).get("templateId")
         if template_id:
             try:
-                theme = (store.get_template(template_id) or {}).get("theme")
+                template = store.get_template(template_id)
+                if template and template.get("owner_id") == owner_id:
+                    theme = template.get("theme")
             except StoreError as e:
                 log(f"  (couldn't read the slide template, using the built-in look: {e})")
 
         video_plan = {"title": plan.get("title") or lesson.get("title") or "", "sections": plan["sections"], "settings": lesson.get("settings") or {}}
         if theme:
             video_plan["theme"] = theme
-        video_plan = inline_images(video_plan, lambda path: store.download_slide_image(path))  # private screenshots become part of the page Chrome draws
+        video_plan = inline_images(video_plan, store.download_slide_image, folder=f"{owner_id}/{lesson_id}/")
         result = render(video_plan, work_dir, app_url, token, on_progress=reporter)
 
         store.update_job(job_id, progress=0.98, message="Saving the video")
@@ -166,7 +173,10 @@ def process_job(
 
         summary = f"Video ready: {result['seconds']} s, {result['bytes'] / 1e6:.1f} MB, voice {result['voice']}, made in {result['took']} s"
         store.update_job(job_id, state="done", progress=1, message=summary, result={"video_id": video_id, "seconds": result["seconds"]})
-        store.update_event(event_id, "done", summary)
+        try:
+            store.update_event(event_id, "done", summary)
+        except StoreError:
+            log("Video saved but the activity log could not be updated")
         log(f"  {summary}")
         for leftover in ("lesson.mp4", "captions.srt"):  # the video is in storage now; keep only the small voice recordings
             try:
@@ -207,7 +217,10 @@ def run_forever(store, *, app_url: str, token: str, work_root: str, poll: float 
             sleep(poll)
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--once", action="store_true", help="Claim only VIDEO_JOB_ID and exit")
+    args = parser.parse_args(argv)
     s = load_settings()
     missing = [k for k in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "RENDER_TOKEN") if not s.get(k)]
     if missing:
@@ -222,8 +235,20 @@ def main() -> int:
     print(f"  Supabase : {urlparse(s['SUPABASE_URL']).hostname}")
     print(f"  App      : {app_url}")
     print(f"  Work dir : {work_root}")
-    print("Waiting for videos to make. Leave this window open. Press Ctrl+C to stop.\n")
     store = SupabaseStore(s["SUPABASE_URL"], s["SUPABASE_SERVICE_ROLE_KEY"])
+    if args.once:
+        job_id = str(UUID(os.environ["VIDEO_JOB_ID"]))
+        job = store.claim_next_job(job_id)
+        if not job:
+            print("Job already claimed or released.")
+            return 0
+        if not os.environ.get("AZURE_SPEECH_KEY") or not os.environ.get("AZURE_SPEECH_REGION"):
+            store.update_job(job_id, state="error", message="Cloud narration is not configured.")
+            return 2
+        ok = process_job(store, job, app_url=app_url, token=s["RENDER_TOKEN"], work_root=work_root)
+        return 0 if ok else 1
+
+    print("Waiting for videos to make. Leave this window open. Press Ctrl+C to stop.\n")
     try:
         run_forever(store, app_url=app_url, token=s["RENDER_TOKEN"], work_root=work_root)
     except KeyboardInterrupt:

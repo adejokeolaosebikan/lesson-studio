@@ -2,12 +2,14 @@
 
 Turns an approved lesson into a narrated 1080p video: slide pictures + a voice + captions + generated background music.
 
+For hosted videos, follow the [Cloud Run release steps](../deploy/CLOUD-VIDEO.md). One execution of `python -m render.worker --once` handles only the supplied `VIDEO_JOB_ID`. The desktop poller below is for a separate queue or a deployment with cloud dispatch disabled.
+
 ## How it works, in order
 
 1. **Pictures.** The web app has a hidden page (`/render/slide`) that draws any slide. `render/shots.py` opens it in Chrome and
    photographs each slide state at 4K. Cards that appear one at a time get one photo per step.
    *Why this way:* the video then looks exactly like the slides the user approved, because it is the same drawing code.
-2. **Voice.** `render/voice.py` records each slide's narration with `edge-tts` and keeps the time of every word.
+2. **Voice.** `render/voice.py` records each slide's narration with Azure Speech on the hosted worker or `edge-tts` by default on desktop and keeps the time of every word.
    *Why word times:* they decide when a card appears (just before the voice says it) and which word is highlighted in the captions.
 3. **Timeline.** `render/timeline.py` does the arithmetic: when each slide starts and ends, when each card appears, the captions.
    It has no I/O, so it is easy to test.

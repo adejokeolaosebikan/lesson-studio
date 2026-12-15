@@ -12,9 +12,11 @@ const PUBLIC_PATHS = ["/login", "/signup", "/auth", "/render", "/privacy", "/ter
 export async function updateSession(request: NextRequest) {
   // The worker's slide page: a plain 404 unless the token is right. Checked here, before the page starts streaming,
   // so a bad token gets a real 404 status instead of a 200 that merely shows "not found".
-  if (request.nextUrl.pathname.startsWith("/render") && !isValidRenderToken(request.nextUrl.searchParams.get("token"))) {
+  if (request.nextUrl.pathname.startsWith("/render") && !isValidRenderToken(request.headers.get("x-render-token") ?? request.nextUrl.searchParams.get("token"))) {
     return new NextResponse(null, { status: 404 });
   }
+
+  if (["/privacy", "/terms", "/render/slide"].includes(request.nextUrl.pathname)) return NextResponse.next();
 
   // Until the keys are pasted into .env.local, let everything through so the page can show a setup note.
   if (!isConfigured()) return NextResponse.next({ request });
@@ -38,6 +40,7 @@ export async function updateSession(request: NextRequest) {
   const isPublic = PUBLIC_PATHS.some((p) => path === p || path.startsWith(p + "/"));
 
   if (!signedIn && !isPublic) {
+    if (path.startsWith("/api/")) return NextResponse.json({ error: "Sign in again to continue." }, { status: 401 });
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";

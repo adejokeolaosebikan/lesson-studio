@@ -1,9 +1,4 @@
-"""The narration: one audio file per slide, with the time of every word (needed for captions and for card reveals).
-
-Uses edge-tts, which talks to Microsoft's free read-aloud service. That is an unofficial service: fine for private testing,
-but not something to build a public product on. Everything that touches it is in this file, so swapping in Azure Speech
-later means rewriting `_speak` only.
-"""
+"""Per-slide narration and word timings for captions and card reveals."""
 from __future__ import annotations
 
 import asyncio
@@ -13,6 +8,9 @@ import re
 import subprocess
 import time
 from collections.abc import Callable
+from pathlib import Path
+
+from . import azure_voice
 
 import edge_tts
 import imageio_ffmpeg
@@ -33,6 +31,10 @@ async def _speak(text: str, voice: str, rate: str, path: str) -> list[dict]:
     return words
 
 
+def engine() -> str:
+    return "azure" if os.environ.get("AZURE_SPEECH_KEY") else "edge"
+
+
 def cached(text: str, voice: str, rate: str, path: str) -> list[dict] | None:
     """The word timings saved beside a recording of exactly this text, voice and rate, or None.
 
@@ -41,7 +43,7 @@ def cached(text: str, voice: str, rate: str, path: str) -> list[dict] | None:
     try:
         with open(path + ".json", encoding="utf-8") as f:
             c = json.load(f)
-        if c["text"] == text and c["voice"] == voice and c["rate"] == rate and os.path.getsize(path) > 0:
+        if c.get("engine", "edge") == engine() and c["text"] == text and c["voice"] == voice and c["rate"] == rate and os.path.getsize(path) > 0:
             return c["words"]
     except (OSError, ValueError, KeyError):
         pass
@@ -71,11 +73,15 @@ def speak_all(
                     continue
                 for attempt in range(tries):
                     try:
-                        words = asyncio.run(_speak(text, v, rate, path))
+                        Path(path + ".json").unlink(missing_ok=True)
+                        if engine() == "azure":
+                            words = azure_voice.record(text, v, rate, path)
+                        else:
+                            words = asyncio.run(_speak(text, v, rate, path))
                         if os.path.getsize(path) > 0 and words:
                             timings.append(words)
                             with open(path + ".json", "w", encoding="utf-8") as f:
-                                json.dump({"text": text, "voice": v, "rate": rate, "words": words}, f)
+                                json.dump({"engine": engine(), "text": text, "voice": v, "rate": rate, "words": words}, f)
                             break
                     except Exception as e:  # the service sometimes drops a request; retry, then give up on this voice
                         last = e
