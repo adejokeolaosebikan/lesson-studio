@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { cloudJobName, isCloudWorkerConfigured, startVideoJob } from "./cloud-job";
 
@@ -20,17 +21,17 @@ function fakeFetch(opts: { tokenStatus?: number; runStatus?: number; throwOn?: "
 }
 
 describe("the cloud job setting", () => {
-  it("is off when CLOUD_RUN_JOB is missing or blank", () => {
+  it("is off when VIDEO_WORKER_JOB is missing or blank", () => {
     expect(cloudJobName({})).toBeNull();
-    expect(cloudJobName({ CLOUD_RUN_JOB: "   " })).toBeNull();
+    expect(cloudJobName({ VIDEO_WORKER_JOB: "   " })).toBeNull();
     expect(isCloudWorkerConfigured({})).toBe(false);
   });
 
   it("is on only for a well-formed job name", () => {
-    expect(cloudJobName({ CLOUD_RUN_JOB: JOB })).toBe(JOB);
-    expect(isCloudWorkerConfigured({ CLOUD_RUN_JOB: ` ${JOB} ` })).toBe(true);
+    expect(cloudJobName({ VIDEO_WORKER_JOB: JOB })).toBe(JOB);
+    expect(isCloudWorkerConfigured({ VIDEO_WORKER_JOB: ` ${JOB} ` })).toBe(true);
     for (const bad of ["lesson-worker", "projects/x/jobs/y", "https://evil.example/projects/p/locations/l/jobs/j", `${JOB}/../x`, `${JOB}?x=1`]) {
-      expect(cloudJobName({ CLOUD_RUN_JOB: bad })).toBeNull();
+      expect(cloudJobName({ VIDEO_WORKER_JOB: bad })).toBeNull();
     }
   });
 });
@@ -44,7 +45,7 @@ describe("starting the cloud job", () => {
 
   it("gets the site's own token, then asks Google to run the job", async () => {
     const { fn, calls } = fakeFetch();
-    expect(await startVideoJob({ fetchImpl: fn, env: { CLOUD_RUN_JOB: JOB } })).toEqual({ started: true });
+    expect(await startVideoJob({ fetchImpl: fn, env: { VIDEO_WORKER_JOB: JOB } })).toEqual({ started: true });
     expect(calls[0].url).toBe("http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token");
     expect((calls[0].init?.headers as Record<string, string>)["Metadata-Flavor"]).toBe("Google");
     expect(calls[1].url).toBe(`https://run.googleapis.com/v2/${JOB}:run`);
@@ -54,7 +55,7 @@ describe("starting the cloud job", () => {
 
   it("reports a refusal from Google without throwing, and never includes the token", async () => {
     const { fn } = fakeFetch({ runStatus: 403 });
-    const r = await startVideoJob({ fetchImpl: fn, env: { CLOUD_RUN_JOB: JOB } });
+    const r = await startVideoJob({ fetchImpl: fn, env: { VIDEO_WORKER_JOB: JOB } });
     expect(r).toMatchObject({ started: false, reason: "error" });
     expect(JSON.stringify(r)).toContain("403");
     expect(JSON.stringify(r)).not.toContain("tok-123");
@@ -62,13 +63,28 @@ describe("starting the cloud job", () => {
 
   it("reports a missing login token without throwing", async () => {
     for (const opts of [{ throwOn: "token" as const }, { tokenStatus: 404 }]) {
-      const r = await startVideoJob({ fetchImpl: fakeFetch(opts).fn, env: { CLOUD_RUN_JOB: JOB } });
+      const r = await startVideoJob({ fetchImpl: fakeFetch(opts).fn, env: { VIDEO_WORKER_JOB: JOB } });
       expect(r).toMatchObject({ started: false, reason: "error" });
     }
   });
 
   it("reports a network failure while starting the job without throwing", async () => {
-    const r = await startVideoJob({ fetchImpl: fakeFetch({ throwOn: "run" }).fn, env: { CLOUD_RUN_JOB: JOB } });
+    const r = await startVideoJob({ fetchImpl: fakeFetch({ throwOn: "run" }).fn, env: { VIDEO_WORKER_JOB: JOB } });
     expect(r).toMatchObject({ started: false, reason: "error" });
+  });
+});
+
+describe("apphosting.yaml", () => {
+  // Google rejects a rollout that sets any of these (the first cloud rollout failed this way), and only finds out when deploying.
+  const RESERVED = ["K_SERVICE", "K_REVISION", "K_CONFIGURATION", "PORT", "CLOUD_RUN_JOB", "CLOUD_RUN_EXECUTION", "CLOUD_RUN_TASK_INDEX", "CLOUD_RUN_TASK_ATTEMPT", "CLOUD_RUN_TASK_COUNT"];
+  const names = [...readFileSync("apphosting.yaml", "utf8").matchAll(/^\s*-\s*variable:\s*(\S+)/gm)].map((m) => m[1]);
+
+  it("sets no variable name that Google Cloud reserves", () => {
+    expect(names.length).toBeGreaterThan(3);
+    expect(names.filter((n) => RESERVED.includes(n))).toEqual([]);
+  });
+
+  it("sets the video maker job under the name the code reads", () => {
+    expect(names).toContain("VIDEO_WORKER_JOB");
   });
 });

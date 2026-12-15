@@ -4,17 +4,19 @@
 // can ask the metadata server for its own short-lived login token: no key is stored anywhere. Its service account needs
 // the "Cloud Run Invoker" role on this one job.
 //
-// Safe by design: with CLOUD_RUN_JOB unset nothing happens (the PC video maker keeps working), and nothing here throws,
+// Safe by design: with VIDEO_WORKER_JOB unset nothing happens (the PC video maker keeps working), and nothing here throws,
 // because failing to start the job must never stop a video from being queued. A queued video simply waits for the next run.
 
 const METADATA_TOKEN_URL = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token";
+// The setting is not called CLOUD_RUN_JOB: Google reserves that name (and K_SERVICE, PORT, CLOUD_RUN_EXECUTION ...) and rejects a
+// deploy that sets it. Learned the hard way on the first rollout.
 const JOB_NAME = /^projects\/[a-z][a-z0-9-]{4,}\/locations\/[a-z0-9-]+\/jobs\/[a-z][a-z0-9-]*$/;
 
 type Env = Record<string, string | undefined>;
 
 /** The job's full name (`projects/<project>/locations/<region>/jobs/<job>`), or null when it isn't set up or is malformed. */
 export function cloudJobName(env: Env = process.env): string | null {
-  const name = env.CLOUD_RUN_JOB?.trim();
+  const name = env.VIDEO_WORKER_JOB?.trim();
   return name && JOB_NAME.test(name) ? name : null;
 }
 
