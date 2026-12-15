@@ -9,7 +9,7 @@ import { logDone, seconds, startActivity } from "@/lib/events";
 import { checkClaims, getProvider, proposeIdeas, writePlan } from "@/lib/ai/provider";
 import { normalizePlan, type Plan, type Proposal } from "@/lib/ai/prompts";
 import type { IdeaState, LessonRow } from "@/lib/lesson-view";
-import { approvalProblems } from "@/lib/outline";
+import { approvalProblems, editedPlan } from "@/lib/outline";
 import { MAX_SOURCES } from "@/lib/references";
 import { roomForShot } from "@/lib/shots";
 import { checkGrounding } from "@/lib/grounding";
@@ -330,7 +330,7 @@ export async function savePlan(lessonId: string, draft: unknown): Promise<FormSt
 
   const { error } = await supabase
     .from("lessons")
-    .update({ title: plan.title, plan: { ...plan, rev: row.plan.rev ?? 1, approved: row.plan.approved ?? false } })
+    .update({ title: plan.title, plan: editedPlan(plan, row.plan) })
     .eq("id", row.id);
   if (error) {
     console.error(`[savePlan] ${error.code} ${error.message}`);
@@ -354,7 +354,7 @@ export async function approveOutline(_prev: FormState, fd: FormData): Promise<Fo
 
   const { error } = await supabase
     .from("lessons")
-    .update({ title: plan.title, stage: advanceStage(row.stage, "slides"), plan: { ...plan, rev: row.plan?.rev ?? 1, approved: true } })
+    .update({ title: plan.title, stage: advanceStage(row.stage, "slides"), plan: editedPlan(plan, row.plan, true) })
     .eq("id", row.id);
   if (error) {
     console.error(`[approveOutline] ${error.code} ${error.message}`);
