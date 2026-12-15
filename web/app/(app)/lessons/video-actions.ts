@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { isCloudWorkerConfigured, startVideoJob } from "@/lib/cloud-job";
 import { logDone } from "@/lib/events";
 import { whyNotEditable } from "@/lib/lesson-guard";
 import { advanceStage, canDeleteVideo } from "@/lib/lesson-steps";
@@ -41,7 +42,7 @@ type FormState = { error?: string } | null;
 /**
  * "Make the video": asks the database to queue a job. The database function (request_video) applies the rules, so they
  * hold no matter how this is called: it's your lesson, it's on the Video step, nothing is already running, you're under
- * today's limit. The video maker, a separate program on this PC, picks the job up from there.
+ * today's limit. The video maker picks the job up from there: in the cloud (started right here, see lib/cloud-job.ts) or, if that isn't set up, a program on a PC.
  */
 export async function makeVideo(_prev: FormState, fd: FormData): Promise<FormState> {
   const lessonId = String(fd.get("lessonId") ?? "");
@@ -51,7 +52,14 @@ export async function makeVideo(_prev: FormState, fd: FormData): Promise<FormSta
     console.error(`[makeVideo] ${error.code} ${error.message}`);
     return { error: videoRequestMessage(error) };
   }
-  await logDone(supabase, lessonId, "video", "Video requested", "Waiting for the video maker to pick it up.");
+  // In the cloud the video maker only runs when asked. If starting it fails the video stays queued, and the next run (or the
+  // PC video maker) picks it up, so this never fails the request.
+  const cloud = isCloudWorkerConfigured();
+  if (cloud) {
+    const started = await startVideoJob();
+    if (!started.started && started.reason === "error") console.error(`[makeVideo] couldn't start the cloud video maker: ${started.detail}`);
+  }
+  await logDone(supabase, lessonId, "video", "Video requested", cloud ? "Starting the video maker in the cloud." : "Waiting for the video maker to pick it up.");
   revalidatePath(`/lessons/${lessonId}`);
   return null;
 }
