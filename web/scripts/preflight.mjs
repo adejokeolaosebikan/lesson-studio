@@ -16,7 +16,6 @@ if (worker.APP_URL !== "http://127.0.0.1:3000") throw Error("The worker must poi
 if ((web.AI_PROVIDER === "openrouter" || web.IMAGE_PROVIDER === "openrouter") && !web.OPENROUTER_API_KEY)
   throw Error("Set OPENROUTER_API_KEY.");
 if (web.AI_PROVIDER === "openrouter" && !web.AI_MODEL) throw Error("Choose an AI_MODEL.");
-if (!!worker.AZURE_SPEECH_KEY !== !!worker.AZURE_SPEECH_REGION) throw Error("Set both Azure Speech options or omit both.");
 if (!!web.GOOGLE_CLIENT_ID !== !!web.GOOGLE_CLIENT_SECRET) throw Error("Set both Google sign-in options or omit both.");
 const db = new DatabaseSync(":memory:");
 db.exec(readFileSync("lib/sqlite/schema.sql", "utf8"));

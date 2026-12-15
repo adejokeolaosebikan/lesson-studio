@@ -72,8 +72,7 @@ for (let i = 0; !stopping; i++) {
     "SYSTEMROOT",
     "CAPTION_FONT",
     "PLAYWRIGHT_BROWSERS_PATH",
-    "AZURE_SPEECH_KEY",
-    "AZURE_SPEECH_REGION",
+    "KOKORO_MODEL_DIR",
   ]) {
     if (env[name]) workerEnv[name] = env[name];
   }
