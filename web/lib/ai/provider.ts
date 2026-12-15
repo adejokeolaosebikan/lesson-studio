@@ -177,7 +177,7 @@ export async function writePlan(ai: AIProvider, input: PlanPromptInput, trace?: 
 
   if (!scriptFits(plan.sections, input.settings)) {
     if (trace) { trace.fitted = true; trace.calls++; }
-    plan = { ...plan, sections: applyFit(plan.sections, await ai.json({ kind: "fit", sections: plan.sections, prompt: fitPrompt(plan.sections, input.settings) })) };
+    plan = { ...plan, sections: applyFit(plan.sections, await ai.json({ kind: "fit", sections: plan.sections, prompt: fitPrompt(plan.sections, input.settings, input.sources) })) };
   }
   plan = clampPlan(plan);
   if (trace) trace.finalProblems = planProblems(plan, input.settings);
