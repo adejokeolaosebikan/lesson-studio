@@ -1,12 +1,14 @@
 r"""The video maker: waits for jobs from the app, makes each video, and reports what it is doing.
 
 Run it with worker\start-worker.bat (or `python -m render.worker`). It keeps running until you close the window.
+With `--once` (used by the cloud job) it makes the waiting videos and then exits.
 The app writes a job when someone clicks "Make the video"; this program picks it up, so nothing happens if it isn't running.
 """
 from __future__ import annotations
 
 import os
 import sys
+import threading
 import time
 import traceback
 from collections.abc import Callable
@@ -19,6 +21,8 @@ from .store import StoreError, SupabaseStore
 
 POLL_SECONDS = 3
 STALE_JOB_SECONDS = 120
+HEARTBEAT_SECONDS = 30  # how often a running job says "still alive", so a long render is never mistaken for a stopped one
+CLAIM_ATTEMPTS = 3  # run-once mode: tries to reach the job queue before giving up
 REPORT_EVERY = 2.0  # seconds between progress updates, so the database isn't hammered 30 times a second
 
 
@@ -108,11 +112,50 @@ class Reporter:
             print(f"  (couldn't report progress: {e})")
 
 
+class Heartbeat:
+    """Touches the job every few seconds while a video is being made, from a background thread.
+
+    Drawing frames can go quiet for minutes. Without this, a second video maker starting up would see a job that has not
+    changed for STALE_JOB_SECONDS, assume the first one died, and mark it failed while it is still working."""
+
+    def __init__(self, store, job_id: str, every: float = HEARTBEAT_SECONDS):
+        self.store, self.job_id, self.every = store, job_id, every
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, name="job-heartbeat", daemon=True)
+
+    def _run(self) -> None:
+        while not self._stop.wait(self.every):
+            try:
+                self.store.update_job(self.job_id)  # no fields: it only refreshes the job's updated_at
+            except StoreError:
+                pass  # a missed beat is fine; the next one may get through, and it must never stop the video
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread.is_alive():
+            self._thread.join(timeout=5)
+
+    def alive(self) -> bool:
+        return self._thread.is_alive()
+
+
 def process_job(
     store, job: dict, *, app_url: str, token: str, work_root: str,
-    render: Callable[..., dict] = make_video, log: Callable[[str], None] = print,
+    render: Callable[..., dict] = make_video, log: Callable[[str], None] = print, heartbeat_every: float = HEARTBEAT_SECONDS,
 ) -> bool:
     """Makes one video. Returns True if it finished. Never raises: a failure is recorded on the job and the log."""
+    beat = Heartbeat(store, job["id"], heartbeat_every)
+    beat.start()
+    try:
+        return _process_job(store, job, app_url=app_url, token=token, work_root=work_root, render=render, log=log)
+    finally:
+        beat.stop()
+
+
+def _process_job(store, job: dict, *, app_url: str, token: str, work_root: str, render: Callable[..., dict], log: Callable[[str], None]) -> bool:
     job_id, lesson_id, owner_id = job["id"], job["lesson_id"], job["owner_id"]
     event_id: str | None = None
 
@@ -207,7 +250,40 @@ def run_forever(store, *, app_url: str, token: str, work_root: str, poll: float 
             sleep(poll)
 
 
-def main() -> int:
+def run_once(store, *, app_url: str, token: str, work_root: str, sleep: Callable[[float], None] = time.sleep,
+             log: Callable[[str], None] = print, render: Callable[..., dict] = make_video) -> int:
+    """For the cloud job: make every video that is waiting, then stop. Returns 0 when the queue was cleared, 1 if Supabase
+    could not be reached. Nothing here waits for new work, because the cloud bills for every second the job runs."""
+    try:
+        stale = store.fail_stale_jobs(STALE_JOB_SECONDS)
+        if stale:
+            log(f"Marked {stale} interrupted job(s) from an earlier run as failed.")
+    except StoreError as e:
+        log(f"Couldn't check for interrupted jobs: {e}")
+
+    made, failures = 0, 0
+    while True:
+        try:
+            job = store.claim_next_job()
+            failures = 0
+        except StoreError as e:
+            failures += 1
+            if failures >= CLAIM_ATTEMPTS:
+                log(f"Can't reach Supabase ({e}). Giving up; the waiting videos will be picked up by the next run.")
+                return 1
+            log(f"Can't reach Supabase ({e}). Trying again shortly.")
+            sleep(5 * failures)
+            continue
+        if not job:
+            break
+        process_job(store, job, app_url=app_url, token=token, work_root=work_root, render=render, log=log)
+        made += 1
+    log(f"Processed {made} video(s). Nothing else is waiting.")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    once = "--once" in (sys.argv[1:] if argv is None else argv)
     s = load_settings()
     missing = [k for k in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "RENDER_TOKEN") if not s.get(k)]
     if missing:
@@ -222,8 +298,11 @@ def main() -> int:
     print(f"  Supabase : {urlparse(s['SUPABASE_URL']).hostname}")
     print(f"  App      : {app_url}")
     print(f"  Work dir : {work_root}")
-    print("Waiting for videos to make. Leave this window open. Press Ctrl+C to stop.\n")
     store = SupabaseStore(s["SUPABASE_URL"], s["SUPABASE_SERVICE_ROLE_KEY"])
+    if once:
+        print("Making the videos that are waiting, then stopping.\n")
+        return run_once(store, app_url=app_url, token=s["RENDER_TOKEN"], work_root=work_root)
+    print("Waiting for videos to make. Leave this window open. Press Ctrl+C to stop.\n")
     try:
         run_forever(store, app_url=app_url, token=s["RENDER_TOKEN"], work_root=work_root)
     except KeyboardInterrupt:

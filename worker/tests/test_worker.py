@@ -1,10 +1,12 @@
 import os
+import threading
+import time
 
 import pytest
 
 from render import worker
 from render.store import StoreError
-from render.worker import Reporter, friendly_error, load_settings, parse_env, process_job, run_forever
+from render.worker import Heartbeat, Reporter, friendly_error, load_settings, parse_env, process_job, run_forever, run_once
 
 
 class FakeStore:
@@ -352,3 +354,134 @@ def test_font_names_match_however_the_browser_spells_them():
     assert all("montserrat" in n for n in names if n.startswith("montserrat"))
     assert "opensans" in _families(["openSans"]).pop()  # the development spelling
     assert not any("opensans" in n for n in _families(["jakarta", "Inter"]))
+
+
+# ---------- run once (the cloud job): do what is waiting, then stop ----------
+
+JOB2 = {"id": "J2", "lesson_id": "L1", "owner_id": "U1"}
+
+
+def once(store, render=fake_render, tmp=".", sleep=lambda s: None):
+    logs: list[str] = []
+    code = run_once(store, app_url="http://app", token="t", work_root=str(tmp), log=logs.append, render=render, sleep=sleep)
+    return code, logs
+
+
+def test_run_once_makes_every_waiting_video_then_stops_without_waiting(tmp_path):
+    store = FakeStore(LESSON, jobs=[JOB, JOB2])
+    code, logs = once(store, tmp=tmp_path)
+    assert code == 0
+    assert store.names().count("insert_video") == 2
+    assert store.names()[0] == "fail_stale_jobs"
+    assert any("2 video" in line for line in logs)
+
+
+def test_run_once_with_nothing_waiting_exits_cleanly(tmp_path):
+    store = FakeStore(LESSON)
+    code, logs = once(store, tmp=tmp_path)
+    assert code == 0
+    assert "insert_video" not in store.names()
+    assert any("0 video" in line for line in logs)
+
+
+def test_one_failed_video_does_not_stop_the_next_one(tmp_path):
+    calls = []
+
+    def flaky_render(plan, out_dir, app_url, token, on_progress=None, **kw):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("boom")
+        return fake_render(plan, out_dir, app_url, token, on_progress, **kw)
+
+    store = FakeStore(LESSON, jobs=[JOB, JOB2])
+    code, _ = once(store, render=flaky_render, tmp=tmp_path)
+    assert code == 0 and len(calls) == 2
+    assert store.names().count("insert_video") == 1
+
+
+def test_run_once_recovers_from_a_short_outage(tmp_path):
+    class Flaky(FakeStore):
+        n = 0
+
+        def claim_next_job(self):
+            Flaky.n += 1
+            if Flaky.n <= 2:
+                raise StoreError("offline")
+            return super().claim_next_job()
+
+    sleeps = []
+    code, logs = once(Flaky(LESSON, jobs=[JOB]), tmp=tmp_path, sleep=sleeps.append)
+    assert code == 0 and len(sleeps) == 2
+
+
+def test_run_once_gives_up_with_an_error_code_when_supabase_stays_unreachable(tmp_path):
+    class Down(FakeStore):
+        def claim_next_job(self):
+            raise StoreError("offline")
+
+    sleeps = []
+    code, logs = once(Down(), tmp=tmp_path, sleep=sleeps.append)
+    assert code == 1
+    assert len(sleeps) == 2  # tried three times in all, waiting between
+    assert any("giving up" in line.lower() for line in logs)
+
+
+def test_main_once_runs_the_queue_and_returns_without_looping(monkeypatch, tmp_path):
+    monkeypatch.setattr(worker, "load_settings", lambda *a, **k: {
+        "SUPABASE_URL": "https://x", "SUPABASE_SERVICE_ROLE_KEY": "k", "RENDER_TOKEN": "t", "WORK_DIR": str(tmp_path)})
+    monkeypatch.setattr(worker, "SupabaseStore", lambda *a, **k: FakeStore(LESSON))
+    assert worker.main(["--once"]) == 0
+
+
+def test_main_once_still_refuses_without_the_secret_key(monkeypatch, capsys):
+    monkeypatch.setattr(worker, "load_settings", lambda *a, **k: {"SUPABASE_URL": "https://x", "RENDER_TOKEN": "t"})
+    assert worker.main(["--once"]) == 2
+
+
+# ---------- heartbeat: a long render must not look like a stopped one ----------
+
+def wait_for(condition, seconds=3.0):
+    end = time.time() + seconds
+    while time.time() < end:
+        if condition():
+            return True
+        time.sleep(0.01)
+    return condition()
+
+
+def test_the_heartbeat_touches_the_job_while_running_and_stops_when_told():
+    store = FakeStore()
+    beat = Heartbeat(store, "J1", every=0.01)
+    beat.start()
+    assert wait_for(lambda: store.names().count("update_job") >= 2)
+    beat.stop()
+    seen = len(store.calls)
+    time.sleep(0.08)
+    assert len(store.calls) == seen  # nothing after stop
+
+
+def test_a_failed_heartbeat_never_stops_the_video(tmp_path):
+    store = FakeStore(LESSON, fail_on={"update_job"})
+    beat = Heartbeat(store, "J1", every=0.01)
+    beat.start()
+    assert wait_for(lambda: store.names().count("update_job") >= 2)  # kept trying despite the errors
+    beat.stop()
+    assert not beat.alive()
+
+
+def test_a_slow_render_keeps_the_job_alive_with_plain_touches(tmp_path):
+    def slow_render(plan, out_dir, app_url, token, on_progress=None, **kw):
+        time.sleep(0.2)
+        return fake_render(plan, out_dir, app_url, token, None, **kw)
+
+    store = FakeStore(LESSON)
+    ok = process_job(store, JOB, app_url="a", token="t", work_root=str(tmp_path), render=slow_render, log=lambda m: None, heartbeat_every=0.02)
+    assert ok
+    touches = [c for c in store.calls if c == ("update_job", None, None, None)]
+    assert len(touches) >= 2
+
+
+def test_no_heartbeat_thread_is_left_behind_after_a_job(tmp_path):
+    before = threading.active_count()
+    run(FakeStore(LESSON), tmp=tmp_path)
+    assert threading.active_count() == before
