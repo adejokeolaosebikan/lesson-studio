@@ -121,7 +121,12 @@ def split_ranges(total: int, parts: int) -> list[tuple[int, int]]:
 
 
 def default_workers() -> int:
-    """How many chunks to draw at once: leave a couple of cores for the encoder, the voice service and the user's PC."""
+    """How many chunks to draw at once: leave a couple of cores for the encoder, the voice service and the user's PC.
+
+    RENDER_WORKERS overrides it. On a small server with nothing else running (2 cores), the default of 1 leaves a core idle."""
+    forced = os.environ.get("RENDER_WORKERS", "").strip()
+    if forced.isdigit() and int(forced) >= 1:
+        return min(int(forced), 6)
     return max(1, min(6, (os.cpu_count() or 2) - 2))
 
 
