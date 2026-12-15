@@ -23,16 +23,16 @@ export default function PrivacyPage() {
       <h2>What we do with it</h2>
       <ul>
         <li>Sign you in and show you your own lessons.</li>
-        <li>Write and illustrate your lessons. Your topic, references and draft go to the writing provider selected in Profile or the default model (DeepSeek through OpenRouter). The default model also checks lesson claims against your sources. We send screenshots and related notes to Anthropic to suggest descriptions and where to point.</li>
-        <li>Turn the script into a spoken voice-over. Microsoft Azure Speech generates the audio for hosted videos. The desktop worker can also use Microsoft Edge speech.</li>
+        <li>Write and illustrate your lessons. Your topic, references and draft go to the writing provider selected in Profile or the default model (DeepSeek through OpenRouter). The default model also checks lesson claims against your sources. We send screenshots and related notes to the configured image provider (Claude through OpenRouter in the team setup) to suggest descriptions and where to point.</li>
+        <li>Turn the script into a spoken voice-over. Microsoft Edge Speech generates narration by default. A server configured for Azure Speech sends the script there instead.</li>
         <li>Keep the service running and safe.</li>
       </ul>
       <p>We do not sell your data and we do not use it for advertising.</p>
 
       <h2>Where it is kept</h2>
       <p>
-        Account details, lessons and files are stored with Supabase (database, sign-in and file storage). The website runs on Google Cloud
-        (Firebase App Hosting). These providers process data on our behalf. A video worker on Google Cloud or a team computer renders your slides and uploads the video to private storage.
+        The computer running Lesson Studio stores account details, lessons and screenshots in SQLite.
+        It renders videos locally and saves the videos and narration files in a private directory.
       </p>
 
       <h2>How long we keep it</h2>

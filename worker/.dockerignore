@@ -1,5 +1,0 @@
-*
-!requirements.txt
-!render/
-!render/*.py
-render/__pycache__/

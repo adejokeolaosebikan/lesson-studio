@@ -1,6 +1,6 @@
 """Pictures on slides (screenshots a person added).
 
-They live in a private storage bucket and the app shows them at /api/slide-image/<user>/<lesson>/<file>, which needs the
+They live in the Studio database and the app shows them at /api/slide-image/<user>/<lesson>/<file>, which needs the
 person's login. Chrome in the video maker isn't logged in as anyone, so before the slides are photographed each of these
 addresses is replaced with the picture's own data. A picture that can't be loaded stops the video with a clear message:
 a slide with a broken-image icon in it would be worse than no video.

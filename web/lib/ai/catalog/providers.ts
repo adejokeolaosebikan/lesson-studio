@@ -107,7 +107,6 @@ export function credential(p: CatalogProvider): string | undefined {
 }
 
 export function configuredProviders() {
-  if (process.env.LOCAL_SQLITE === "1") return [];
   const list = providers.filter(p => p.id === "ollama"
     ? process.env.AI_PROVIDER === "ollama" || process.env.NODE_ENV === "development"
     : credential(p));

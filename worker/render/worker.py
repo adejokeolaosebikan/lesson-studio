@@ -1,8 +1,4 @@
-r"""The video maker: waits for jobs from the app, makes each video, and reports what it is doing.
-
-Run it with worker\start-worker.bat (or `python -m render.worker`). It keeps running until you close the window.
-Cloud Run invokes --once for a single queued VIDEO_JOB_ID and exits.
-"""
+"""Make videos for the local Studio queue."""
 from __future__ import annotations
 
 import argparse
@@ -12,60 +8,18 @@ import time
 import traceback
 from collections.abc import Callable
 from pathlib import Path
-from urllib.parse import urlparse
 from uuid import UUID
 
 from .images import inline_images
 from .pipeline import make_video
-from .store import StoreError, SupabaseStore
+from .store import StoreError, SQLiteStore
 
-POLL_SECONDS = 3
-STALE_JOB_SECONDS = 120
+POLL_SECONDS = 1
+STALE_JOB_SECONDS = 20 * 60
 REPORT_EVERY = 2.0  # seconds between progress updates, so the database isn't hammered 30 times a second
 
 
 # ---------- settings ----------
-
-def parse_env(text: str) -> dict[str, str]:
-    """KEY=VALUE lines. Blank lines and # comments are ignored; surrounding spaces and quotes are trimmed."""
-    out: dict[str, str] = {}
-    for line in text.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, _, value = line.partition("=")
-        out[key.strip()] = value.strip().strip('"').strip("'")
-    return out
-
-
-SECRET_FILE_NAME = "worker.env"
-
-
-def secret_file(home: Path | None = None) -> Path:
-    """Where the powerful service key is kept: a plain folder in the user's profile, NOT in OneDrive (which uploads files)."""
-    return (home or Path.home()) / ".lesson-studio" / SECRET_FILE_NAME
-
-
-def load_settings(root: Path | None = None, home: Path | None = None) -> dict[str, str]:
-    """Settings, later sources winning: the app's web/.env.local (only the two non-secret values it shares),
-    worker/.env (optional, for non-secrets), the secret file in the user's profile, then real environment variables."""
-    root = root or Path(__file__).resolve().parents[1]
-    settings: dict[str, str] = {}
-    web = root.parent / "web" / ".env.local"
-    if web.exists():
-        shared = parse_env(web.read_text(encoding="utf-8"))
-        if shared.get("NEXT_PUBLIC_SUPABASE_URL"):
-            settings["SUPABASE_URL"] = shared["NEXT_PUBLIC_SUPABASE_URL"]
-        if shared.get("RENDER_TOKEN"):
-            settings["RENDER_TOKEN"] = shared["RENDER_TOKEN"]
-    for path in (root / ".env", secret_file(home)):
-        if path.exists():
-            settings.update({k: v for k, v in parse_env(path.read_text(encoding="utf-8")).items() if v})
-    for k in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "RENDER_TOKEN", "APP_URL", "WORK_DIR"):
-        if os.environ.get(k):
-            settings[k] = os.environ[k]
-    return settings
-
 
 # ---------- errors ----------
 
@@ -76,7 +30,7 @@ def friendly_error(e: Exception) -> str:
     if isinstance(e, ValueError):
         return text  # our own checks, already written for people ("Slide 2 has no voiceover.")
     if "slide page answered" in low or "connect call failed" in low or "net::err_connection" in low:
-        return "The video maker couldn't reach the app to draw the slides. Check the app is running, and that APP_URL in worker/.env matches."
+        return "The video maker couldn't reach the app to draw the slides. Check the app is running, and that APP_URL matches."
     if "no voice worked" in low:
         return "The voice service didn't respond. Wait a few minutes and try again."
     if "fonts didn't load" in low:
@@ -84,7 +38,7 @@ def friendly_error(e: Exception) -> str:
     if "executable doesn't exist" in low or "chrome" in low and "launch" in low:
         return "The video maker couldn't start Chrome. Make sure Google Chrome is installed."
     if isinstance(e, StoreError):
-        return "The video maker couldn't reach Supabase to save the result. Check the internet connection."
+        return "Could not update the Studio database. Check disk space and write permissions."
     return "Something went wrong while making the video. The video maker's window has the details."
 
 
@@ -160,19 +114,8 @@ def process_job(
         result = render(video_plan, work_dir, app_url, token, on_progress=reporter)
 
         store.update_job(job_id, progress=0.98, message="Saving the video")
-        storage_path = f"{owner_id}/{lesson_id}/{job_id}.mp4"
-        store.upload_video(storage_path, result["mp4"])
-        # `plan_rev` is only there once migration 0007 has been run; without it the video is saved as before, just unlabelled.
-        video_id = store.insert_video(lesson_id, owner_id, storage_path, result["seconds"], result["voice"], bool(result["captions"]), lesson.get("plan_rev"))
-        if lesson.get("stage") == "video":  # a lesson that is already further along (review, published) stays where it is
-            store.set_stage(lesson_id, "review")  # only after the video is safely stored
-        try:
-            store.insert_usage(owner_id, video_id)
-        except StoreError as e:  # the daily limit counts jobs, so a missed usage row costs nothing
-            log(f"  (couldn't record usage: {e})")
-
         summary = f"Video ready: {result['seconds']} s, {result['bytes'] / 1e6:.1f} MB, voice {result['voice']}, made in {result['took']} s"
-        store.update_job(job_id, state="done", progress=1, message=summary, result={"video_id": video_id, "seconds": result["seconds"]})
+        store.finish_video(job, result, lesson.get("plan_rev"), summary)
         try:
             store.update_event(event_id, "done", summary)
         except StoreError:
@@ -208,7 +151,7 @@ def run_forever(store, *, app_url: str, token: str, work_root: str, poll: float 
             delay = poll
         except StoreError as e:
             delay = min(delay * 2, 60)
-            log(f"Can't reach Supabase ({e}). Trying again in {delay:.0f} s.")
+            log(f"Database unavailable ({e}). Trying again in {delay:.0f} s.")
             sleep(delay)
             continue
         if job:
@@ -219,38 +162,28 @@ def run_forever(store, *, app_url: str, token: str, work_root: str, poll: float 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--once", action="store_true", help="Claim only VIDEO_JOB_ID and exit")
+    parser.add_argument("--once", action="store_true", help="Claim one job and exit")
     args = parser.parse_args(argv)
-    s = load_settings()
-    missing = [k for k in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "RENDER_TOKEN") if not s.get(k)]
-    if missing:
-        print("The video maker isn't set up yet. Missing: " + ", ".join(missing))
-        print(f"Put the missing values in {secret_file()} (a template is there), then start it again.")
+    token = os.getenv("RENDER_TOKEN")
+    if not token:
+        print("Set RENDER_TOKEN to the same secret as the web app.")
         return 2
-    app_url = s.get("APP_URL", "http://localhost:3000")
-    work_root = s.get("WORK_DIR") or str(Path.home() / ".lesson-studio" / "work")
-    os.makedirs(work_root, exist_ok=True)
-
-    print("Lesson Studio video maker")
-    print(f"  Supabase : {urlparse(s['SUPABASE_URL']).hostname}")
-    print(f"  App      : {app_url}")
-    print(f"  Work dir : {work_root}")
-    store = SupabaseStore(s["SUPABASE_URL"], s["SUPABASE_SERVICE_ROLE_KEY"])
+    app_url = os.getenv("APP_URL", "http://127.0.0.1:3000")
+    root = Path(os.getenv("STUDIO_DATA_DIR") or Path.home() / ".lesson-studio/data").resolve()
+    store = SQLiteStore(root)
+    work_root = os.getenv("WORK_DIR") or str(root / "work")
     if args.once:
-        job_id = str(UUID(os.environ["VIDEO_JOB_ID"]))
-        job = store.claim_next_job(job_id)
+        target = os.getenv("VIDEO_JOB_ID")
+        job = store.claim_next_job(str(UUID(target)) if target else None)
         if not job:
-            print("Job already claimed or released.")
+            print("No matching job waiting.")
             return 0
-        if not os.environ.get("AZURE_SPEECH_KEY") or not os.environ.get("AZURE_SPEECH_REGION"):
-            store.update_job(job_id, state="error", message="Cloud narration is not configured.")
-            return 2
-        ok = process_job(store, job, app_url=app_url, token=s["RENDER_TOKEN"], work_root=work_root)
+        ok = process_job(store, job, app_url=app_url, token=token, work_root=work_root)
         return 0 if ok else 1
 
     print("Waiting for videos to make. Leave this window open. Press Ctrl+C to stop.\n")
     try:
-        run_forever(store, app_url=app_url, token=s["RENDER_TOKEN"], work_root=work_root)
+        run_forever(store, app_url=app_url, token=token, work_root=work_root)
     except KeyboardInterrupt:
         print("\nStopped.")
     return 0

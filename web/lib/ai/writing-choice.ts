@@ -1,7 +1,7 @@
 import { checkZaiPlanOwner } from "./zai-plan";
 import { getProvider } from "./provider";
 import { aiLabel } from "@/lib/events";
-import { getSession } from "@/lib/supabase/server";
+import { getSession } from "@/lib/sqlite/server";
 import { activeProfile } from "@/lib/config";
 import { AIUserError } from "./errors";
 import { listModels } from "./catalog/list";
@@ -18,7 +18,7 @@ export async function writingProfile() {
 
 export async function writingProvider(lessonId: string) {
   const { id, writing_model: choice } = await writingProfile();
-  if (!choice || process.env.LOCAL_SQLITE === "1") return { ai: getProvider(), label: aiLabel() };
+  if (!choice) return { ai: getProvider(), label: aiLabel() };
   try {
     checkZaiPlanOwner(choice.provider, id);
     const provider = requireProvider(choice.provider);
