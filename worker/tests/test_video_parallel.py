@@ -33,6 +33,19 @@ def test_default_worker_count_is_sensible():
     assert 1 <= default_workers() <= 6
 
 
+def test_render_workers_setting_overrides_the_default(monkeypatch):
+    monkeypatch.setenv("RENDER_WORKERS", "2")
+    assert default_workers() == 2
+    monkeypatch.setenv("RENDER_WORKERS", "99")  # never more than six
+    assert default_workers() == 6
+
+
+@pytest.mark.parametrize("junk", ["", "0", "-3", "abc", "1.5"])
+def test_nonsense_render_workers_setting_is_ignored(monkeypatch, junk):
+    monkeypatch.setenv("RENDER_WORKERS", junk)
+    assert 1 <= default_workers() <= 6
+
+
 # ---------- joining ----------
 
 def clip(path, color, seconds):
