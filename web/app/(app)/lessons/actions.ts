@@ -56,9 +56,9 @@ async function generateIdeas(row: LessonRow, feedback: string): Promise<string |
     prompt: idea.prompt ?? row.title, sources: idea.sources ?? "", proposals, chosen: null,
     feedback, round: (idea.round ?? 0) + 1, approved: false,
   };
-  if (!store.updateLesson(row.id,{ idea: next })) {
+  if (!store.saveIdeas(row, next)) {
     await activity.fail("The ideas were written but couldn't be saved.");
-    return "Couldn't save the ideas. Try again.";
+    return "The brief changed. Refresh to see the current ideas.";
   }
   await activity.done(`${proposals.length} ideas in ${seconds(started)} s · ${modelLabel}`);
   return null;
