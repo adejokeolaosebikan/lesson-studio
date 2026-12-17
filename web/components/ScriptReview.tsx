@@ -5,8 +5,9 @@ import { scriptChecks } from "@/lib/script-review";
 const button = "inline-flex min-h-10 items-center gap-1 rounded-lg px-2 font-semibold text-blue-deep hover:bg-blue-soft focus-visible:outline-2 disabled:text-muted disabled:opacity-50 disabled:hover:bg-transparent";
 
 export default function ScriptReview({ notes }: { notes: string[] }) {
-  const [index, setIndex] = useState(0);
+  const [position, setIndex] = useState(0);
   const checks = scriptChecks(notes);
+  const index = Math.min(position, checks.length - 1);
   const check = checks[index];
   if (!check) return null;
 
@@ -29,10 +30,11 @@ export default function ScriptReview({ notes }: { notes: string[] }) {
           </div>
         )}
       </div>
+      <p className="mt-2 text-muted">These checks refer to the original draft. Slide numbers may change as you edit.</p>
       <div aria-live="polite" aria-atomic="true" className="mt-3 grid gap-1.5 leading-relaxed wrap-anywhere">
         <span className="sr-only">Check {index + 1} of {checks.length}</span>
         <p className="font-semibold">
-          {check.slide && <span className="mr-2 inline-block rounded-md bg-[#ffebbb] px-2 py-0.5 text-xs font-bold text-[#704500]">Slide {check.slide}</span>}
+          {check.slide && <span className="mr-2 inline-block rounded-md bg-[#ffebbb] px-2 py-0.5 text-xs font-bold text-[#704500]">Original slide {check.slide}</span>}
           {check.detail}
         </p>
         {check.reason && <p>{check.reason}</p>}

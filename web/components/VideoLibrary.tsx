@@ -60,7 +60,7 @@ export default async function VideoLibrary({
                 {!approved && <ShareDraft id={v.id} reviewer={reviewer} />}
                 <VideoPlayer video={v} />
                 <VideoDetails video={v} facts={facts} />
-                <VideoCardActions shared={reviewer?.review} lessonId={lessonId} videoId={v.id} approved={approved} downloadUrl={v.downloadUrl} />
+                <VideoCardActions approvedId={approvedId} shared={reviewer?.review} lessonId={lessonId} videoId={v.id} approved={approved} downloadUrl={v.downloadUrl} />
               </li>
             );
           })}

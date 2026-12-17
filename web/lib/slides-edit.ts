@@ -3,6 +3,13 @@ import type { Section } from "@/lib/ai/prompts";
 import { setOverride, type ElementStyle, type Overrides } from "@/lib/element-style";
 import { MAX_EXTRAS, cropExtra, extraKey, isExtraKey, type Crop, type Extra } from "@/lib/extras";
 
+import type { CommentRow } from "./slides-types";
+
+export function currentSuggestion(comment: CommentRow, sections: Section[]) {
+  const target = sections[comment.slide_index];
+  return !!(comment.original && target && !diffSections(comment.original, target).length);
+}
+
 export type Change = { key: string; label: string; before: string; after: string };
 
 const lines = (a: string[] | undefined) => (a ?? []).join("\n");
@@ -57,9 +64,7 @@ export function applyRevision(original: Section, revised: Section): Section {
     heading: revised.heading.trim() ? revised.heading : original.heading,
     narration: revised.narration.trim() ? revised.narration : original.narration,
     // Styling is the user's own work: a suggestion made earlier must never overwrite what they styled since.
-    ...(original.overrides ? { overrides: original.overrides } : {}),
-    ...(original.background ? { background: original.background } : {}),
-    ...(original.extras ? { extras: original.extras } : {}),
+    ...stylingOf(original),
   };
 }
 

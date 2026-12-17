@@ -201,7 +201,8 @@ Reply with only a JSON array of ${sections.length} narration strings, in slide o
 
 export function applyFit(sections: Section[], out: unknown): Section[] {
   if (!Array.isArray(out) || out.length !== sections.length) return sections;
-  return sections.map((s, i) => ({ ...s, narration: String(out[i] || s.narration) }));
+  if (out.some(line => typeof line !== "string" || !line.trim())) return sections;
+  return sections.map((s, i) => ({ ...s, narration: out[i].trim() }));
 }
 
 // ---------- changing one slide from a comment ----------

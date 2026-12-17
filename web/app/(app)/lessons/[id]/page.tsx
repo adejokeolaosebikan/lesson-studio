@@ -63,7 +63,7 @@ async function LessonDetail({ params, searchParams }: { params: Promise<{ id: st
       : (
         <>
           <LaterWorkNote videoCount={summaries.length} staleCount={staleCount} rendering={rendering} videoHref={hrefFor("video")} />
-          <OutlineEditor key={row.plan.rev ?? 0} lessonId={row.id} plan={row.plan} durationSec={settings.durationSec} speed={settings.speed} ahead={stage !== "outline"} />
+          <OutlineEditor revision={row.plan_rev ?? 0} key={row.plan.rev ?? 0} lessonId={row.id} plan={row.plan} durationSec={settings.durationSec} speed={settings.speed} ahead={stage !== "outline"} />
         </>
       );
   } else if (shown === "slides" && row.plan) {
@@ -72,7 +72,7 @@ async function LessonDetail({ params, searchParams }: { params: Promise<{ id: st
     step = (
       <>
         <LaterWorkNote videoCount={summaries.length} staleCount={staleCount} rendering={rendering} videoHref={hrefFor("video")} />
-        <SlidesEditor
+        <SlidesEditor revision={row.plan_rev ?? 0}
           lessonId={row.id} plan={row.plan} durationSec={settings.durationSec} speed={settings.speed} comments={comments} versions={versions}
           theme={theme} templates={templates.map((t) => ({ id: t.id, name: t.name }))} templateId={settings.templateId ?? null}
           ahead={stage !== "slides"}
