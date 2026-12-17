@@ -114,6 +114,20 @@ export class Studio {
     });
   }
 
+  // Only the unchanged brief that launched a provider request may receive its answer.
+  saveIdeas(source: LessonRow, next: LessonRow["idea"]) {
+    return this.db.prepare(`UPDATE lessons SET body=json_set(body,'$.idea',json(?)), updated_at=?
+      WHERE owner_id=? AND id=? AND json_extract(body,'$.stage')='idea'
+      AND json_extract(body,'$.idea') IS json_extract(?,'$')`)
+      .run(JSON.stringify(next), new Date().toISOString(), this.owner, source.id, JSON.stringify(source.idea)).changes > 0;
+  }
+
+  clearApproval(lesson: string, video: string) {
+    return this.db.prepare(`UPDATE lessons SET body=json_set(body,'$.final_video_id',NULL), updated_at=?
+      WHERE owner_id=? AND id=? AND json_extract(body,'$.final_video_id')=?`)
+      .run(new Date().toISOString(), this.owner, lesson, video).changes > 0;
+  }
+
   templates() {
     return this.db
       .prepare("SELECT * FROM templates WHERE owner_id=? ORDER BY created_at DESC")

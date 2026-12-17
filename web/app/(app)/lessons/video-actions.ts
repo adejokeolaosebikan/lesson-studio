@@ -68,8 +68,9 @@ export async function clearApproval(_prev: FormState, fd: FormData): Promise<For
   const lessonId = String(fd.get("lessonId") ?? "");
   if (!isUuid(lessonId)) return { error: "That lesson wasn't found." };
   const store = await authorStore();
-  if (!store.updateLesson(lessonId,{ final_video_id: null })) {
-    return { error: "Couldn't save that. Try again." };
+  const videoId = String(fd.get("videoId") ?? "");
+  if (!isUuid(videoId) || !store.clearApproval(lessonId, videoId)) {
+    return { error: "The selection changed. Refresh before removing approval." };
   }
   await logDone(store, lessonId, "review", "Removed the approval");
   revalidatePath(`/lessons/${lessonId}`);
