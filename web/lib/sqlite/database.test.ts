@@ -142,3 +142,11 @@ it("paginates activity, handles failures and limits version history per lesson",
   expect((await fetchActivity(author, id)).available).toBe(false);
   await (await startActivity(author, id, "idea", "Ideas")).done();
 });
+
+it("rejects a narration save based on a superseded revision", () => {
+  const { author, id } = setup();
+  author.updateLesson(id, { plan, stage: "review" });
+  expect(author.updateLesson(id, { plan: { ...plan, title: "Second" } }, 1)).toBe(true);
+  expect(author.updateLesson(id, { plan }, 1)).toBe(false);
+  expect(author.lesson(id)?.plan?.title).toBe("Second");
+});

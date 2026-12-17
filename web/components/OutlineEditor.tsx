@@ -25,7 +25,7 @@ export default function OutlineEditor({
   const nextId = useRef(plan.sections.length);
   const [durationSec, setDuration] = useState(d0);
   const [speed, setSpeed] = useState<SpeedId>(s0);
-  const save = useAutosave(lessonId, draft, savePlan);
+  const save = useAutosave(lessonId, draft, savePlan, plan.rev ?? 1);
   const [rewriteState, rewrite, rewriting] = useActionState<FormState, FormData>(writeOutline, null);
   const [askState, ask, asking] = useActionState<FormState, FormData>(writeOutline, null);
   const [keepState, keepMine, keeping] = useActionState<FormState, FormData>(writeOutline, null);

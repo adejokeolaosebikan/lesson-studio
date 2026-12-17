@@ -88,7 +88,7 @@ export default function SlidesEditor({
   const [future, setFuture] = useState<Snap[]>([]);
   const [comments, setComments] = useState(c0);
   const [versions, setVersions] = useState(v0);
-  const save = useAutosave(lessonId, sections, saveSlides);
+  const save = useAutosave(lessonId, sections, saveSlides, plan.rev ?? 1);
   const [instruction, setInstruction] = useState("");
   const [selectedText, setSelectedText] = useState("");
   const [message, setMessage] = useState<string | null>(null);
