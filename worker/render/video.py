@@ -151,7 +151,10 @@ def split_ranges(total: int, parts: int) -> list[tuple[int, int]]:
 
 
 def default_workers() -> int:
-    """How many chunks to draw at once: leave a couple of cores for the encoder and the user's PC."""
+    """Use a bounded worker override, otherwise leave a couple of cores for the encoder and the user's PC."""
+    forced = os.environ.get("RENDER_WORKERS", "").strip()
+    if forced.isascii() and forced.isdigit() and int(forced) >= 1:
+        return min(int(forced), 6)
     return max(1, min(6, (os.cpu_count() or 2) - 2))
 
 
