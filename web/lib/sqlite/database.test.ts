@@ -142,3 +142,32 @@ it("paginates activity, handles failures and limits version history per lesson",
   expect((await fetchActivity(author, id)).available).toBe(false);
   await (await startActivity(author, id, "idea", "Ideas")).done();
 });
+
+it("rejects stale and foreign approval removal and keeps the new cut protected", () => {
+  const { db, author, other, id } = setup();
+  for (const key of ["first", "second"]) {
+    db.prepare("INSERT INTO entries VALUES(?,?,?,'video','{}','now','now')").run(key, author.owner, id);
+    expect(author.updateLesson(id, { stage: "published", final_video_id: key })).toBe(true);
+  }
+  expect(author.clearApproval(id, "first")).toBe(false);
+  expect(other.clearApproval(id, "second")).toBe(false);
+  expect(author.lesson(id)?.final_video_id).toBe("second");
+  expect(author.deleteVideo(id, "second")).toBe(false);
+  expect(author.clearApproval(id, "second")).toBe(true);
+  expect(author.lesson(id)?.final_video_id).toBeNull();
+  db.close();
+});
+
+it("discards provider responses after brief changes or approval", () => {
+  const { db, author, id } = setup();
+  const original = author.lesson(id)!;
+  const idea = { prompt: "Revised" };
+  author.updateLesson(id, { idea });
+  expect(author.saveIdeas(original, { prompt: "Old" })).toBe(false);
+  expect(author.saveIdeas(author.lesson(id)!, { ...idea, round: 2 })).toBe(true);
+  const pending = author.lesson(id)!;
+  author.updateLesson(id, { stage: "outline" });
+  expect(author.saveIdeas(pending, { prompt: "Delayed" })).toBe(false);
+  expect(author.lesson(id)?.idea?.prompt).toBe("Revised");
+  db.close();
+});
