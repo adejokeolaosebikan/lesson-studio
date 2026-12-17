@@ -99,11 +99,12 @@ export class Studio {
     return this.lesson(id)!;
   }
 
-  updateLesson(id: string, patch: Partial<Pick<LessonRow, "title" | "stage" | "plan" | "idea" | "settings" | "final_video_id">>) {
+  updateLesson(id: string, patch: Partial<Pick<LessonRow, "title" | "stage" | "plan" | "idea" | "settings" | "final_video_id">>, expectedRevision?: number) {
     return transaction(this.db, () => {
       const current = this.db.prepare("SELECT body FROM lessons WHERE owner_id=? AND id=?").get(this.owner, id);
       if (!current) return false;
       const body = JSON.parse(String(current.body));
+      if (expectedRevision !== undefined && (body.plan_rev ?? 0) !== expectedRevision) return false;
       if (patch.plan && JSON.stringify(body.plan) !== JSON.stringify(patch.plan)) body.plan_rev++;
       if ((patch.plan || patch.settings) && this.busy(id)) return false;
       if (patch.final_video_id && !this.entry("video", id, patch.final_video_id)) return false;

@@ -49,9 +49,10 @@ const cleanSections = (raw: unknown, title: string): Section[] | null => {
 };
 
 /** Autosave while the user edits slides. */
-export async function saveSlides(lessonId: string, sections: unknown): Promise<SlidesResult> {
+export async function saveSlides(lessonId: string, sections: unknown, revision: number): Promise<SlidesResult> {
   const found = await slidesLesson(String(lessonId));
   if ("error" in found) return found;
+  if ((found.row.plan.rev ?? 1) !== revision) return { error: "The script changed in another tab. Copy your edits and refresh." };
   const clean = cleanSections(sections, found.row.title);
   if (!clean) return { error: `Keep between 2 and ${MAX_SLIDES} slides.` };
   const error = await setSections(found.store, found.row, clean);

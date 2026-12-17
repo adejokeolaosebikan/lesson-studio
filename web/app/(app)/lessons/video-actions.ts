@@ -7,11 +7,14 @@ import { advanceStage, canDeleteVideo } from "@/lib/lesson-steps";
 import { isUuid } from "@/lib/ids";
 import { utcDayStart } from "@/lib/usage";
 import { VOICES } from "@/lib/voices";
-import { authorStore } from "@/lib/sqlite/server";
-import { DEFAULTS } from "@/lib/timing";
+import { authorReviews, authorStore } from "@/lib/sqlite/server";
+import { saveVersion } from "@/lib/slides-data";
+import { editNarration, type NarrationEdit } from "@/lib/narration-edit";
+import { DEFAULTS, SPEEDS, type SpeedId } from "@/lib/timing";
 
 /** Saves the voice and captions choice on the Video step. Returns an error message, or null on success. */
-export async function saveVideoSettings(lessonId: string, voice: string, captions: boolean): Promise<{ error?: string }> {
+export async function saveVideoSettings(lessonId: string, voice: string, captions: boolean, music: boolean, speed: SpeedId): Promise<{ error?: string }> {
+  if (typeof music !== "boolean" || typeof captions !== "boolean" || !SPEEDS.some(s => s.id === speed)) return { error: "Check your video settings." };
   if (!VOICES.some((v) => v.id === voice)) return { error: "Pick one of the listed voices." };
 
   const store = await authorStore();
@@ -20,10 +23,26 @@ export async function saveVideoSettings(lessonId: string, voice: string, caption
   const blocked = whyNotEditable(store, row, "video");
   if (blocked) return { error: blocked };
 
-  if (!store.updateLesson(row.id,{ settings: { ...DEFAULTS, ...(row.settings ?? {}), voice, captions: !!captions } })) {
+  if (!store.updateLesson(row.id,{ settings: { ...DEFAULTS, ...(row.settings ?? {}), voice, captions, music, speed } })) {
     return { error: "Couldn't save that choice. Try again." };
   }
   return {};
+}
+
+export async function saveNarration(lessonId: string, revision: number, edits: NarrationEdit[]) {
+  const store = await authorStore();
+  const row = store.lesson(lessonId);
+  if (!row?.plan || !Number.isSafeInteger(revision)) return { error: "Lesson unavailable." };
+  const blocked = whyNotEditable(store, row, "video");
+  if (blocked) return { error: blocked };
+  const plan = editNarration(row.plan, edits);
+  if (!plan) return { error: "Check the voice and narration for each slide." };
+  if (!store.updateLesson(lessonId, { plan: { ...plan, rev: (row.plan.rev ?? 1) + 1 } }, revision)) {
+    return { error: "The lesson changed or a render started. Copy your edits and refresh before saving." };
+  }
+  await saveVersion(store, lessonId, "Before narration edit", row.plan.sections);
+  revalidatePath(`/lessons/${lessonId}`);
+  return { error: null };
 }
 
 // ---------- queueing, approving and re-making ----------
@@ -50,6 +69,10 @@ export async function approveVideoById(_prev: FormState, fd: FormData): Promise<
   const lessonId = String(fd.get("lessonId") ?? ""), videoId = String(fd.get("videoId") ?? "");
   if (!isUuid(lessonId) || !isUuid(videoId)) return { error: "That video wasn't found." };
   const store = await authorStore();
+  const current = (await authorReviews()).reviewer(videoId);
+  if ((current?.review ?? "") !== fd.get("review")) {
+    return { error: "The review changed. Refresh and check the comments before continuing." };
+  }
   const lesson = store.lesson(lessonId);
   if (!lesson) return { error: "That lesson wasn't found." };
   const video = store.entry("video",lessonId,videoId);
@@ -81,6 +104,10 @@ export async function deleteVideo(_prev: FormState, fd: FormData): Promise<FormS
   const lessonId = String(fd.get("lessonId") ?? ""), videoId = String(fd.get("videoId") ?? "");
   if (!isUuid(lessonId) || !isUuid(videoId)) return { error: "That video wasn't found." };
   const store = await authorStore();
+  const current = (await authorReviews()).reviewer(videoId);
+  if ((current?.review ?? "") !== fd.get("review")) {
+    return { error: "The review changed. Refresh and check the comments before continuing." };
+  }
   const lesson = store.lesson(lessonId);
   if (!lesson) return { error: "That lesson wasn't found." };
   const allowed = canDeleteVideo(videoId, lesson.final_video_id);

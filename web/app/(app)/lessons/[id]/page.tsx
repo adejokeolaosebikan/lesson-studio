@@ -81,12 +81,12 @@ async function LessonDetail({ params, searchParams }: { params: Promise<{ id: st
     );
   } else if (shown === "video" && row.plan) {
     // Step 4: choose the voice and make a video. `busy` covers queued, waiting and in-progress jobs.
-    step = <VideoStep row={row} busy={rendering && status.now.kind !== "stalled"} theme={theme} videoCount={summaries.length} staleCount={staleCount} reviewHref={hrefFor("review")} slidesHref={hrefFor("slides")} />;
+    step = <VideoStep row={row} latest={summaries[0]} busy={rendering && status.now.kind !== "stalled"} theme={theme} videoCount={summaries.length} staleCount={staleCount} reviewHref={hrefFor("review")} slidesHref={hrefFor("slides")} />;
   } else if (shown === "review") {
     // Step 5: every video made, to watch and choose from.
     step = (
       <VideoLibrary
-        lessonId={row.id} videos={await loadVideos(row.id, row.title)} approvedId={row.final_video_id ?? null} planRev={row.plan_rev}
+        lessonId={row.id} videos={await loadVideos(row.id, row.title)} approvedId={row.final_video_id === undefined && row.stage === "published" ? summaries[0]?.id ?? null : row.final_video_id ?? null} planRev={row.plan_rev}
         facts={facts} rendering={rendering} makeHref={hrefFor("video")}
       />
     );
@@ -94,7 +94,7 @@ async function LessonDetail({ params, searchParams }: { params: Promise<{ id: st
     // Step 6: the approved video.
     const videos = await loadVideos(row.id, row.title);
     const approved = row.final_video_id === undefined ? videos[0] ?? null : videos.find((v) => v.id === row.final_video_id) ?? null;
-    step = <PublishedStep video={approved} facts={facts} reviewHref={hrefFor("review")} />;
+    step = <PublishedStep lessonId={row.id} current={!!row.plan_rev && row.plan_rev === approved?.plan_rev} video={approved} facts={facts} reviewHref={hrefFor("review")} />;
   } else {
     step = (
       <>

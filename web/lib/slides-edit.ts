@@ -52,6 +52,7 @@ export function moveItem<T>(list: T[], from: number, to: number): T[] {
 export function applyRevision(original: Section, revised: Section): Section {
   return {
     ...revised,
+    speaker: original.speaker,
     design: revised.design || original.design,
     heading: revised.heading.trim() ? revised.heading : original.heading,
     narration: revised.narration.trim() ? revised.narration : original.narration,
