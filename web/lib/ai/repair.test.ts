@@ -155,3 +155,15 @@ describe("reviseSlide retry", () => {
     expect(words(out!.cards![0].body ?? "")).toBeLessThanOrEqual(26);
   });
 });
+
+it("retains a usable script when a length rewrite is malformed, less accurate or introduces placeholders", async () => {
+  const a = goodAnswer();
+  a.sections.forEach(s => { s.narration = say(25); });
+  const ok = [14, 58, 68, 55, 18].map(say);
+  for (const bad of [[{}, ...ok.slice(1)], ["  ", ...ok.slice(1)], ["TBD", ...ok.slice(1)], ok.map(() => say(18))]) {
+    const trace = newTrace();
+    const result = await writePlan(scripted([a, bad]).ai, input, trace);
+    expect(trace.fitted).toBe(true);
+    expect(result?.sections.map(s => s.narration)).toEqual(a.sections.map(s => s.narration));
+  }
+});

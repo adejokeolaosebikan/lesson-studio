@@ -2,13 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { logDone } from "@/lib/events";
-import { whyNotEditable } from "@/lib/lesson-guard";
-import { advanceStage, canDeleteVideo } from "@/lib/lesson-steps";
+import { submittedRevision, whyNotEditable } from "@/lib/lesson-guard";
 import { isUuid } from "@/lib/ids";
 import { utcDayStart } from "@/lib/usage";
 import { VOICES } from "@/lib/voices";
-import { authorReviews, authorStore } from "@/lib/sqlite/server";
-import { saveVersion } from "@/lib/slides-data";
+import { authorStore } from "@/lib/sqlite/server";
 import { editNarration, type NarrationEdit } from "@/lib/narration-edit";
 import { DEFAULTS, SPEEDS, type SpeedId } from "@/lib/timing";
 
@@ -37,10 +35,10 @@ export async function saveNarration(lessonId: string, revision: number, edits: N
   if (blocked) return { error: blocked };
   const plan = editNarration(row.plan, edits);
   if (!plan) return { error: "Check the voice and narration for each slide." };
-  if (!store.updateLesson(lessonId, { plan: { ...plan, rev: (row.plan.rev ?? 1) + 1 } }, revision)) {
-    return { error: "The lesson changed or a render started. Copy your edits and refresh before saving." };
+  if (store.savePlan(lessonId, { plan: { ...plan, rev: (row.plan.rev ?? 1) + 1 } }, revision,
+    { label: "Before narration edit", sections: row.plan.sections }) === null) {
+    return { error: "Couldn’t save this edit and its backup. Copy your edits and refresh before saving." };
   }
-  await saveVersion(store, lessonId, "Before narration edit", row.plan.sections);
   revalidatePath(`/lessons/${lessonId}`);
   return { error: null };
 }
@@ -52,7 +50,7 @@ type FormState = { error?: string } | null;
 export async function makeVideo(_prev: FormState, fd: FormData): Promise<FormState> {
   const lessonId = String(fd.get("lessonId") ?? "");
   const store = await authorStore();
-  const error = store.queue(lessonId,utcDayStart(Date.now()));
+  const error = store.queue(lessonId, utcDayStart(Date.now()), submittedRevision(fd));
   if (error) return {error};
   await logDone(store, lessonId, "video", "Video requested", "Waiting for the video maker to pick it up.");
   revalidatePath(`/lessons/${lessonId}`);
@@ -69,17 +67,11 @@ export async function approveVideoById(_prev: FormState, fd: FormData): Promise<
   const lessonId = String(fd.get("lessonId") ?? ""), videoId = String(fd.get("videoId") ?? "");
   if (!isUuid(lessonId) || !isUuid(videoId)) return { error: "That video wasn't found." };
   const store = await authorStore();
-  const current = (await authorReviews()).reviewer(videoId);
-  if ((current?.review ?? "") !== fd.get("review")) {
-    return { error: "The review changed. Refresh and check the comments before continuing." };
-  }
-  const lesson = store.lesson(lessonId);
-  if (!lesson) return { error: "That lesson wasn't found." };
-  const video = store.entry("video",lessonId,videoId);
-  if (!video) return { error: "That video wasn't found." };
-
-  if (!store.updateLesson(lessonId,{ final_video_id: videoId, stage: advanceStage(lesson.stage, "published") })) {
-    return { error: "Couldn't save that. Try again." };
+  const previous = fd.get("approvedId");
+  const review = fd.get("review");
+  if (typeof previous !== "string" || typeof review !== "string" ||
+      !store.selectVideo(lessonId, videoId, previous || null, review)) {
+    return { error: "The selection or review changed. Refresh and check the video before approving." };
   }
   await logDone(store, lessonId, "review", "Video approved");
   revalidatePath(`/lessons/${lessonId}`);
@@ -91,8 +83,9 @@ export async function clearApproval(_prev: FormState, fd: FormData): Promise<For
   const lessonId = String(fd.get("lessonId") ?? "");
   if (!isUuid(lessonId)) return { error: "That lesson wasn't found." };
   const store = await authorStore();
-  if (!store.updateLesson(lessonId,{ final_video_id: null })) {
-    return { error: "Couldn't save that. Try again." };
+  const videoId = String(fd.get("videoId") ?? "");
+  if (!isUuid(videoId) || !store.clearApproval(lessonId, videoId)) {
+    return { error: "The selection changed. Refresh before removing approval." };
   }
   await logDone(store, lessonId, "review", "Removed the approval");
   revalidatePath(`/lessons/${lessonId}`);
@@ -104,15 +97,10 @@ export async function deleteVideo(_prev: FormState, fd: FormData): Promise<FormS
   const lessonId = String(fd.get("lessonId") ?? ""), videoId = String(fd.get("videoId") ?? "");
   if (!isUuid(lessonId) || !isUuid(videoId)) return { error: "That video wasn't found." };
   const store = await authorStore();
-  const current = (await authorReviews()).reviewer(videoId);
-  if ((current?.review ?? "") !== fd.get("review")) {
-    return { error: "The review changed. Refresh and check the comments before continuing." };
+  const review = fd.get("review");
+  if (typeof review !== "string" || !store.deleteVideo(lessonId, videoId, review)) {
+    return { error: "Check the current approval and review. Refresh before deleting this video." };
   }
-  const lesson = store.lesson(lessonId);
-  if (!lesson) return { error: "That lesson wasn't found." };
-  const allowed = canDeleteVideo(videoId, lesson.final_video_id);
-  if (!allowed.ok) return { error: allowed.reason };
-  if (!store.deleteVideo(lessonId,videoId)) return {error:"Couldn't delete this video. Refresh and try again."};
   await logDone(store, lessonId, "review", "Deleted a video");
   revalidatePath(`/lessons/${lessonId}`);
   return null;

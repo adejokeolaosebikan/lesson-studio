@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 
-type Save<T> = (lessonId: string, draft: T, revision: number) => Promise<{ error?: string } | null>;
+type Save<T> = (lessonId: string, draft: T, revision: number) => Promise<{ error?: string; revision?: number }>;
 
 export function useAutosave<T>(lessonId: string, draft: T, persist: Save<T>, revision: number) {
-  const [sourceRevision] = useState(revision);
+  const [sourceRevision, setRevision] = useState(revision);
   const json = JSON.stringify(draft);
   const [saved, setSaved] = useState(json);
   const [writing, setWriting] = useState(false);
@@ -18,9 +18,10 @@ export function useAutosave<T>(lessonId: string, draft: T, persist: Save<T>, rev
     if (!dirty || writing || error) return;
     const timer = setTimeout(async () => {
       setWriting(true);
-      const result = await persist(lessonId, draft, sourceRevision).catch(() => ({ error: "Couldn't save. Check your connection." }));
-      if (result?.error) setFailure({ json, message: result.error });
+      const result: Awaited<ReturnType<Save<T>>> = await persist(lessonId, draft, sourceRevision).catch(() => ({ error: "Couldn't save. Check your connection." }));
+      if (result.error || result.revision === undefined) setFailure({ json, message: result.error ?? "Couldn’t confirm the saved revision. Refresh before continuing." });
       else {
+        setRevision(result.revision);
         setSaved(json);
         setFailure(null);
       }
@@ -32,9 +33,9 @@ export function useAutosave<T>(lessonId: string, draft: T, persist: Save<T>, rev
   useUnsavedWarning(dirty);
 
   return {
-    dirty, json, error: dirty ? error : null,
+    dirty, json, revision: sourceRevision, error: dirty ? error : null,
     retry: () => setFailure(null),
-    accept: (next: T) => { setSaved(JSON.stringify(next)); setFailure(null); },
+    accept: (next: T, revision: number) => { setRevision(revision); setSaved(JSON.stringify(next)); setFailure(null); },
   };
 }
 

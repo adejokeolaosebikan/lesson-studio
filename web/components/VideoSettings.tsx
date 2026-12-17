@@ -13,7 +13,9 @@ export default function VideoSettings({ lessonId, voice: v0, captions: c0, busy,
   const [captions, setCaptions] = useState(c0);
   const [music, setMusic] = useState(m0);
   const [speed, setSpeed] = useState(s0);
-  const [dirty, setDirty] = useState(false);
+  // A refresh in another tab must not replace an unsaved draft or its revision.
+  const [editing, setEditing] = useState<EditProps | null>(null);
+  const displayed = editing ?? editor;
   const [status, setStatus] = useState("saved");
   const [saving, start] = useTransition();
   const player = useRef<HTMLAudioElement>(null);
@@ -60,9 +62,9 @@ export default function VideoSettings({ lessonId, voice: v0, captions: c0, busy,
 
   return (
     <div className="grid gap-5">
-      <MakeVideoButton lessonId={lessonId} busy={busy} saved={!saving && !dirty} />
-      {editor.hasVideos && <NarrationEditor key={editor.revision} {...editor} lessonId={lessonId} busy={busy || saving}
-        voice={voice} speed={speed} onDirty={setDirty} />}
+      <MakeVideoButton revision={editor.revision} lessonId={lessonId} busy={busy} saved={!saving && !editing} />
+      {displayed.hasVideos && <NarrationEditor key={displayed.revision} {...displayed} lessonId={lessonId} busy={busy || saving}
+        voice={voice} speed={speed} onDirty={dirty => setEditing(dirty ? displayed : null)} />}
       <fieldset className="grid gap-2">
         <legend className="mb-1 text-sm font-semibold">Default voice</legend>
         <span className="text-sm text-muted">Listen to a sample without making a video. Studio uses this voice unless you choose another one for a slide.</span>
@@ -114,7 +116,7 @@ export default function VideoSettings({ lessonId, voice: v0, captions: c0, busy,
       </fieldset>
 
       <p role="status" className={`text-sm ${status !== "saved" && status !== "saving" ? "font-semibold text-[#b0281f]" : "text-muted"}`}>
-        {dirty ? "Save or discard your narration edits before rendering." : status === "saving" ? "Saving…" : status === "saved" ? "Your choices are saved." : status}
+        {editing ? "Save or discard your narration edits before rendering." : status === "saving" ? "Saving…" : status === "saved" ? "Your choices are saved." : status}
       </p>
 
     </div>
