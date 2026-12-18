@@ -35,7 +35,7 @@ I extracted the upstream worker into a temporary directory and used its [five-sl
 
 **The main tradeoff is visible in the script.** Splitting Piper’s phoneme strings at spaces produced 41, 45, 40, 48 and 31 groups against 42, 45, 42, 48 and 32 written words. That is 205 groups for 209 words. It does not establish lost speech. Conversely, “Save $12.50 in 3 steps.” produced nine phoneme groups for five written tokens. A naïve one-to-one pairing would misplace highlights. Eleanor’s audio was 9.25 seconds shorter than Heart’s on the same script, so compare at matched pace before judging naturalness. [The editor’s normal estimate is 158 words per minute](https://github.com/adejokeolaosebikan/lesson-studio/blob/52869acfeeaa762e0b0fd145f63c1e8e79b04aa4/web/lib/timing.ts#L6-L11).
 
-I ran the upstream worker tests for [voice configuration](https://github.com/adejokeolaosebikan/lesson-studio/blob/52869acfeeaa762e0b0fd145f63c1e8e79b04aa4/worker/tests/test_config_voice.py), [Kokoro](https://github.com/adejokeolaosebikan/lesson-studio/blob/52869acfeeaa762e0b0fd145f63c1e8e79b04aa4/worker/tests/test_kokoro_voice.py), [recordings](https://github.com/adejokeolaosebikan/lesson-studio/blob/52869acfeeaa762e0b0fd145f63c1e8e79b04aa4/worker/tests/test_own_voice.py) and [timeline](https://github.com/adejokeolaosebikan/lesson-studio/blob/52869acfeeaa762e0b0fd145f63c1e8e79b04aa4/worker/tests/test_states_timeline.py). **46 passed.** The Kokoro unit tests mock the model. The measurements above used real models. I also requested bytes 0–15 anonymously from one weight file for each of the nine neural candidates. Each returned HTTP 206 and 16 bytes. The table below links the exact revisions. This checks access to those files only. eSpeak NG uses bundled rules. I did not run the other eight candidates, use the live Microsoft service, benchmark Cloud Run, measure perceptual word accuracy or run a listener panel.
+I ran the upstream worker tests for [voice configuration](https://github.com/adejokeolaosebikan/lesson-studio/blob/52869acfeeaa762e0b0fd145f63c1e8e79b04aa4/worker/tests/test_config_voice.py), [Kokoro](https://github.com/adejokeolaosebikan/lesson-studio/blob/52869acfeeaa762e0b0fd145f63c1e8e79b04aa4/worker/tests/test_kokoro_voice.py), [recordings](https://github.com/adejokeolaosebikan/lesson-studio/blob/52869acfeeaa762e0b0fd145f63c1e8e79b04aa4/worker/tests/test_own_voice.py) and [timeline](https://github.com/adejokeolaosebikan/lesson-studio/blob/52869acfeeaa762e0b0fd145f63c1e8e79b04aa4/worker/tests/test_states_timeline.py). **46 passed.** The Kokoro unit tests mock the model. The measurements above used real models. I also requested bytes 0–15 anonymously from one weight file for each of the nine neural candidates. Each returned HTTP 206 and 16 bytes. The table below links the exact revisions. This checks access to those files only. eSpeak NG uses bundled rules. The five-slide comparison covers three engines. I did not use the live Microsoft service, benchmark Cloud Run, measure perceptual word accuracy or run a listener panel.
 
 | Candidate | Verified public file | What would justify adding it | Main cost or risk |
 | --- | --- | --- | --- |
@@ -49,6 +49,26 @@ I ran the upstream worker tests for [voice configuration](https://github.com/ade
 | MeloTTS | [checkpoint.pth](https://huggingface.co/myshell-ai/MeloTTS-English/blob/bb4fb7346d566d277ba8c8c7dbfdf6786139b8ef/checkpoint.pth) | English regional accents | Offline text assets and inserted pauses |
 | Parler-TTS Mini | [model.safetensors](https://huggingface.co/parler-tts/parler-tts-mini-v1.1/blob/fbb2dd281092c5b414ef29cf9d8895f386f1feef/model.safetensors) | Control delivery through descriptions | Large weights and consistency checks |
 | eSpeak NG | [1.52.0 release](https://github.com/espeak-ng/espeak-ng/releases/tag/1.52.0) | Direct word starts for offline previews | Synthetic tone and inferred word ends |
+
+## Listen to the same slide in eleven voices
+
+The [listening page](https://lesson-studio-voices.pages.dev/) and [downloadable offline player](https://lesson-studio-voices.pages.dev/lesson-studio-voices) contain real local synthesis from Heart and the ten alternatives. This separate test uses only the 45-word second slide. The eleven MP3s total 185.37 seconds. They have a common loudness target of −19 LUFS and retain different speaking rates. Blind shuffle hides the names, and stars are local to the current page.
+
+| Voice | Clip length | Setup used |
+| --- | ---: | --- |
+| Heart | 16.25 s | Kokoro 0.9.4, existing upstream collector |
+| Piper | 16.32 s | LJSpeech medium, 1.9.2 with alignments |
+| KittenTTS | 13.85 s | Eleanor, 2 Mini INT8, kittenml 0.9.9 |
+| Pocket TTS | 13.92 s | Alba preset, 4.0.1 with public non-cloning weights and tokenizers 0.22.2 |
+| Supertonic 3 | 16.51 s | F1, supertonic 1.3.1, archived assets, ten steps |
+| Chatterbox Turbo | 17.16 s | Built-in English conditioning, 0.1.7, PerTh watermark enabled |
+| Qwen3-TTS | 17.68 s | Ryan, 0.6B CustomVoice, qwen-tts 0.1.1 |
+| Soprano 1.1 | 14.59 s | 80M, soprano-tts 0.2.0, Transformers backend |
+| MeloTTS | 22.16 s | EN-US, [revision 2091453](https://github.com/myshell-ai/MeloTTS/commit/209145371cff8fc3bd60d7be902ea69cbdb7965a), English imports only, sentence-by-sentence generation with gaps |
+| Parler-TTS Mini | 17.51 s | Laura, v1.1, complete sections from two generations joined at sentence breaks |
+| eSpeak NG | 19.41 s | 1.52.0, US English at 155 wpm with two short pauses in the last sentence |
+
+**What it took to get complete samples.** [Whisper small.en via whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-small.en.bin) flagged differences in the first MeloTTS and eSpeak readings. Changing the pacing and breaks resolved those transcript differences. The first Parler transcription missed part of the second point and the ending. I regenerated shorter sections and joined the complete readings. These clips are selected examples, so the results cannot estimate first-pass reliability. After normalizing punctuation, case and the number ten, the transcripts of all eleven final clips matched the 45 script words in order. This is an automated intelligibility check. It cannot settle naturalness, exact pronunciation or word timing.
 
 ## Candidate profiles
 
