@@ -68,7 +68,8 @@ export function installBlocks(readme: string): string[] {
   for (const line of lines) {
     if (!inCode && /^#{1,4}\s/.test(line)) relevant = /install|setup|set up|getting started|get started|quick ?start|usage|use it|how to use|add the/i.test(line);
     if (/^\s*```/.test(line)) {
-      if (inCode) { if (relevant && block.length) out.push(block.join("\n").trim()); block = []; }
+      // Blocks under install or usage headings, and any block that starts with a slash command, wherever it sits.
+      if (inCode) { if ((relevant || /^\s*\/[a-z]/i.test(block[0] ?? "")) && block.length) out.push(block.join("\n").trim()); block = []; }
       inCode = !inCode;
       continue;
     }

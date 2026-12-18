@@ -41,3 +41,11 @@ describe("titleWithName", () => {
     expect(titleWithName("Anything", "no subject")).toBe("Anything");
   });
 });
+
+describe("sources as a browser sends them", () => {
+  it("still finds the subject when every line break is \\r\\n (a submitted form does that)", () => {
+    expect(subjectOf(facts.replace(/\n/g, "\r\n"))).toEqual({ name: "meeting-intelligence", kind: "plugin" });
+    expect(titleWithName("Make a clean commit", facts.replace(/\n/g, "\r\n"))).toBe("meeting-intelligence: Make a clean commit");
+    expect(titleRulesForIdeas(facts.replace(/\n/g, "\r\n"))).toContain("meeting-intelligence");
+  });
+});
