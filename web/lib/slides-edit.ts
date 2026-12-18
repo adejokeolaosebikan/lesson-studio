@@ -59,6 +59,8 @@ export function applyRevision(original: Section, revised: Section): Section {
     ...(original.overrides ? { overrides: original.overrides } : {}),
     ...(original.background ? { background: original.background } : {}),
     ...(original.extras ? { extras: original.extras } : {}),
+    // The person's own recording is theirs too.
+    ...(original.recording ? { recording: original.recording } : {}),
   };
 }
 

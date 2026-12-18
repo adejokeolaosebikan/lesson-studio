@@ -7,11 +7,12 @@ import shutil
 import time
 from collections.abc import Callable
 
-from .config import DEFAULT_VOICE, SPEED_RATES, VOICE_FALLBACKS
+from .config import DEFAULT_VOICE, SPEED_RATES, voice_chain
 from .shots import take_shots
 from .states import build_states
 from .timeline import build_timeline, srt
 from .video import draw_video, mix_audio
+from . import own_voice
 from .voice import duration, speak_all
 
 Progress = Callable[[str, float, str], None]
@@ -65,6 +66,7 @@ def make_video(
     speed: str | None = None,
     captions: bool | None = None,
     on_progress: Progress | None = None,
+    fetch_voice: own_voice.Fetch | None = None,
 ) -> dict:
     """Builds `lesson.mp4` in out_dir and returns {mp4, seconds, bytes, voice, captions, took}."""
     validate(plan)
@@ -99,11 +101,16 @@ def make_video(
 
     # 2. record the voice, one file per slide
     mp3s = [os.path.join(out_dir, f"voice{i}.mp3") for i in range(1, len(sections) + 1)]
-    voices = [voice] + [v for v in VOICE_FALLBACKS if v != voice]
+    voices = voice_chain(voice)
+    # Slides the person recorded themselves use that recording; the rest use the AI voice.
+    own = own_voice.prepare(sections, fetch_voice, mp3s) if fetch_voice else {}
     used_voice, timings = speak_all(
         [s["narration"] for s in sections], voices, SPEED_RATES[speed], mp3s,
         on_slide=lambda n, total: report("voice", n / total, f"Recording the voice: slide {n + 1} of {total}"),
+        own=own,
     )
+    if own:
+        used_voice = "Your own voice" if len(own) == len(sections) else f"{used_voice} + your own voice"
     report("voice", 1.0, "Voice recorded")
     mark("voice")
 

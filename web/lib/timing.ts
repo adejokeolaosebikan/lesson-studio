@@ -18,7 +18,17 @@ export const PAUSE = 0.7; // pause after each slide's voice
 export const OUTRO = 3.2; // closing card
 
 export type LessonSettings = { durationSec: number; voice: string; speed: SpeedId; captions: boolean; /** The slide template this lesson uses (a templates row), or none for the built-in look. */ templateId?: string };
-export const DEFAULTS: LessonSettings = { durationSec: 180, voice: "en-US-JennyNeural", speed: "normal", captions: true };
+/** Heart (Kokoro): the voice that won the team's blind listening test, and free. Keep in step with DEFAULT_VOICE in worker/render/config.py. */
+export const DEFAULTS: LessonSettings = { durationSec: 180, voice: "kokoro:af_heart", speed: "normal", captions: true };
+
+/**
+ * New lessons are created with the database's own default settings, which still name the old voice (Jenny), and changing a
+ * column default needs a manual run in the live database. So the app puts the current default voice on a lesson as it
+ * creates it; every other setting is left as it is.
+ */
+export function withDefaultVoice(settings: Record<string, unknown> | null | undefined): Record<string, unknown> {
+  return { ...(settings ?? {}), voice: DEFAULTS.voice };
+}
 
 export const MIN_SECONDS = 30;
 export const MAX_SECONDS = 600;

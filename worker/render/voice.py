@@ -1,6 +1,6 @@
 """The narration: one audio file per slide, with the time of every word (needed for captions and for card reveals).
 
-Uses edge-tts, which talks to Microsoft's free read-aloud service. That is an unofficial service: fine for private testing,
+Two engines: voices starting "kokoro:" run locally (kokoro_voice.py); the rest use edge-tts, which talks to Microsoft's free read-aloud service. That is an unofficial service: fine for private testing,
 but not something to build a public product on. Everything that touches it is in this file, so swapping in Azure Speech
 later means rewriting `_speak` only.
 """
@@ -16,6 +16,9 @@ from collections.abc import Callable
 
 import edge_tts
 import imageio_ffmpeg
+
+from . import kokoro_voice
+
 
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 
@@ -55,9 +58,12 @@ def speak_all(
     paths: list[str],
     tries: int = 3,
     on_slide: Callable[[int, int], None] | None = None,
+    own: dict[int, list[dict]] | None = None,
 ) -> tuple[str, list[list[dict]]]:
     """One voice for every slide. If it fails anywhere, ALL slides are redone with the next voice: a video never mixes voices.
+    Slides in `own` (index -> word timings) already have the person's own recording at their path and are skipped.
     Returns the voice that worked and each slide's word timings."""
+    own = own or {}
     last: Exception | None = None
     for v in voices:
         timings: list[list[dict]] = []
@@ -65,9 +71,18 @@ def speak_all(
             for n, (text, path) in enumerate(zip(texts, paths)):
                 if on_slide:
                     on_slide(n, len(texts))
+                if n in own:
+                    timings.append(own[n])
+                    continue
                 words = cached(text, v, rate, path)
                 if words:
                     timings.append(words)
+                    continue
+                if kokoro_voice.is_kokoro(v):  # runs here, no outside service; if it can't, the next voice takes the whole video
+                    words = kokoro_voice.speak(text, v, rate, path)
+                    timings.append(words)
+                    with open(path + ".json", "w", encoding="utf-8") as f:
+                        json.dump({"text": text, "voice": v, "rate": rate, "words": words}, f)
                     continue
                 for attempt in range(tries):
                     try:
