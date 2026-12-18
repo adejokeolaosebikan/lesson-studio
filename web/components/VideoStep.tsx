@@ -5,6 +5,7 @@ import VideoSettings from "@/components/VideoSettings";
 import type { LessonRow } from "@/lib/lesson-view";
 import { DEFAULTS, fmt, lengths } from "@/lib/timing";
 import type { Theme } from "@/lib/theme";
+import { narratorSummary } from "@/lib/slide-voice";
 import { voiceName } from "@/lib/voices";
 
 /**
@@ -18,6 +19,7 @@ export default function VideoStep({
   const settings = { ...DEFAULTS, ...(row.settings ?? {}) };
   const sections = row.plan?.sections ?? [];
   const len = lengths(sections, settings.speed);
+  const ownVoice = narratorSummary(sections, voiceName(settings.voice));
 
   return (
     <div className="grid gap-6">
@@ -35,6 +37,12 @@ export default function VideoStep({
           <strong>You&apos;ve made {videoCount} video{videoCount === 1 ? "" : "s"}.</strong>{" "}
           {staleCount > 0 ? `${staleCount === videoCount ? "All were" : `${staleCount} ${staleCount === 1 ? "was" : "were"}`} made from earlier slides. ` : ""}
           A new video doesn&apos;t replace them. <Link href={reviewHref} className="font-semibold text-blue hover:underline">Watch and approve your videos</Link>
+        </p>
+      )}
+
+      {ownVoice && (
+        <p role="status" className="rounded-2xl bg-blue-soft px-4 py-3 text-sm">
+          <strong>Your own voice.</strong> {ownVoice} <Link href={slidesHref} className="font-semibold text-blue hover:underline">Change recordings</Link>
         </p>
       )}
 

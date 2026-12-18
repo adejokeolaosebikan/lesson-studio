@@ -121,6 +121,14 @@ class SupabaseStore:
             raise StoreError(f"Couldn't download a slide picture: {e}") from e
         return r.content if r.status_code == 200 else None
 
+    def download_slide_voice(self, path: str) -> bytes | None:
+        """A person's own recording from the private `slide-voice` bucket (<user id>/<lesson id>/<file>), or None if it isn't there."""
+        try:
+            r = self._storage.get(f"/object/slide-voice/{path}")
+        except httpx.HTTPError as e:
+            raise StoreError(f"Couldn't download a recording: {e}") from e
+        return r.content if r.status_code == 200 else None
+
     def upload_video(self, storage_path: str, file_path: str) -> None:
         """Saves the MP4 in the private `videos` bucket at storage_path (<user id>/<lesson id>/<job id>.mp4)."""
         with open(file_path, "rb") as f:

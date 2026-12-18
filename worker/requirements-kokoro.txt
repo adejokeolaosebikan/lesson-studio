@@ -1,0 +1,7 @@
+# The Kokoro voice (free, runs inside the video maker). Installed in the cloud image only; a PC without these still works and
+# uses the Microsoft backup voice. Needs Python 3.12 or older (the PC's Python 3.13 has no builds of these yet).
+# PyTorch is installed from its CPU-only index (see the Dockerfile): the default build carries GPU code the cloud job never uses.
+kokoro==0.9.4
+misaki[en]==0.9.4
+torch==2.15.0
+soundfile>=0.12

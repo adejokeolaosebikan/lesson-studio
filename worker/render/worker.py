@@ -193,7 +193,7 @@ def _process_job(store, job: dict, *, app_url: str, token: str, work_root: str, 
         if theme:
             video_plan["theme"] = theme
         video_plan = inline_images(video_plan, lambda path: store.download_slide_image(path))  # private screenshots become part of the page Chrome draws
-        result = render(video_plan, work_dir, app_url, token, on_progress=reporter)
+        result = render(video_plan, work_dir, app_url, token, on_progress=reporter, fetch_voice=lambda path: store.download_slide_voice(path))  # a person's own slide recordings
 
         store.update_job(job_id, progress=0.98, message="Saving the video")
         storage_path = f"{owner_id}/{lesson_id}/{job_id}.mp4"

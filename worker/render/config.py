@@ -21,9 +21,23 @@ CAPTION_HILITE = (255, 96, 96)
 
 # Speaking pace -> how edge-tts is asked to speak. Matches SPEEDS in web/lib/timing.ts.
 SPEED_RATES = {"slower": "-10%", "normal": "+0%", "faster": "+10%"}
-DEFAULT_VOICE = "en-US-JennyNeural"
+# Heart (Kokoro): free, runs inside the video maker, and won the team's blind listening test. Matches DEFAULTS in web/lib/timing.ts.
+DEFAULT_VOICE = "kokoro:af_heart"
 # If a voice fails anywhere in the video, the whole video is redone with the next one (a video never mixes voices).
-VOICE_FALLBACKS = ["en-US-BrianNeural", "en-US-JennyNeural", "en-US-GuyNeural"]
+VOICE_FALLBACKS = ["en-US-EmmaMultilingualNeural", "en-US-JennyNeural", "en-US-GuyNeural"]
+
+
+def voice_chain(voice: str) -> list[str]:
+    """The chosen voice, then its backups, without repeats. A Kokoro voice falls back first to the Microsoft voice of the same gender."""
+    from .kokoro_voice import VOICES, is_kokoro, voice_name  # imported here so config stays light
+
+    same_gender = [VOICES[voice_name(voice)]] if is_kokoro(voice) and voice_name(voice) in VOICES else []
+    chain = [voice]
+    for v in same_gender + VOICE_FALLBACKS:
+        if v not in chain:
+            chain.append(v)
+    return chain
+
 
 MUSIC_VOLUME = 0.16
 CRF = 21  # video quality: lower is sharper and bigger. 21 keeps small text crisp at a modest file size.

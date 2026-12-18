@@ -19,7 +19,7 @@ import { whyNotEditable } from "@/lib/lesson-guard";
 import { advanceStage } from "@/lib/lesson-steps";
 import { defaultTemplateId } from "@/lib/templates";
 import { createClient } from "@/lib/supabase/server";
-import { DEFAULTS, MAX_SECONDS, MIN_SECONDS, SPEEDS, words, type LessonSettings, type SpeedId } from "@/lib/timing";
+import { DEFAULTS, MAX_SECONDS, MIN_SECONDS, SPEEDS, withDefaultVoice, words, type LessonSettings, type SpeedId } from "@/lib/timing";
 
 export type FormState = { error?: string } | null;
 
@@ -87,6 +87,11 @@ export async function createLesson(_prev: FormState, fd: FormData): Promise<Form
     console.error(`[createLesson] ${error?.code} ${error?.message}`);
     return { error: "Couldn't save the lesson. Check your connection and try again." };
   }
+  // The database fills in its own default settings, which still name the old voice. Put the current default voice on instead.
+  const settings = withDefaultVoice((data as LessonRow).settings);
+  const { error: voiceError } = await supabase.from("lessons").update({ settings }).eq("id", data.id);
+  if (voiceError) console.error(`[createLesson] couldn't set the default voice: ${voiceError.code} ${voiceError.message}`); // the lesson still works, with the old voice
+  else (data as LessonRow).settings = settings as LessonRow["settings"];
   await generateIdeas(data as LessonRow, ""); // if this fails the lesson still opens, with a "Suggest ideas" button
   redirect(`/lessons/${data.id}`);
 }

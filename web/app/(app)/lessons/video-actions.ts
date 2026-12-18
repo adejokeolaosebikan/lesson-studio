@@ -7,7 +7,7 @@ import { whyNotEditable } from "@/lib/lesson-guard";
 import { advanceStage, canDeleteVideo } from "@/lib/lesson-steps";
 import { isUuid } from "@/lib/ids";
 import { videoRequestMessage } from "@/lib/video-errors";
-import { VOICES } from "@/lib/voices";
+import { isKnownVoice } from "@/lib/voices";
 import type { StepKey } from "@/lib/data";
 import type { LessonRow } from "@/lib/lesson-view";
 import { createClient } from "@/lib/supabase/server";
@@ -15,7 +15,7 @@ import { DEFAULTS } from "@/lib/timing";
 
 /** Saves the voice and captions choice on the Video step. Returns an error message, or null on success. */
 export async function saveVideoSettings(lessonId: string, voice: string, captions: boolean): Promise<{ error?: string }> {
-  if (!VOICES.some((v) => v.id === voice)) return { error: "Pick one of the listed voices." };
+  if (!isKnownVoice(voice)) return { error: "Pick one of the listed voices." };
 
   const supabase = await createClient();
   const { data } = await supabase.from("lessons").select("*").eq("id", String(lessonId)).maybeSingle();

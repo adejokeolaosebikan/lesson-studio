@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ago, toLesson, type LessonRow } from "@/lib/lesson-view";
+import { DEFAULTS } from "@/lib/timing";
+import { voiceName } from "@/lib/voices";
 
 const NOW = Date.parse("2026-11-23T12:00:00Z");
 const base: LessonRow = {
@@ -23,7 +25,7 @@ describe("toLesson", () => {
     expect(l.slides).toBe(0);
     expect(l.scriptWords).toBe(0);
     expect(l.summary).toBe("teach feedback");
-    expect(l.voice).toBe("Jenny");
+    expect(l.voice).toBe(voiceName(DEFAULTS.voice));
     expect(l.durationSec).toBe(180);
     expect(l.updatedAt).toBe("1 hour ago");
   });

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { saveVideoSettings } from "@/app/(app)/lessons/video-actions";
-import { VOICES } from "@/lib/voices";
+import { pickerVoices } from "@/lib/voices";
 
 /** Voice and captions for the video. Saved as soon as they change. */
 export default function VideoSettings({ lessonId, voice: v0, captions: c0 }: { lessonId: string; voice: string; captions: boolean }) {
@@ -26,7 +26,7 @@ export default function VideoSettings({ lessonId, voice: v0, captions: c0 }: { l
       <fieldset className="grid gap-2">
         <legend className="mb-1 text-sm font-semibold">Voice</legend>
         <div role="radiogroup" className="grid gap-2 sm:grid-cols-2">
-          {VOICES.map((x) => (
+          {pickerVoices(v0).map((x) => (
             <label key={x.id} className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-3 transition ${voice === x.id ? "border-blue bg-blue-soft" : "border-line hover:border-blue/50"}`}>
               <input type="radio" name="voice" value={x.id} checked={voice === x.id} onChange={() => save(x.id, captions)} className="mt-1 accent-blue" />
               <span className="grid leading-tight">
