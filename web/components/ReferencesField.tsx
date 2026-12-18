@@ -17,6 +17,8 @@ export default function ReferencesField({ disabled = false, tone = "plain" }: { 
   const [focused, setFocused] = useState(false);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
+  const [address, setAddress] = useState("");
+  const [fetching, setFetching] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const id = useId();
 
@@ -47,6 +49,28 @@ export default function ReferencesField({ disabled = false, tone = "plain" }: { 
     if (picker.current) picker.current.value = "";
   }
 
+  /** Reads a public GitHub skill or plugin repository (README, SKILL.md, plugin files) and adds what it finds as references. */
+  async function addFromGithub() {
+    if (!address.trim() || fetching) return;
+    setFetching(true);
+    setProblem("");
+    try {
+      const res = await fetch("/api/github-source", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ address }) });
+      const data = (await res.json().catch(() => ({}))) as { refs?: Reference[]; error?: string };
+      if (!res.ok || !data.refs) { setProblem(data.error ?? "Couldn't read that repository."); return; }
+      const found = data.refs;
+      setRefs((current) => {
+        const known = new Set(current.map((r) => r.id));
+        return [...current, ...found.filter((r) => !known.has(r.id))].slice(0, MAX_REFERENCES);
+      });
+      setAddress("");
+    } catch {
+      setProblem("Couldn't reach the server. Try again.");
+    } finally {
+      setFetching(false);
+    }
+  }
+
   const blue = tone === "blue";
   const field = blue ? "bg-white text-ink placeholder:text-muted" : "border border-line bg-white focus:border-blue";
   const button = blue
@@ -73,6 +97,22 @@ export default function ReferencesField({ disabled = false, tone = "plain" }: { 
         />
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="text" value={address} disabled={disabled || fetching} aria-label="GitHub address of a skill or plugin"
+          onChange={(e) => setAddress(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void addFromGithub(); } }}
+          placeholder="Or paste a GitHub link: owner/repo"
+          className={`min-w-0 flex-1 rounded-full px-3.5 py-2 text-sm outline-none ${field}`}
+        />
+        <button
+          type="button" disabled={disabled || fetching || !address.trim() || refs.length >= MAX_REFERENCES} onClick={() => void addFromGithub()}
+          className={`rounded-full px-3.5 py-2 text-sm font-medium transition disabled:opacity-60 ${button}`}
+        >
+          {fetching ? "Reading…" : "Read it from GitHub"}
+        </button>
+      </div>
+
       {refs.length > 0 && (
         <ul className="grid grid-cols-[minmax(0,1fr)] gap-2" aria-label="Added references">
           {refs.map((r) => (
@@ -83,7 +123,7 @@ export default function ReferencesField({ disabled = false, tone = "plain" }: { 
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold">{r.name}</span>
                 <span className="block truncate text-xs text-muted">
-                  {r.kind === "skill" ? "Skill" : "File"} · {sizeLabel(r.text)}{r.detail ? ` · ${r.detail}` : ""}
+                  {r.kind === "skill" ? "Skill" : r.kind === "note" ? "Facts" : "File"} · {sizeLabel(r.text)}{r.detail ? ` · ${r.detail}` : ""}
                 </span>
               </span>
               <button

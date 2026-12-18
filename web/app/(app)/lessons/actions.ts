@@ -11,6 +11,8 @@ import { normalizePlan, type Plan, type Proposal } from "@/lib/ai/prompts";
 import type { IdeaState, LessonRow } from "@/lib/lesson-view";
 import { approvalProblems } from "@/lib/outline";
 import { MAX_SOURCES } from "@/lib/references";
+import { checkNamedThings } from "@/lib/command-check";
+import { titleWithName } from "@/lib/lesson-focus";
 import { roomForShot } from "@/lib/shots";
 import { checkGrounding } from "@/lib/grounding";
 import { claimNote } from "@/lib/ai/verify";
@@ -253,9 +255,16 @@ export async function writeOutline(_prev: FormState, fd: FormData): Promise<Form
     return { error: "The AI's answer came back in the wrong shape. Try again." };
   }
 
+  plan = { ...plan, title: titleWithName(plan.title, idea.sources ?? "") };
+
   // Teaching slides must quote a line of the references. The quotes are checked, then removed; slides without a real one are flagged.
   const grounded = checkGrounding(plan.sections, idea.sources ?? "");
   plan = { ...plan, sections: grounded.sections as typeof plan.sections, assumptions: [...(plan.assumptions ?? []), ...grounded.notes] };
+
+  // Every command, file name and path on the slides must be written somewhere in the author's references or own words.
+  // Plain text matching: a made-up `/command` is flagged by name, so the author finds it before a viewer types it.
+  const named = checkNamedThings(plan.sections, `${idea.sources ?? ""}\n${idea.prompt ?? ""}\n${note}`);
+  if (named.length) plan = { ...plan, assumptions: [...(plan.assumptions ?? []), ...named] };
 
   // A second AI call, separate from the writer, lists what the lesson says that none of the author's sources say.
   if (screens.length || idea.sources?.trim()) {

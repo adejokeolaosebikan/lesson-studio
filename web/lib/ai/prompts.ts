@@ -8,6 +8,7 @@ import { fmt, lengths, MAX_SLIDES, slideCount, targetWords, words, type LessonSe
 import { normalizeShot, type Shot } from "@/lib/shots";
 import { MAX_SCREENS, screensBlock, type Screen } from "@/lib/screens";
 import { CLAUDE_KNOWLEDGE } from "@/lib/claude-knowledge";
+import { lessonFocusRules, titleRulesForIdeas } from "@/lib/lesson-focus";
 
 export type Proposal = { title: string; hook: string; objective: string; audience: string; angle: string };
 /** `shot` is a request for a screenshot, shown to the author in the editor (never in the video). */
@@ -40,6 +41,7 @@ ${idea}
 Each lesson runs 1 to 3 minutes (the exact length is chosen later).
 ${referencesBlock(sources)}${feedback ? `\nEarlier suggestions:\n${prev}\n\nThe user's feedback on them:\n${feedback}\n\nUse the feedback. Don't repeat earlier suggestions.\n` : ""}
 Propose 3 distinct micro-lesson concepts that each fit the time.
+${titleRulesForIdeas(sources)}
 Reply with only a JSON array of 3 objects:
 [{"title": "max 8 words", "hook": "the opening line the narrator says", "objective": "After this lesson, the learner can ...", "audience": "who it is for", "angle": "one sentence on why this approach works"}]`;
 }
@@ -100,7 +102,7 @@ Audience: ${p.audience ?? ""}
 Opening hook: ${p.hook ?? ""}
 Original idea: ${idea}
 ${CLAUDE_KNOWLEDGE}
-${referencesBlock(sources)}${teachingArc(!!sources?.trim(), screens?.length ?? 0)}${screens?.length ? screensRules(screens, !!keepOrder) : ""}${sources ? `\nBase the lesson on the references. List anything you had to assume in "assumptions".\n` : ""}${note ? `\nChanges the user asked for:\n${note}\n` : ""}${currentPlan && note ? `\nCurrent draft to revise:\n${JSON.stringify({ title: currentPlan.title, sections: currentPlan.sections }).slice(0, 12000)}\n` : ""}
+${referencesBlock(sources)}${lessonFocusRules(sources)}${teachingArc(!!sources?.trim(), screens?.length ?? 0)}${screens?.length ? screensRules(screens, !!keepOrder) : ""}${sources ? `\nBase the lesson on the references. List anything you had to assume in "assumptions".\n` : ""}${note ? `\nChanges the user asked for:\n${note}\n` : ""}${currentPlan && note ? `\nCurrent draft to revise:\n${JSON.stringify({ title: currentPlan.title, sections: currentPlan.sections }).slice(0, 12000)}\n` : ""}
 Rules:
 - Exactly ${n} sections. Each section becomes one slide.
 - Each narration is ${budget - 5} to ${budget} words, so the total is about ${total} words (${fmt(st.durationSec)} of speech). Count the words: going over makes the video too long.
