@@ -6,7 +6,8 @@ export type Subject = { name: string; kind: "plugin" | "skill" | "repository" } 
 
 /** The skill or plugin the references are about: from the GitHub facts note if there is one, else from an uploaded SKILL.md. */
 export function subjectOf(sources?: string): Subject {
-  const s = sources ?? "";
+  // A submitted form turns every line break into \r\n, so read the text the way the browser sent it, not as typed.
+  const s = (sources ?? "").replace(/\r\n?/g, "\n");
   const facts = s.match(/^Name: (.+)\nKind: (Claude Code plugin marketplace|Claude Code plugin|skill|repository)$/m);
   if (facts) return { name: facts[1].trim(), kind: facts[2] === "skill" ? "skill" : facts[2] === "repository" ? "repository" : "plugin" };
   const skill = s.match(/^\[Skill: (.+)\]$/m);

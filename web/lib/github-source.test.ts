@@ -131,3 +131,10 @@ describe("buildFacts on real-world layouts", () => {
     expect(f).toContain("Top-level contents: scripts/, README.md");
   });
 });
+
+describe("installBlocks slash commands", () => {
+  it("copies a slash-command block even under a heading that is not about installing", () => {
+    const md = "# Plugin\n### `/commit`\nCreates a commit.\n```bash\n/commit\n```\n### Notes\n```\nplain output\n```";
+    expect(installBlocks(md)).toEqual(["/commit"]);
+  });
+});
