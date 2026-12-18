@@ -6,3 +6,6 @@ tests/
 .pytest_cache/
 *.log
 Dockerfile
+
+fastframes/build/
+fastframes/*.egg-info/

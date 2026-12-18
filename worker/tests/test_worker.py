@@ -198,7 +198,9 @@ def test_the_renderer_is_given_a_way_to_fetch_a_persons_own_slide_recordings(tmp
     store = FakeStore(LESSON)
     store.download_slide_voice = lambda path: b"audio:" + path.encode()
     run(store, render=spy, tmp=tmp_path)
-    assert seen["fetch"]("u/l/f.webm") == b"audio:u/l/f.webm"
+    path = f"{JOB['owner_id']}/{JOB['lesson_id']}/f.webm"
+    assert seen["fetch"](path) == b"audio:" + path.encode()
+    assert seen["fetch"]("other/lesson/f.webm") is None
 
 
 def test_a_failed_render_marks_the_job_failed_with_a_readable_message_and_does_not_move_the_lesson(tmp_path):

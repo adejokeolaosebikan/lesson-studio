@@ -9,10 +9,10 @@ W, H, FPS = 1920, 1080, 30
 
 PRE = 1.2      # seconds on the first slide before the voice starts
 LEAD = 0.35    # seconds into each later slide before its voice starts
-PAUSE = 0.7    # seconds after each slide's voice
+PAUSE = 0.4    # seconds after each slide's voice
 OUTRO = 3.2    # closing card
 
-FADE = 0.6     # slide-to-slide crossfade
+FADE = 0.30     # slide-to-slide crossfade
 REVEAL = 0.35  # a card fading in
 ZOOM = 0.035   # slow camera push-in over a slide
 
@@ -39,7 +39,7 @@ def voice_chain(voice: str) -> list[str]:
     return chain
 
 
-MUSIC_VOLUME = 0.16
+MUSIC_VOLUME = 0.08
 CRF = 21  # video quality: lower is sharper and bigger. 21 keeps small text crisp at a modest file size.
 
 # Slides are photographed at twice the video size, then cropped and scaled down, so the slow camera push stays sharp.
@@ -53,6 +53,7 @@ def caption_font_path() -> str:
         r"C:\Windows\Fonts\seguisb.ttf",
         r"C:\Windows\Fonts\segoeuib.ttf",
         r"C:\Windows\Fonts\arialbd.ttf",
+        "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     ]
     for c in candidates:

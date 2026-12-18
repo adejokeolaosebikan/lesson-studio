@@ -192,8 +192,12 @@ def _process_job(store, job: dict, *, app_url: str, token: str, work_root: str, 
         video_plan = {"title": plan.get("title") or lesson.get("title") or "", "sections": plan["sections"], "settings": lesson.get("settings") or {}}
         if theme:
             video_plan["theme"] = theme
-        video_plan = inline_images(video_plan, lambda path: store.download_slide_image(path))  # private screenshots become part of the page Chrome draws
-        result = render(video_plan, work_dir, app_url, token, on_progress=reporter, fetch_voice=lambda path: store.download_slide_voice(path))  # a person's own slide recordings
+        folder = f"{owner_id}/{lesson_id}/"
+        video_plan = inline_images(video_plan, lambda path: store.download_slide_image(path), folder=folder)
+        result = render(
+            video_plan, work_dir, app_url, token, on_progress=reporter,
+            fetch_voice=lambda path: store.download_slide_voice(path) if path.startswith(folder) else None,
+        )
 
         store.update_job(job_id, progress=0.98, message="Saving the video")
         storage_path = f"{owner_id}/{lesson_id}/{job_id}.mp4"
@@ -208,7 +212,10 @@ def _process_job(store, job: dict, *, app_url: str, token: str, work_root: str, 
             log(f"  (couldn't record usage: {e})")
 
         summary = f"Video ready: {result['seconds']} s, {result['bytes'] / 1e6:.1f} MB, voice {result['voice']}, made in {result['took']} s"
-        store.update_job(job_id, state="done", progress=1, message=summary, result={"video_id": video_id, "seconds": result["seconds"]})
+        store.update_job(job_id, state="done", progress=1, message=summary, result={
+            "video_id": video_id, "seconds": result["seconds"],
+            **{k: result[k] for k in ("chapters", "speed", "music", "target") if k in result},
+        })
         store.update_event(event_id, "done", summary)
         log(f"  {summary}")
         for leftover in ("lesson.mp4", "captions.srt"):  # the video is in storage now; keep only the small voice recordings

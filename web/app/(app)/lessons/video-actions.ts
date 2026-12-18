@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { isCloudWorkerConfigured, startVideoJob } from "@/lib/cloud-job";
 import { logDone } from "@/lib/events";
-import { whyNotEditable } from "@/lib/lesson-guard";
+import { saveVersion } from "@/lib/slides-data";
+import { editNarration, type NarrationEdit } from "@/lib/narration-edit";
+import { saveRevision, submittedRevision, changedScript, whyNotEditable } from "@/lib/lesson-guard";
 import { advanceStage, canDeleteVideo } from "@/lib/lesson-steps";
 import { isUuid } from "@/lib/ids";
 import { videoRequestMessage } from "@/lib/video-errors";
@@ -11,10 +13,11 @@ import { isKnownVoice } from "@/lib/voices";
 import type { StepKey } from "@/lib/data";
 import type { LessonRow } from "@/lib/lesson-view";
 import { createClient } from "@/lib/supabase/server";
-import { DEFAULTS } from "@/lib/timing";
+import { DEFAULTS, SPEEDS, type SpeedId } from "@/lib/timing";
 
 /** Saves the voice and captions choice on the Video step. Returns an error message, or null on success. */
-export async function saveVideoSettings(lessonId: string, voice: string, captions: boolean): Promise<{ error?: string }> {
+export async function saveVideoSettings(lessonId: string, voice: string, captions: boolean, music: boolean, speed: SpeedId): Promise<{ error?: string }> {
+  if (typeof music !== "boolean" || typeof captions !== "boolean" || !SPEEDS.some(s => s.id === speed)) return { error: "Check your settings." };
   if (!isKnownVoice(voice)) return { error: "Pick one of the listed voices." };
 
   const supabase = await createClient();
@@ -24,15 +27,32 @@ export async function saveVideoSettings(lessonId: string, voice: string, caption
   const blocked = await whyNotEditable(supabase, row, "video");
   if (blocked) return { error: blocked };
 
-  const { error } = await supabase
+  const { data: saved, error } = await supabase
     .from("lessons")
-    .update({ settings: { ...DEFAULTS, ...(row.settings ?? {}), voice, captions: !!captions } })
-    .eq("id", row.id);
+    .update({ settings: { ...DEFAULTS, ...(row.settings ?? {}), voice, captions, music, speed } })
+    .eq("id", row.id).eq("updated_at", row.updated_at).select("id").maybeSingle();
+  if (!error && !saved) return { error: "Your settings changed. Refresh and try again." };
   if (error) {
     console.error(`[saveVideoSettings] ${error.code} ${error.message}`);
     return { error: "Couldn't save that choice. Try again." };
   }
   return {};
+}
+
+export async function saveNarration(lessonId: string, revision: number, edits: NarrationEdit[]) {
+  const db = await createClient();
+  const { data } = await db.from("lessons").select("*").eq("id", lessonId).maybeSingle();
+  const row = data as LessonRow | null;
+  if (!row?.plan || row.plan_rev !== revision) return { error: changedScript };
+  const blocked = await whyNotEditable(db, row, "video");
+  if (blocked) return { error: blocked };
+  const plan = editNarration(row.plan, edits);
+  if (!plan) return { error: "Check the voice and narration for each slide." };
+  if (!await saveVersion(db, lessonId, "Before narration edit", row.plan.sections)) return { error: changedScript };
+  const saved = await saveRevision(db, row, revision, { plan: { ...plan, rev: (row.plan.rev ?? 1) + 1 } });
+  if (saved.error) return saved;
+  revalidatePath(`/lessons/${lessonId}`);
+  return { error: null };
 }
 
 // ---------- queueing, approving and re-making ----------
@@ -47,6 +67,8 @@ type FormState = { error?: string } | null;
 export async function makeVideo(_prev: FormState, fd: FormData): Promise<FormState> {
   const lessonId = String(fd.get("lessonId") ?? "");
   const supabase = await createClient();
+  const { data: current } = await supabase.from("lessons").select("plan_rev").eq("id", lessonId).maybeSingle();
+  if (current?.plan_rev !== submittedRevision(fd)) return { error: "The script changed. Refresh before rendering." };
   const { error } = await supabase.rpc("request_video", { p_lesson: lessonId });
   if (error) {
     console.error(`[makeVideo] ${error.code} ${error.message}`);
@@ -79,7 +101,11 @@ export async function approveVideoById(_prev: FormState, fd: FormData): Promise<
   const { data: video } = await supabase.from("videos").select("id").eq("id", videoId).eq("lesson_id", lessonId).maybeSingle(); // RLS: only your own
   if (!video) return { error: "That video wasn't found." };
 
-  const { error } = await supabase.from("lessons").update({ final_video_id: videoId, stage: advanceStage(lesson.stage as StepKey, "published") }).eq("id", lessonId);
+  const previous = fd.get("approvedId");
+  if (previous !== "" && !isUuid(previous)) return { error: "Refresh before approving." };
+  const update = supabase.from("lessons").update({ final_video_id: videoId, stage: advanceStage(lesson.stage as StepKey, "published") }).eq("id", lessonId);
+  const { data: saved, error } = await (previous ? update.eq("final_video_id", previous) : update.is("final_video_id", null)).select("id").maybeSingle();
+  if (!error && !saved) return { error: "Approval changed. Refresh and try again." };
   if (error) {
     console.error(`[approveVideoById] ${error.code} ${error.message}`);
     return { error: setupMessage(error.code) ?? "Couldn't save that. Try again." };
@@ -94,7 +120,11 @@ export async function clearApproval(_prev: FormState, fd: FormData): Promise<For
   const lessonId = String(fd.get("lessonId") ?? "");
   if (!isUuid(lessonId)) return { error: "That lesson wasn't found." };
   const supabase = await createClient();
-  const { error } = await supabase.from("lessons").update({ final_video_id: null }).eq("id", lessonId);
+  const videoId = fd.get("videoId");
+  if (!isUuid(videoId)) return { error: "Refresh before removing approval." };
+  const { data: saved, error } = await supabase.from("lessons").update({ final_video_id: null })
+    .eq("id", lessonId).eq("final_video_id", videoId).select("id").maybeSingle();
+  if (!error && !saved) return { error: "Approval changed. Refresh and try again." };
   if (error) {
     console.error(`[clearApproval] ${error.code} ${error.message}`);
     return { error: setupMessage(error.code) ?? "Couldn't save that. Try again." };
@@ -116,17 +146,12 @@ export async function deleteVideo(_prev: FormState, fd: FormData): Promise<FormS
   const { data: video } = await supabase.from("videos").select("id, storage_path").eq("id", videoId).eq("lesson_id", lessonId).maybeSingle();
   if (!video) return { error: "That video was already deleted." };
 
-  // The file first: if that fails we keep the row, so the video never ends up listed with nothing behind it.
+  // A shared or approved row can be protected by the database. Never remove its file first.
+  const { data: deleted, error } = await supabase.from("videos").delete()
+    .eq("id", videoId).eq("lesson_id", lessonId).select("id").maybeSingle();
+  if (error || !deleted) return { error: "Couldn’t delete this video. End any active review and check approval first." };
   const removed = await supabase.storage.from("videos").remove([video.storage_path as string]);
-  if (removed.error) {
-    console.error(`[deleteVideo] file: ${removed.error.message}`);
-    return { error: "Couldn't delete the video file. Try again." };
-  }
-  const { error } = await supabase.from("videos").delete().eq("id", videoId);
-  if (error) {
-    console.error(`[deleteVideo] ${error.code} ${error.message}`);
-    return { error: "Couldn't delete the video. Try again." };
-  }
+  if (removed.error) console.error("[deleteVideo] Private storage cleanup failed", videoId);
   await logDone(supabase, lessonId, "review", "Deleted a video");
   revalidatePath(`/lessons/${lessonId}`);
   return null;

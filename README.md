@@ -248,3 +248,19 @@ The renderer reads [APP_URL](#app_url) and [RENDER_TOKEN](#render_token) from ex
 | [worker/render](worker/render) | Python queue worker, command-line renderer, and media pipeline. |
 | [worker/tests](worker/tests) | Worker, rendering, and cross-language timing tests. |
 | [deploy](deploy) | Ubuntu and Firebase App Hosting configuration and setup notes. |
+
+## Editing and sharing a rendered lesson
+
+Firebase App Hosting continues to serve the website. Supabase Auth, Postgres and private Storage keep accounts, lessons and media in place. The existing `request_video` function queues each video and the web app starts the [Cloud Run job](deploy/CLOUD-RUN-JOB.md). The worker uses temporary space during rendering. No shared drive or data import is needed.
+
+- **Outline** shows one source or screenshot check at a time. If another tab saves a newer version, copy your edits and refresh before retrying.
+- **Review → Edit or make another video** lets you change the script or speaker on individual slides. A personal recording takes priority. Change it in Slides when you change the words. New renders include chapter times in the job result. Earlier renders still play and use estimated slide times.
+- **Slides → Export** downloads a guide. After you approve a video matching the current slides, **Published** can package the guide, MP4 and checksum in your browser. A single approved Skill Swap JSON reference can supply release identifiers. Studio does not verify the export or publish anything to Skill Swap.
+- **Share draft** is optional. The author can invite one verified Studio account to watch an unapproved video and add timed comments under **Home → Shared with you for review**. No invitation email is sent. Ending review deletes the comments. Existing signed links and downloaded copies can outlive the review.
+
+### Rolling out the changes
+
+1. Keep the existing Firebase and Supabase settings, secrets and migrations 0001–0011. Rebuild the existing [Cloud Run worker](deploy/CLOUD-RUN-JOB.md) before enabling the new speaker and music controls. Older jobs and lesson plans still work with the updated worker.
+2. Release the web app through the usual [Firebase workflow](deploy/FIREBASE.md). Test sign-in, an existing lesson, a new render and private playback. The original voice picker, Heart default and fallback voices remain available.
+3. To enable shared drafts, review and run [0012_draft_reviews.sql](web/supabase/migrations/0012_draft_reviews.sql) separately in Supabase after 0011. It adds isolated review tables, permissions and approval guards. Without it, shared review controls stay hidden. The existing account, lesson and file data stays in place.
+4. Before rolling back to a version without review controls, end open reviews while the current UI is available. Restore the prior web and worker releases together. Keep the added tables in place. The SQL test fixture in `web/supabase/tests` is for an empty disposable database only.

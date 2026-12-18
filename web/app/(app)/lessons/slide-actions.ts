@@ -6,13 +6,13 @@ import { revalidatePath } from "next/cache";
 import { aiErrorMessage } from "@/lib/ai/errors";
 import { logDone, seconds, startActivity } from "@/lib/events";
 import type { StepKey } from "@/lib/data";
-import { whyNotEditable } from "@/lib/lesson-guard";
+import { saveRevision, submittedRevision, changedScript, whyNotEditable } from "@/lib/lesson-guard";
 import { advanceStage } from "@/lib/lesson-steps";
 import { reviseSlide } from "@/lib/ai/provider";
 import { normalizePlan, normalizeSection, type Plan, type Section } from "@/lib/ai/prompts";
 import type { LessonRow } from "@/lib/lesson-view";
 import { approvalProblems } from "@/lib/outline";
-import { applyRevision, diffSections } from "@/lib/slides-edit";
+import { applyRevision, currentSuggestion, diffSections } from "@/lib/slides-edit";
 import { isTemplateId } from "@/lib/templates";
 import { fetchComments, fetchVersions, saveVersion } from "@/lib/slides-data";
 import type { CommentRow, SlidesResult } from "@/lib/slides-types";
@@ -37,15 +37,6 @@ async function slidesLesson(id: string): Promise<{ row: LessonRow & { plan: Plan
   return { row: row as LessonRow & { plan: Plan }, supabase };
 }
 
-async function setSections(supabase: Db, row: LessonRow & { plan: Plan }, sections: Section[]): Promise<string | null> {
-  const { error } = await supabase.from("lessons").update({ plan: { ...row.plan, sections } }).eq("id", row.id);
-  if (error) {
-    console.error(`[setSections] ${error.code} ${error.message}`);
-    return "Couldn't save the change. Try again.";
-  }
-  return null;
-}
-
 const cleanSections = (raw: unknown, title: string): Section[] | null => {
   if (JSON.stringify(raw ?? null).length > MAX_CHARS) return null;
   const plan = normalizePlan({ title, sections: raw }, title);
@@ -53,20 +44,20 @@ const cleanSections = (raw: unknown, title: string): Section[] | null => {
 };
 
 /** Autosave while the user edits slides. */
-export async function saveSlides(lessonId: string, sections: unknown): Promise<SlidesResult> {
+export async function saveSlides(lessonId: string, sections: unknown, revision: number): Promise<SlidesResult> {
   const found = await slidesLesson(String(lessonId));
   if ("error" in found) return found;
   const clean = cleanSections(sections, found.row.title);
   if (!clean) return { error: `Keep between 2 and ${MAX_SLIDES} slides.` };
-  const error = await setSections(found.supabase, found.row, clean);
-  return error ? { error } : {};
+  return saveRevision(found.supabase, found.row, revision, { plan: { ...found.row.plan, sections: clean } });
 }
 
 /** "Ask Claude to change this": proposes a change to one slide. Nothing is applied until the user accepts. */
-export async function askForChange(lessonId: string, slideIndex: number, instruction: string, selectedText: string): Promise<SlidesResult> {
+export async function askForChange(lessonId: string, slideIndex: number, instruction: string, selectedText: string, revision: number): Promise<SlidesResult> {
   const found = await slidesLesson(String(lessonId));
   if ("error" in found) return found;
   const { row, supabase } = found;
+  if (row.plan_rev !== revision) return { error: changedScript };
 
   const text = String(instruction ?? "").trim().slice(0, MAX_INSTRUCTION);
   const selected = String(selectedText ?? "").trim().slice(0, 500);
@@ -76,7 +67,7 @@ export async function askForChange(lessonId: string, slideIndex: number, instruc
 
   const { data: comment, error: insertError } = await supabase
     .from("slide_comments")
-    .insert({ lesson_id: row.id, slide_index: slideIndex, body: text, range: selected ? { selectedText: selected } : null, status: "open" })
+    .insert({ lesson_id: row.id, slide_index: slideIndex, body: text, range: { selectedText: selected, original: section }, status: "open" })
     .select("id")
     .single();
   if (insertError || !comment) {
@@ -96,7 +87,7 @@ export async function askForChange(lessonId: string, slideIndex: number, instruc
     modelLabel = writer.label;
     revised = await reviseSlide(writer.ai, {
       section, instruction: text, selectedText: selected || undefined, lessonTitle: row.title,
-      narrationWords: Math.round(targetWords(settings, n) / n),
+      narrationWords: Math.round(targetWords(settings, n) / n), sources: row.idea?.sources,
     });
   } catch (e) {
     console.error(`[askForChange] ${(e as Error).message}`);
@@ -127,7 +118,7 @@ export async function askForChange(lessonId: string, slideIndex: number, instruc
 }
 
 /** Accept or dismiss a proposed change. Accepting saves the old slides as a version first, so it can be undone. */
-export async function resolveChange(lessonId: string, commentId: string, accept: boolean): Promise<SlidesResult> {
+export async function resolveChange(lessonId: string, commentId: string, accept: boolean, revision: number): Promise<SlidesResult> {
   const found = await slidesLesson(String(lessonId));
   if ("error" in found) return found;
   const { row, supabase } = found;
@@ -146,18 +137,21 @@ export async function resolveChange(lessonId: string, commentId: string, accept:
   const current = row.plan.sections[comment.slide_index];
   if (!current || !comment.patch) return { error: "That slide no longer exists." };
 
-  await saveVersion(supabase, row.id, `Before: ${comment.body.slice(0, 50)}`, row.plan.sections);
+  if (revision !== row.plan_rev || !currentSuggestion({ ...comment, original: comment.range?.original }, row.plan.sections)) {
+    return { error: "The slide changed. Dismiss this suggestion and request a new one." };
+  }
+  if (!await saveVersion(supabase, row.id, `Before: ${comment.body.slice(0, 50)}`, row.plan.sections)) return { error: changedScript };
   const sections = row.plan.sections.map((s, i) => (i === comment.slide_index ? applyRevision(s, normalizeSection(comment.patch as unknown as Record<string, unknown>)) : s));
-  const error = await setSections(supabase, row, sections);
-  if (error) return { error };
+  const result = await saveRevision(supabase, row, revision, { plan: { ...row.plan, sections } });
+  if (result.error) return result;
   await supabase.from("slide_comments").update({ status: "applied" }).eq("id", comment.id);
   await logDone(supabase, row.id, "slides", `Applied a suggestion to slide ${comment.slide_index + 1}`, "The earlier version is saved in Version history.");
   revalidatePath(`/lessons/${row.id}`);
-  return { sections, comments: await fetchComments(supabase, row.id), versions: await fetchVersions(supabase, row.id) };
+  return { revision: result.revision, sections, comments: await fetchComments(supabase, row.id), versions: await fetchVersions(supabase, row.id) };
 }
 
 /** Go back to an earlier version. The current slides are saved as a version first. */
-export async function restoreVersion(lessonId: string, versionId: string): Promise<SlidesResult> {
+export async function restoreVersion(lessonId: string, versionId: string, revision: number): Promise<SlidesResult> {
   const found = await slidesLesson(String(lessonId));
   if ("error" in found) return found;
   const { row, supabase } = found;
@@ -166,12 +160,13 @@ export async function restoreVersion(lessonId: string, versionId: string): Promi
   const restored = cleanSections((data as { snapshot?: { sections?: unknown } } | null)?.snapshot?.sections, row.title);
   if (!restored) return { error: "That version couldn't be restored." };
 
-  await saveVersion(supabase, row.id, "Before restoring an earlier version", row.plan.sections);
-  const error = await setSections(supabase, row, restored);
-  if (error) return { error };
+  if (revision !== row.plan_rev || !await saveVersion(supabase, row.id, "Before restoring an earlier version", row.plan.sections)) return { error: changedScript };
+  const result = await saveRevision(supabase, row, revision, { plan: { ...row.plan, sections: restored } });
+  if (result.error) return result;
   await logDone(supabase, row.id, "slides", "Restored an earlier version", "Your previous slides are saved in Version history.");
   revalidatePath(`/lessons/${row.id}`);
-  return { sections: restored, versions: await fetchVersions(supabase, row.id) };
+  await supabase.from("slide_comments").update({ status: "dismissed" }).eq("lesson_id", row.id).eq("status", "open");
+  return { revision: result.revision, sections: restored, comments: await fetchComments(supabase, row.id), versions: await fetchVersions(supabase, row.id) };
 }
 
 /** "Approve slides": moves on to the Video step. */
@@ -180,20 +175,24 @@ export async function approveSlides(_prev: FormState, fd: FormData): Promise<For
   if ("error" in found) return found;
   const { row, supabase } = found;
 
-  let sections = row.plan.sections;
+  const revision = submittedRevision(fd);
+  if (revision !== row.plan_rev) return { error: changedScript };
   const raw = String(fd.get("sections") ?? "");
-  if (raw && raw.length <= MAX_CHARS) {
-    try { sections = cleanSections(JSON.parse(raw), row.title) ?? sections; } catch { /* keep the saved slides */ }
+  let sections: Section[] | null = null;
+  try {
+    if (raw && raw.length <= MAX_CHARS) sections = cleanSections(JSON.parse(raw), row.title);
+  } catch {
+    return { error: "Couldn’t read your slide edits." };
   }
+  if (!sections) return { error: "Check your slides and try again." };
   const problems = approvalProblems({ ...row.plan, sections });
   if (problems.length) return { error: problems.join(" ") };
 
-  await saveVersion(supabase, row.id, "Approved slides", sections);
-  const { error } = await supabase.from("lessons").update({ stage: advanceStage(row.stage, "video"), plan: { ...row.plan, sections } }).eq("id", row.id);
-  if (error) {
-    console.error(`[approveSlides] ${error.code} ${error.message}`);
-    return { error: "Couldn't approve the slides. Try again." };
-  }
+  if (!await saveVersion(supabase, row.id, "Approved slides", sections)) return { error: changedScript };
+  const result = await saveRevision(supabase, row, revision, {
+    stage: advanceStage(row.stage, "video"), plan: { ...row.plan, sections },
+  });
+  if (result.error) return result;
   await supabase.from("slide_comments").update({ status: "dismissed" }).eq("lesson_id", row.id).eq("status", "open");
   await logDone(supabase, row.id, "slides", "Slides approved", `${sections.length} slides`);
   revalidatePath(`/lessons/${row.id}`);
