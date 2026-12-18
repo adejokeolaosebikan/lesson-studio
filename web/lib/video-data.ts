@@ -32,6 +32,10 @@ export type LessonVideo = {
   downloadUrl: string;  // to save as a file
   seconds: number | null;
   voice: string | null;
+  chapters?: { start: number; voice: string }[];
+  music?: boolean;
+  speed?: string;
+  target?: number;
   captions: boolean | null;
   created_at: string;
   /** The version of the script and slides this video was made from (migration 0007); null for older videos. */
@@ -68,7 +72,16 @@ export async function fetchVideos(supabase: SupabaseClient, lessonId: string, ti
     return [];
   }
   const signed = await Promise.all(((data as unknown as VideoRow[] | null) ?? []).map((v) => signVideo(supabase, v, title)));
-  return signed.filter((v): v is LessonVideo => v !== null);
+  const videos = signed.filter((v): v is LessonVideo => v !== null);
+  if (!videos.length) return videos;
+  // New workers add chapter times to the existing jobs.result JSON. Older jobs still play.
+  const { data: jobs } = await supabase.from("jobs").select("result").eq("lesson_id", lessonId)
+    .eq("kind", "video").eq("state", "done").order("created_at", { ascending: false }).limit(VIDEO_SUMMARY_LIMIT);
+  return videos.map(video => {
+    const meta = jobs?.find(job => job.result?.video_id === video.id)?.result;
+    if (!Array.isArray(meta?.chapters)) return video;
+    return { ...video, chapters: meta.chapters, music: meta.music, speed: meta.speed, target: meta.target };
+  });
 }
 
 /** The newest finished video for a lesson, with private links that expire after an hour. */

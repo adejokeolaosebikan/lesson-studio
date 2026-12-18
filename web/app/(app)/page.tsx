@@ -6,6 +6,7 @@ import { TopBar } from "@/components/ui";
 import { HomeLessons } from "@/components/MyLessons";
 import { loadLessons } from "@/lib/lessons";
 import { displayName, getSession } from "@/lib/supabase/server";
+import { draftReviews } from "@/lib/draft-reviews";
 
 /**
  * The home page. A person with no lessons gets a welcome that says what this does and how it works, with one button;
@@ -14,6 +15,7 @@ import { displayName, getSession } from "@/lib/supabase/server";
 async function Home() {
   const [{ user, profile }, lessons] = await Promise.all([getSession(), loadLessons()]);
   const name = displayName(profile, user?.email);
+  const drafts = await draftReviews(true) ?? [];
   const first = lessons.length === 0;
 
   return (
@@ -31,6 +33,11 @@ async function Home() {
         <TopBar />
       </header>
 
+      {drafts.length > 0 && <section className="grid gap-2">
+        <h2 className="text-lg font-bold">Shared with you for review</h2>
+        {drafts.map(d => <Link key={d.id} href={`/drafts/${d.id}`}
+          className="rounded-xl border border-line p-4 font-semibold text-blue hover:bg-blue-soft">{d.title}</Link>)}
+      </section>}
       {first ? (
         <FirstVisit videosPerDay={profile?.daily_render_limit ?? 3} />
       ) : (

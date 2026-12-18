@@ -14,10 +14,10 @@ export type SpeedId = (typeof SPEEDS)[number]["id"];
 /** Fixed time in the video around the voice (seconds). */
 export const PRE = 1.2; // lead-in on the first slide
 export const LEAD = 0.35; // lead-in on each later slide
-export const PAUSE = 0.7; // pause after each slide's voice
+export const PAUSE = 0.4; // pause after each slide's voice
 export const OUTRO = 3.2; // closing card
 
-export type LessonSettings = { durationSec: number; voice: string; speed: SpeedId; captions: boolean; /** The slide template this lesson uses (a templates row), or none for the built-in look. */ templateId?: string };
+export type LessonSettings = { durationSec: number; voice: string; speed: SpeedId; captions: boolean; music?: boolean; /** The slide template this lesson uses (a templates row), or none for the built-in look. */ templateId?: string };
 /** Heart (Kokoro): the voice that won the team's blind listening test, and free. Keep in step with DEFAULT_VOICE in worker/render/config.py. */
 export const DEFAULTS: LessonSettings = { durationSec: 180, voice: "kokoro:af_heart", speed: "normal", captions: true };
 
@@ -77,7 +77,7 @@ export function slideTimecodes(sections: { narration: string }[], speed: string)
   const rate = wpm(speed) / 60;
   let t = 0;
   return sections.map((s) => {
-    const dur = words(s.narration) / rate + PAUSE;
+    const dur = (t === 0 ? PRE : LEAD) + words(s.narration) / rate + PAUSE;
     const out = { start: t, end: t + dur };
     t += dur;
     return out;

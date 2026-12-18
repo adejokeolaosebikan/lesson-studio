@@ -1,12 +1,10 @@
+import type { LessonVideo } from "@/lib/video-data";
 import Link from "next/link";
-import MakeVideoButton from "@/components/MakeVideoButton";
 import Slide from "@/components/slide/Slide";
 import VideoSettings from "@/components/VideoSettings";
 import type { LessonRow } from "@/lib/lesson-view";
 import { DEFAULTS, fmt, lengths } from "@/lib/timing";
 import type { Theme } from "@/lib/theme";
-import { narratorSummary } from "@/lib/slide-voice";
-import { voiceName } from "@/lib/voices";
 
 /**
  * Step 4: choose the voice and captions (saved as you pick), then queue the video. This page is for making a video; the
@@ -14,21 +12,19 @@ import { voiceName } from "@/lib/voices";
  * progress is in the panel at the top of the page.
  */
 export default function VideoStep({
-  row, busy, theme, videoCount, staleCount, reviewHref, slidesHref,
-}: { row: LessonRow; busy: boolean; theme?: Theme; videoCount: number; staleCount: number; reviewHref: string; slidesHref: string }) {
+  row, busy, theme, latest, videoCount, staleCount, reviewHref, slidesHref,
+}: { row: LessonRow; latest?: LessonVideo | null; busy: boolean; theme?: Theme; videoCount: number; staleCount: number; reviewHref: string; slidesHref: string }) {
   const settings = { ...DEFAULTS, ...(row.settings ?? {}) };
   const sections = row.plan?.sections ?? [];
   const len = lengths(sections, settings.speed);
-  const ownVoice = narratorSummary(sections, voiceName(settings.voice));
 
   return (
     <div className="grid gap-6">
       <div className="grid gap-1">
         <p className="text-xs font-semibold uppercase tracking-wider text-muted">Step 4 · Video</p>
-        <h2 className="text-2xl font-extrabold">{videoCount > 0 ? "Make another video" : "Choose the voice for your video"}</h2>
+        <h2 className="text-2xl font-extrabold">{videoCount > 0 ? "Edit and make another video" : "Choose the voice for your video"}</h2>
         <p className="text-muted">
-          The video will have {sections.length} slides, about {fmt(len.auto)} long, narrated by {voiceName(settings.voice)}
-          {settings.captions ? " with captions" : " without captions"}, with light background music.
+          The video will have {sections.length} slides, about {fmt(len.auto)} long. You can close this page while Studio makes your video.
         </p>
       </div>
 
@@ -40,15 +36,10 @@ export default function VideoStep({
         </p>
       )}
 
-      {ownVoice && (
-        <p role="status" className="rounded-2xl bg-blue-soft px-4 py-3 text-sm">
-          <strong>Your own voice.</strong> {ownVoice} <Link href={slidesHref} className="font-semibold text-blue hover:underline">Change recordings</Link>
-        </p>
-      )}
-
-      <VideoSettings lessonId={row.id} voice={settings.voice} captions={settings.captions} />
-
-      <MakeVideoButton lessonId={row.id} busy={busy} />
+      <VideoSettings slidesHref={slidesHref} lessonId={row.id} speed={settings.speed} music={settings.music ?? true}
+        revision={row.plan_rev ?? 0} sections={sections.map(({ heading, narration, speaker, recording }) => ({ heading, narration, speaker, recording }))}
+        previous={latest && latest.plan_rev === row.plan_rev ? { url: latest.url, chapters: latest.chapters } : undefined}
+        hasVideos={videoCount > 0} voice={settings.voice} captions={settings.captions} busy={busy} />
 
       <section className="grid gap-3" aria-label="Your slides">
         <div className="flex flex-wrap items-center justify-between gap-2">

@@ -14,7 +14,7 @@ export async function fetchComments(supabase: SupabaseClient, lessonId: string):
     .order("created_at", { ascending: false })
     .limit(100);
   if (error) console.error(`[fetchComments] ${error.code} ${error.message}`);
-  return (data as CommentRow[] | null) ?? [];
+  return ((data as CommentRow[] | null) ?? []).map(c => ({ ...c, original: c.range?.original }));
 }
 
 export async function fetchVersions(supabase: SupabaseClient, lessonId: string): Promise<VersionRow[]> {
@@ -34,13 +34,14 @@ export async function fetchVersions(supabase: SupabaseClient, lessonId: string):
 }
 
 /** Saves the slides as they are now, so a later change can be undone. Keeps only the latest few. */
-export async function saveVersion(supabase: SupabaseClient, lessonId: string, label: string, sections: Section[]): Promise<void> {
+export async function saveVersion(supabase: SupabaseClient, lessonId: string, label: string, sections: Section[]): Promise<boolean> {
   const { error } = await supabase.from("lesson_versions").insert({ lesson_id: lessonId, snapshot: { label, sections } });
   if (error) {
     console.error(`[saveVersion] ${error.code} ${error.message}`);
-    return;
+    return false;
   }
   const { data: old } = await supabase
     .from("lesson_versions").select("id").eq("lesson_id", lessonId).order("created_at", { ascending: false }).range(KEEP_VERSIONS, KEEP_VERSIONS + 200);
   if (old?.length) await supabase.from("lesson_versions").delete().in("id", old.map((o) => o.id));
+  return true;
 }

@@ -6,6 +6,7 @@ import { DEFAULTS, slideTimecodes, words, type LessonSettings } from "@/lib/timi
 import { voiceName } from "@/lib/voices";
 
 export type IdeaState = {
+  release?: import("./skill-release").Release;
   prompt: string;
   sources: string;
   proposals: Proposal[];
@@ -19,6 +20,7 @@ export type IdeaState = {
 };
 
 export type LessonRow = {
+  owner_id?: string;
   id: string;
   title: string;
   stage: StepKey;
