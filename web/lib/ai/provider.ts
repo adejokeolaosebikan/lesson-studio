@@ -10,6 +10,7 @@ import { parseTarget, type Box } from "@/lib/placement";
 import { parseClaims, verifyPrompt, type Claim, type VerifyInput } from "@/lib/ai/verify";
 import { parseScreenReading, type Screen } from "@/lib/screens";
 import { slideCount, targetWords, words, type LessonSettings } from "@/lib/timing";
+import { titleWithName } from "@/lib/lesson-focus";
 import {
   applyFit, describePrompt, fitPrompt, ideasPrompt, locatePrompt, normalizePlan, normalizeProposals, normalizeRevision, planPrompt, revisePrompt, scriptFits,
   type Plan, type PlanPromptInput, type Proposal, type RevisePromptInput, type Section,
@@ -143,12 +144,12 @@ export async function proposeIdeas(ai: AIProvider, idea: string, previous: Propo
   const ask = (p: string) => { if (trace) trace.calls++; return ai.json({ kind: "ideas", idea, prompt: p }); };
 
   const raw = await ask(prompt);
-  let ideas = normalizeProposals(raw);
+  let ideas = normalizeProposals(raw).map((p) => ({ ...p, title: titleWithName(p.title, sources) }));
   const problems = ideaProblems(ideas);
   if (trace) trace.firstProblems = problems;
   if (problems.length) {
     if (trace) trace.repaired = true;
-    const fixed = normalizeProposals(await ask(repairPrompt(prompt, raw, problems)));
+    const fixed = normalizeProposals(await ask(repairPrompt(prompt, raw, problems))).map((p) => ({ ...p, title: titleWithName(p.title, sources) }));
     if (ideaProblems(fixed).length < problems.length) ideas = fixed; // only if it really is better
   }
   if (trace) trace.finalProblems = ideaProblems(ideas);
