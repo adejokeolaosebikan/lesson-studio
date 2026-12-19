@@ -220,3 +220,12 @@ it("recovers a complete spoken series only with exact source agreement", async (
     }
   }
 });
+
+it("preserves leading spaces, tabs and long code through terminal script repair", async () => {
+  const draft = goodAnswer();
+  const lines = ["if ready:", "    launch()", "\tlog('" + "item ".repeat(27) + "')"];
+  Object.assign(draft.sections[1], {treatment:"terminal",
+    cards:lines.map((body,i)=>({title:["Check","Execute","Record"][i],body}))});
+  const plan = await writePlan(scripted([draft,draft,[]]).ai, input);
+  expect(plan?.sections[1].cards?.map(c=>c.body)).toEqual(lines);
+});

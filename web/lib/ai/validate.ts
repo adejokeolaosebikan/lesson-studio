@@ -162,10 +162,13 @@ export function clampPlan(plan: Plan): Plan {
         heading: clampWords(s.heading, spec.headingMaxWords + 1),
         subtitle: s.subtitle ? clampWords(s.subtitle, (spec.subtitleMaxWords ?? 10) + 2) : s.subtitle,
         note: s.note ? clampWords(s.note, (spec.noteMaxWords ?? 14) + 3) : s.note,
-        cards: (s.cards ?? []).slice(0, spec.units).map((raw) => shapeCard(raw, r)).map((c) => ({
+        cards: (s.cards ?? []).slice(0, spec.units).map((raw) => shapeCard(raw, r)).map((c, i) => ({
           ...c,
           title: r.title ? clampWords(c.title, r.title.maxWords + 1) : c.title,
-          body: r.body ? clampWords(c.body, Math.ceil(r.body.maxWords * 1.3)) : c.body,
+          // Indentation and literal whitespace are part of the program. Let
+          // the renderer measure the complete line before deciding it fits.
+          body: s.treatment === "terminal" && r.title && r.body ? s.cards![i].body
+            : r.body ? clampWords(c.body, Math.ceil(r.body.maxWords * 1.3)) : c.body,
           items: r.items ? (c.items ?? []).slice(0, r.items.count).map((it) => clampWords(it, Math.ceil(r.items!.maxWords * 1.3))) : c.items,
         })),
       };
