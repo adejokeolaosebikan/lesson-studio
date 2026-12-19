@@ -1,3 +1,4 @@
+import type { Chapter, Scene } from "./cut";
 import type { SlideContent } from "./designs";
 
 export const treatments = {
@@ -64,12 +65,19 @@ export function changedWords(a: string, b: string) {
   return kept;
 }
 
+// The last export only establishes a fallback for the layout and speech it measured.
+function fallbackInputs(s: Scene) {
+  return JSON.stringify([s.treatment, s.design, s.heading, s.subtitle, s.cards, s.extras, s.placement,
+    s.targetLabel, s.narration, s.pace, s.speaker, s.recording, s.reference]);
+}
+
 // Use the last export's voice anchors for scrubbing. Before the first animated
 // export the draft distributes entrances over the available speech interval.
-export function draftBeat(scene: SlideContent & Motion & { ease?: "linear" | "smooth" }, chapter: import("./cut").Chapter, time: number, source: Motion) {
+export function draftBeat(scene: Scene, chapter: Chapter, time: number, source: Scene, speechChanged = false) {
   const kind = motionFor(scene);
   const a = chapter.animation;
-  if (kind === "classic" || (a?.kind === "classic" && a.reason && source.treatment === scene.treatment)) return undefined;
+  if (kind === "classic") return undefined;
+  if (a?.kind === "classic" && a.reason && !speechChanged && fallbackInputs(source) === fallbackInputs(scene)) return undefined;
   const n = kind === "guide" ? 1 : scene.cards!.length;
   const speech = chapter.speech ?? chapter.start;
   const span = Math.max(.01, (chapter.stop ?? chapter.end ?? speech + 1) - speech);

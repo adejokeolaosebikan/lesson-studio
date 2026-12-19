@@ -62,3 +62,13 @@ it("moves a screen marker and a blur with the only picture, leaving the caption 
   expect(moved[2]).toMatchObject({x:85,y:110,w:160,h:60});
   expect(moved[3]).toBe(extras[3]);
 });
+
+it("retries an exported fallback when its layout or narration changes", () => {
+  const original = { ...pair, heading: "A very long heading ".repeat(20) };
+  const chapter = { voice:"af_heart", start:0, end:6, animation:{
+    kind:"classic", reason:"Text would overflow the animated layout", starts:[], durations:[],
+  } };
+  expect(draftBeat({...original}, chapter, 5, original)).toBeUndefined();
+  expect(draftBeat(pair, chapter, 5, original)).toBe(2);
+  expect(draftBeat({...pair, narration:"Compare the edits."}, chapter, 5, pair)).toBe(2);
+});

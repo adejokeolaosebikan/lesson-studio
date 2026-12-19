@@ -155,7 +155,8 @@ export default function Editor({ lesson, video, initial, source, revision, chapt
             onTimeUpdate={e => { if (!locked && !range) setTime(e.currentTarget.currentTime); }}
             onError={() => notify("Source video unavailable. Return to Review.")}/>
           {showDraft && !closing && <div className="canvas"><div style={{transformOrigin: `${scene.focusX ?? 50}% ${scene.focusY ?? 50}%`, transform: `translate(${.2*shake*Math.sin(time*17)}%,${.3*shake*Math.sin(time*23)}%) scale(${1+((scene.push ?? 3.5)*motion+shake)/100})`}}>
-            <Slide beat={draftBeat(scene, chapter, time, original[index])} content={scene} page={index+1} theme={cut.theme}/></div></div>}
+            <Slide beat={draftBeat(scene, chapter, time, original[index],
+              cut.settings.speed !== source.settings.speed || cut.settings.voice !== source.settings.voice)} content={scene} page={index+1} theme={cut.theme}/></div></div>}
         </div>
         <div className="transport">
           <button aria-label="Previous scene" disabled={frozen || !index} onClick={() => go(index-1)}><SkipBack size={15}/></button>
