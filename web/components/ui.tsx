@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Bell, BookOpen, ChevronLeft, Code2, Clock, Captions, Layers, LineChart, Mic, PenTool, Users } from "lucide-react";
+import { BookOpen, ChevronLeft, Code2, Clock, Captions, Layers, LineChart, Mic, PenTool, Users } from "lucide-react";
 import { Lesson, fmtDuration, stageLabel, stageProgress } from "@/lib/data";
 import { isBuilt } from "@/lib/lesson-steps";
 import { nextAction } from "@/lib/next-action";
@@ -21,18 +21,14 @@ export function TopBar({ back, title }: { back?: string; title?: string }) {
       ) : (
         <span className="text-sm font-semibold text-muted">{title}</span>
       )}
-      <button aria-label="Notifications" className="relative grid h-10 w-10 place-items-center rounded-full hover:bg-blue-soft">
-        <Bell size={20} />
-        <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-blue ring-2 ring-white" />
-      </button>
     </div>
   );
 }
 
-export function Progress({ pct, onBlue }: { pct: number; onBlue?: boolean }) {
+export function Progress({ pct, label, onBlue }: { pct: number; label: string; onBlue?: boolean }) {
   return (
     <div
-      role="progressbar"
+      role="progressbar" aria-label={label}
       aria-valuenow={pct}
       aria-valuemin={0}
       aria-valuemax={100}
@@ -78,11 +74,11 @@ export function StatusChip({ stage }: { stage: Lesson["stage"] }) {
 }
 
 export function InProgressCard({ lesson, first }: { lesson: Lesson; first?: boolean }) {
-  const pct = stageProgress(lesson.stage);
+  const pct = stageProgress(lesson.stage, lesson.approved);
   return (
     <Link
       href={`/lessons/${lesson.id}`}
-      className={`block w-64 shrink-0 snap-start rounded-3xl p-5 transition hover:-translate-y-0.5 sm:w-72 ${
+      className={`block w-64 shrink-0 snap-start rounded-3xl p-5 transition motion-safe:hover:-translate-y-0.5 sm:w-72 ${
         first ? "bg-blue text-white shadow-[0_16px_30px_-14px_rgba(37,87,214,0.9)]" : "border border-line bg-white text-ink card-shadow"
       }`}
     >
@@ -91,16 +87,16 @@ export function InProgressCard({ lesson, first }: { lesson: Lesson; first?: bool
           <LessonIcon kind={lesson.icon} />
         </span>
         <div className="min-w-0">
-          <p className="truncate text-base font-bold">{lesson.title}</p>
-          <p className={`text-xs ${first ? "text-white/80" : "text-muted"}`}>
+          <p className="line-clamp-2 text-base font-bold [overflow-wrap:anywhere]">{lesson.title}</p>
+          <p className={`text-xs ${first ? "text-white" : "text-muted"}`}>
             {nextAction(lesson.stage, { hasPlan: lesson.slides > 0 }).label}
           </p>
         </div>
       </div>
       <div className="mt-5">
-        <Progress pct={pct} onBlue={first} />
+        <Progress label={`Lesson progress for ${lesson.title}`} pct={pct} onBlue={first} />
         <div className="mt-1.5 flex justify-between text-xs">
-          <span className={first ? "text-white/80" : "text-muted"}>Completed</span>
+          <span className={first ? "text-white" : "text-muted"}>Completed</span>
           <span className="font-semibold">{pct}%</span>
         </div>
       </div>
@@ -112,7 +108,7 @@ export function LessonRow({ lesson }: { lesson: Lesson }) {
   return (
     <Link
       href={`/lessons/${lesson.id}`}
-      className="block rounded-3xl border border-line bg-white p-5 transition hover:-translate-y-0.5 card-shadow"
+      className="block rounded-3xl border border-line bg-white p-5 transition motion-safe:hover:-translate-y-0.5 card-shadow"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">

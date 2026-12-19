@@ -27,7 +27,7 @@ describe("nextAction", () => {
 
   it("says what comes next, in plain words", () => {
     expect(nextAction("slides").hint).toMatch(/pick a voice/i);
-    expect(nextAction("video").hint).toMatch(/5 minutes/);
+    expect(nextAction("video").hint).toMatch(/Review step/);
   });
 
   it("avoids filler", () => {

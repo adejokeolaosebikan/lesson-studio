@@ -23,10 +23,10 @@ export default function SampleVideo() {
 
   return (
     <button
-      type="button" onClick={() => setPlaying(true)} aria-label="Play the example video"
+      type="button" onClick={() => setPlaying(true)} aria-label="Play the example video, Exporting and sharing Claude artifacts"
       className="flex w-full items-center gap-4 rounded-2xl border border-line p-3 text-left transition hover:bg-blue-soft"
     >
-      <span className="relative w-36 shrink-0 overflow-hidden rounded-xl border border-line sm:w-44">
+      <span className="relative w-2/5 shrink-0 overflow-hidden rounded-xl border border-line sm:w-44">
         {/* eslint-disable-next-line @next/next/no-img-element -- a small still from the sample video */}
         <img src={POSTER} alt="" className="block aspect-video w-full object-cover" />
         <span className="absolute inset-0 grid place-items-center bg-black/25 text-white" aria-hidden><Play size={28} fill="currentColor" /></span>

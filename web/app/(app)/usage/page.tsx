@@ -10,12 +10,12 @@ async function Numbers() {
   return (
     <>
       <section className="rounded-3xl bg-blue p-6 text-white">
-        <p className="text-sm text-white/80">Videos today</p>
+        <p className="text-sm text-white">Videos today</p>
         <p className="text-4xl font-extrabold">
-          {usage.today} <span className="text-xl font-semibold text-white/70">of {usage.limit}</span>
+          {usage.today} <span className="text-xl font-semibold text-white">of {usage.limit}</span>
         </p>
-        <div className="mt-4"><Progress pct={usage.pct} onBlue /></div>
-        <p className="mt-2 text-xs text-white/80">
+        <div className="mt-4"><Progress label="Daily video allowance used" pct={usage.pct} onBlue /></div>
+        <p className="mt-2 text-xs text-white">
           {usage.left === 0 ? "You've used today's videos." : `${usage.left} left today.`} Resets at midnight UTC. Failed videos don&apos;t count.
         </p>
       </section>

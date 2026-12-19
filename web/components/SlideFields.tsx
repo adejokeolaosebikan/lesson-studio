@@ -91,7 +91,9 @@ function CardsEditor({
             <strong className="text-sm">{noun} {j + 1}</strong>
             <span className="flex-1" />
             {cards.length > 1 && (
-              <button type="button" disabled={disabled} onClick={() => onChange(cards.filter((_, k) => k !== j))} className="rounded-lg border border-line bg-white px-2.5 py-1 text-xs font-semibold hover:bg-blue-soft disabled:opacity-50">
+              <button type="button" disabled={disabled} aria-label={`Remove ${noun.toLowerCase()} ${j + 1}`} onClick={() => {
+                if (window.confirm(`Remove ${noun.toLowerCase()} ${j + 1} and its text from this slide?`)) onChange(cards.filter((_, k) => k !== j));
+              }} className="rounded-lg border border-line bg-white px-2.5 py-1 text-xs font-semibold hover:bg-blue-soft disabled:opacity-50">
                 Remove
               </button>
             )}

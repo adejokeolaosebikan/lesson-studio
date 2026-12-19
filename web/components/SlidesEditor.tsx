@@ -1,7 +1,10 @@
 "use client";
 
+import { SaveStatus, useAutosave } from "./useAutosave";
+import { useReportLessonWork } from "./LessonWork";
+
 import { ArrowUp, Camera, Circle, Download, Crop as CropIcon, EyeOff, Focus, ImagePlus, Monitor, MoveUpLeft, Plus, Redo2, SlidersHorizontal, Square, Type, Undo2 } from "lucide-react";
-import { memo, useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { memo, useActionState, useRef, useState, useTransition } from "react";
 import type { FormState } from "@/app/(app)/lessons/actions";
 import { approveSlides, askForChange, resolveChange, restoreVersion, saveSlides, setLessonTemplate } from "@/app/(app)/lessons/slide-actions";
 import EditableSlide from "@/components/slide/EditableSlide";
@@ -12,19 +15,19 @@ import SlideFields, { fieldId, input, label, small } from "@/components/SlideFie
 import CropDialog from "@/components/CropDialog";
 import { ShotCard, ShotChecklist } from "@/components/ShotGuide";
 import SubmitButton from "@/components/SubmitButton";
+import VoiceRecorder from "@/components/VoiceRecorder";
 import type { Plan, Section } from "@/lib/ai/prompts";
 import { meterState } from "@/lib/outline";
 import { describeElement, hiddenKeys, stepScale, type ElementStyle } from "@/lib/element-style";
 import { MAX_EXTRAS, extraKey, imageExtra, newExtra, type ExtraType, type MarkKind, type ShapeKind } from "@/lib/extras";
-import { shrinkImage } from "@/lib/image-shrink";
+import { usePictureUpload } from "./usePictureUpload";
 import { placeOnTarget, suggestCrop, type Box } from "@/lib/placement";
 import SharePreview from "@/components/SharePreview";
 import { useTabShare } from "@/components/useTabShare";
-import { addExtra, applyInline, applyRevision, applyStyle, removeExtra, cropPicture, diffSections, moveItem, stylingOf, withBackground, withStyling, type InlineTarget, type Styling } from "@/lib/slides-edit";
+import { addExtra, applyInline, applyRevision, applyStyle, removeExtra, cropPicture, currentSuggestion, diffSections, moveItem, stylingOf, withBackground, withStyling, type InlineTarget, type Styling } from "@/lib/slides-edit";
 import type { CommentRow, SlidesResult, VersionRow } from "@/lib/slides-types";
 import { DEFAULT_THEME, type Theme } from "@/lib/theme";
 import { addShotSpot, hasRoomForShot, roomForShot, setShotSkipped, SHOT_SLOT, shotState, summarizeShots } from "@/lib/shots";
-import { postImage } from "@/lib/post-image";
 import { fmt, MAX_SLIDES, slideTimecodes, tc, words, type SpeedId } from "@/lib/timing";
 
 const SLOT_AREA = { top: SHOT_SLOT.y, height: SHOT_SLOT.h, left: SHOT_SLOT.x, width: SHOT_SLOT.w };
@@ -47,9 +50,9 @@ function Time({ iso }: { iso: string }) {
 }
 
 export default function SlidesEditor({
-  lessonId, plan, durationSec, speed, ahead = false, comments: c0, versions: v0, theme = DEFAULT_THEME, templates = null, templateId = null,
+  lessonId, revision, plan, durationSec, speed, ahead = false, comments: c0, versions: v0, theme = DEFAULT_THEME, templates = null, templateId = null,
 }: {
-  lessonId: string; plan: Plan; durationSec: number; speed: SpeedId; comments: CommentRow[]; versions: VersionRow[];
+  lessonId: string; revision: number; plan: Plan; durationSec: number; speed: SpeedId; comments: CommentRow[]; versions: VersionRow[];
   /** The lesson is already past this step: no approval needed, the Continue link below the editor is the way forward. */
   ahead?: boolean;
   /** The look this lesson is drawn with. */
@@ -66,7 +69,6 @@ export default function SlidesEditor({
   const [fieldsKey, setFieldsKey] = useState(0);
   const [selectedEl, setSelectedEl] = useState<string | null>(null);
   const [imageNote, setImageNote] = useState<string | null>(null);
-  const [uploading, setUploading] = useState(false);
   const [cropping, setCropping] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   // Sharing a browser tab: set once, then "Take screenshot" grabs what that tab shows at that moment, as often as needed.
@@ -87,29 +89,16 @@ export default function SlidesEditor({
   const [future, setFuture] = useState<Snap[]>([]);
   const [comments, setComments] = useState(c0);
   const [versions, setVersions] = useState(v0);
-  const [save, setSave] = useState<"saved" | "saving" | "error">("saved");
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const save = useAutosave(lessonId, sections, saveSlides, revision);
   const [instruction, setInstruction] = useState("");
   const [selectedText, setSelectedText] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [working, startWork] = useTransition();
   const [approveState, approve, approving] = useActionState<FormState, FormData>(approveSlides, null);
   const previewRef = useRef<HTMLDivElement>(null);
-  const busy = working || approving;
-
-  // Autosave 0.7 s after the last edit.
-  const lastSaved = useRef(JSON.stringify(plan.sections));
-  useEffect(() => {
-    const json = JSON.stringify(sections);
-    if (json === lastSaved.current) return;
-    const timer = setTimeout(async () => {
-      setSave("saving");
-      const res = await saveSlides(lessonId, sections);
-      if (res.error) { setSave("error"); setSaveError(res.error); }
-      else { lastSaved.current = json; setSave("saved"); setSaveError(null); }
-    }, 700);
-    return () => clearTimeout(timer);
-  }, [sections, lessonId]);
+  const [asking, startAsking] = useTransition();
+  useReportLessonWork(asking, "slides", "Preparing a suggested slide change");
+  const processing = asking || working || approving;
 
   const st = { durationSec, speed };
   const meter = meterState(sections, st);
@@ -120,17 +109,16 @@ export default function SlidesEditor({
   const here = comments.filter((c) => c.slide_index === index);
   const proposals = here.filter((c) => c.status === "open" && c.patch);
   const pending = proposals[0];
-  const preview = pending?.patch ? applyRevision(s, pending.patch) : null;
-  const anyOpen = comments.some((c) => c.status === "open" && c.patch);
+  const preview = pending?.patch && currentSuggestion(pending, sections) ? applyRevision(s, pending.patch) : null;
+  const anyOpen = comments.some((c) => c.status === "open" && c.patch && currentSuggestion(c, sections));
   const cardCount = s.cards?.length ?? 0;
 
   const patch = (p: Partial<Section>) => setSections((a) => a.map((x, j) => (j === index ? { ...x, ...p } : x)));
   const take = (res: SlidesResult) => {
-    if (res.error) { setMessage(res.error); return; }
-    setMessage(null);
-    if (res.sections) {
-      setPast([]); setFuture([]); setSelectedEl(null);
-      lastSaved.current = JSON.stringify(res.sections);
+    setMessage(res.error ?? null);
+    if (res.sections && res.revision !== undefined) {
+      setPlacement(null); setPast([]); setFuture([]); setSelectedEl(null);
+      save.accept(res.sections, res.revision);
       setSections(res.sections);
       setIds(res.sections.map(() => nextId.current++));
       setSel((i) => Math.min(i, res.sections!.length - 1));
@@ -143,19 +131,19 @@ export default function SlidesEditor({
   const lockedHint = anyOpen ? "Accept or dismiss the suggestions first" : undefined;
 
   const move = (to: number) => {
-    setPast([]); setFuture([]);
+    setPlacement(null); setPast([]); setFuture([]);
     setSections((a) => moveItem(a, index, to));
     setIds((a) => moveItem(a, index, to));
     setSel(Math.max(0, Math.min(sections.length - 1, to)));
   };
   const remove = () => {
-    setPast([]); setFuture([]); setSelectedEl(null);
+    setPlacement(null); setPast([]); setFuture([]); setSelectedEl(null);
     setSections((a) => a.filter((_, j) => j !== index));
     setIds((a) => a.filter((_, j) => j !== index));
     setSel(Math.max(0, index - 1));
   };
   const add = () => {
-    setPast([]); setFuture([]);
+    setPlacement(null); setPast([]); setFuture([]);
     setSections((a) => [...a, { design: "bullets", heading: "New slide", points: [], narration: "" }]);
     setIds((a) => [...a, nextId.current++]);
     setSel(sections.length);
@@ -200,31 +188,6 @@ export default function SlidesEditor({
     setSelectedEl(extraKey(extra));
   };
   const selectedPicture = selectedEl ? s.extras?.find((e) => extraKey(e) === selectedEl && e.type === "image") : undefined;
-  // A picture (a screenshot): shrunk in the browser, saved to the person's private storage, then placed on this slide.
-  const addImage = async (file: File) => {
-    if ((s.extras?.length ?? 0) >= MAX_EXTRAS) { setImageNote("This slide has as many things on it as it can hold."); return; }
-    setUploading(true);
-    setImageNote(null);
-    try {
-      const small = await shrinkImage(file);
-      if (!small) { setImageNote("Use a PNG, JPG or WebP picture."); return; }
-      const body = new FormData();
-      body.append("file", small.blob, small.name);
-      body.append("lessonId", lessonId);
-      const { ok, out } = await postImage(body);
-      if (!ok || !out?.src) { setImageNote(out?.error ?? "Couldn't add the picture. Try again."); return; }
-      const taken = (s.extras ?? []).map((e) => e.id);
-      const extra = imageExtra(out.src, small.width, small.height, s.shot?.capture || "Screenshot", taken, undefined, s.shot ? SHOT_SLOT : undefined);
-      // A slide that asked for a screenshot also gets an arrow on it, ready to drag to the spot (the AI can't see the picture).
-      const arrow = s.shot ? newExtra("mark", [...taken, extra.id], undefined, "rect", "arrow") : null;
-      record();
-      setSections((a) => a.map((x, j) => (j === index ? roomForShot(arrow ? addExtra(addExtra(x, extra), arrow) : addExtra(x, extra)) : x)));
-      setSelectedEl(extraKey(arrow ?? extra));
-      if (arrow && s.shot) void suggestPlacement(index, out.src, extra.id, arrow.id, s.shot, small.width / small.height);
-    } finally {
-      setUploading(false);
-    }
-  };
   /** The arrow added with a screenshot is taken off again when the AI can't say where to point, so it never sits in the wrong place. */
   const dropArrow = (slide: number, arrowId: string) => setSections((a) => a.map((x, j) => (j === slide ? { ...x, extras: (x.extras ?? []).filter((e) => e.id !== arrowId) } : x)));
   const suggestPlacement = async (slide: number, src: string, imageId: string, arrowId: string, shot: { capture: string; point: string }, aspect: number) => {
@@ -247,6 +210,17 @@ export default function SlidesEditor({
       setLocating(false);
     }
   };
+  const { upload, uploading } = usePictureUpload(lessonId, processing || locating,
+    (s.extras?.length ?? 0) < MAX_EXTRAS ? 1 : 0, ({ src, width, height }) => {
+      const taken = (s.extras ?? []).map(e => e.id);
+      const extra = imageExtra(src, width, height, s.shot?.capture || "Screenshot", taken, undefined, s.shot ? SHOT_SLOT : undefined);
+      const arrow = s.shot && taken.length + 1 < MAX_EXTRAS ? newExtra("mark", [...taken, extra.id], undefined, "rect", "arrow") : null;
+      record();
+      setSections(a => a.map((x, j) => j === index ? roomForShot(arrow ? addExtra(addExtra(x, extra), arrow) : addExtra(x, extra)) : x));
+      setSelectedEl(extraKey(arrow ?? extra));
+      if (arrow && s.shot) void suggestPlacement(index, src, extra.id, arrow.id, s.shot, width / height);
+    }, setImageNote);
+  const busy = processing || uploading || locating;
   const toggleZoom = () => {
     if (!placement) return;
     const zoomed = !placement.zoomed;
@@ -256,22 +230,7 @@ export default function SlidesEditor({
   };
   const endSharing = tab.stop;
   const startSharing = async () => { setImageNote(null); await tab.start(); };
-  const takeFromShare = async () => { const f = await tab.grab(); if (f) await addImage(f); };
-  // Paste a screenshot straight onto the slide (Ctrl+V), unless the person is typing in a box.
-  const pasteRef = useRef(addImage);
-  useEffect(() => { pasteRef.current = addImage; });
-  useEffect(() => {
-    const onPaste = (e: ClipboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-      const file = Array.from(e.clipboardData?.files ?? []).find((f) => f.type.startsWith("image/"));
-      if (!file) return;
-      e.preventDefault();
-      void pasteRef.current(file);
-    };
-    document.addEventListener("paste", onPaste);
-    return () => document.removeEventListener("paste", onPaste);
-  }, []);
+  const takeFromShare = async () => { const f = await tab.grab(); if (f) await upload([f]); };
   const removeKey = (key: string) => {
     record();
     setSections((a) => a.map((x, j) => (j === index ? removeExtra(x, key) : x)));
@@ -326,22 +285,21 @@ export default function SlidesEditor({
     return text || describeElement(selectedEl).label;
   };
   const ask = () =>
-    startWork(async () => {
-      const res = await askForChange(lessonId, index, instruction, askAbout());
+    startAsking(async () => {
+      const res = await askForChange(lessonId, index, instruction, askAbout(), save.revision);
       take(res);
       if (!res.error) { setInstruction(""); setSelectedText(""); setAskOpen(false); }
     });
-  const resolve = (id: string, accept: boolean) => startWork(async () => take(await resolveChange(lessonId, id, accept)));
-  const restore = (id: string) => startWork(async () => take(await restoreVersion(lessonId, id)));
+  const resolve = (id: string, accept: boolean) => startWork(async () => take(await resolveChange(lessonId, id, accept, save.revision)));
+  const restore = (id: string) => startWork(async () => take(await restoreVersion(lessonId, id, save.revision)));
 
   return (
-    <div className="grid gap-6">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
       <div className="grid gap-1">
         <p className="text-xs font-semibold uppercase tracking-wider text-muted">Step 3 · Slides</p>
         <h2 className="text-2xl font-extrabold">Your slides</h2>
         <p className="text-muted">Type directly on a slide, or select some text and ask the AI to change it.</p>
-        <p className="text-sm text-muted" role="status">
-          {save === "saving" ? "Saving…" : save === "error" ? <span className="font-semibold text-[#b0281f]">{saveError ?? "Couldn't save. Check your connection."}</span> : "All changes saved"}
+        <p className="text-sm text-muted"><SaveStatus {...save} />
           {" · "}Video length <strong className="tabular-nums">{fmt(meter.autoSec)}</strong> of {fmt(meter.targetSec)}
           {meter.verdict !== "ok" && <span className="text-[#8e5b00]"> · {meter.hint}</span>}
         </p>
@@ -360,12 +318,12 @@ export default function SlidesEditor({
 
       <ShotChecklist summary={shots} onJump={select} />
 
-      <div className="grid gap-5">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
         {/* filmstrip */}
-        {showThumbs && <div className="hide-scrollbar -mx-1 flex gap-3 overflow-x-auto px-1 pb-1" role="list" aria-label="Slides">
+        {showThumbs && <div className="hide-scrollbar -mx-1 flex gap-3 overflow-x-auto px-1 pb-1" role="group" aria-label="Choose a slide">
           {sections.map((sec, i) => (
             <button
-              key={ids[i]} type="button" role="listitem" onClick={() => select(i)} aria-current={i === index}
+              key={ids[i]} type="button" disabled={busy} onClick={() => select(i)} aria-current={i === index}
               className={`w-36 shrink-0 rounded-xl p-1.5 text-left transition ${i === index ? "bg-blue-soft ring-2 ring-blue" : "hover:bg-blue-soft/60"}`}
             >
               <Thumb section={sec} page={i + 1} theme={theme} />
@@ -409,12 +367,12 @@ export default function SlidesEditor({
             </p>
           )}
 
-          <div className={`grid items-start gap-4 ${showPanel ? "xl:grid-cols-[minmax(0,1fr)_300px]" : ""}`}>
-            <div className="grid gap-3 rounded-3xl bg-[#ececec] p-3 sm:p-4" aria-label="Slide canvas">
+          <div className={`grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-4 ${showPanel ? "xl:grid-cols-[minmax(0,1fr)_300px]" : ""}`}>
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-3xl bg-[#ececec] p-3 sm:p-4" aria-label="Slide canvas">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1 rounded-2xl bg-white p-1 shadow-sm" role="toolbar" aria-label="Slides">
+                <div className="relative flex flex-wrap items-center gap-1 rounded-2xl bg-white p-1 shadow-sm" role="group" aria-label="Slides">
                   <button type="button" className={bar} disabled={busy || sections.length >= MAX_SLIDES} onClick={add}><Plus size={16} aria-hidden /> Add slide</button>
-                  <details className="relative">
+                  <details className="sm:relative">
                     <summary className={bar + " cursor-pointer list-none"}>View <span aria-hidden>▾</span></summary>
                     <div className="absolute left-0 top-full z-20 mt-1 grid min-w-48 gap-0.5 rounded-2xl border border-line bg-white p-1.5 shadow-lg">
                       <label className="flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-blue-soft"><input type="checkbox" checked={showThumbs} onChange={(e) => setShowThumbs(e.target.checked)} className="accent-blue" /> Slide thumbnails</label>
@@ -422,7 +380,7 @@ export default function SlidesEditor({
                     </div>
                   </details>
                   <span aria-hidden className="mx-1 h-5 w-px bg-line" />
-                  <a href={`/export/${lessonId}`} target="_blank" rel="noopener" className={bar + " no-underline"} title="Open the slides as a PDF you can save and share"><Download size={16} aria-hidden /> Export</a>
+                  <a aria-disabled={busy || save.dirty} href={busy || save.dirty ? undefined : `/export/${lessonId}`} target="_blank" rel="noopener" className={bar + " no-underline"} title="Open the slides as a PDF you can save and share"><Download size={16} aria-hidden /> Export</a>
                   <span aria-hidden className="mx-1 h-5 w-px bg-line" />
                   <button type="button" className={bar} disabled={busy || past.length === 0} onClick={undo} aria-label="Undo style change"><Undo2 size={16} aria-hidden /></button>
                   <button type="button" className={bar} disabled={busy || future.length === 0} onClick={redo} aria-label="Redo style change"><Redo2 size={16} aria-hidden /></button>
@@ -457,29 +415,35 @@ export default function SlidesEditor({
                       popover={askOpen && selectedEl ? (
                         <AskPopover
                           where={`Slide ${index + 1} › ${describeElement(selectedEl).label}`} quote={askQuote}
-                          value={instruction} busy={working} error={message} onChange={setInstruction} onSend={ask} onClose={() => setAskOpen(false)}
+                          value={instruction} busy={busy || save.dirty} error={message} onChange={setInstruction} onSend={ask} onClose={() => setAskOpen(false)}
                         />
                       ) : null}
                     />
                   )}
                 </div>
               </div>
+              {pending && !preview && (
+                <div role="status" className="flex flex-wrap items-center gap-2 text-sm">
+                  This suggestion refers to an earlier draft.
+                  <button type="button" className={btn} disabled={busy || save.dirty} onClick={() => resolve(pending.id, false)}>Dismiss</button>
+                </div>
+              )}
               {pending && preview && (
                 <div role="status" className="flex flex-wrap items-center gap-2 rounded-2xl bg-blue px-4 py-2.5 text-sm text-white shadow-md">
                   <span className="min-w-0 flex-1 [overflow-wrap:anywhere]"><strong>The AI suggests a change</strong> for “{pending.body}”: {diffSections(s, pending.patch!).map((d) => d.label).join(", ") || "no visible change"}</span>
-                  <button type="button" disabled={busy} onClick={() => resolve(pending.id, true)} className="rounded-xl bg-white px-4 py-1.5 font-bold text-blue transition hover:bg-blue-soft disabled:opacity-60">Accept</button>
-                  <button type="button" disabled={busy} onClick={() => resolve(pending.id, false)} className="rounded-xl border border-white/60 px-4 py-1.5 font-bold transition hover:bg-white/10 disabled:opacity-60">Dismiss</button>
+                  <button type="button" disabled={busy || save.dirty} onClick={() => resolve(pending.id, true)} className="rounded-xl bg-white px-4 py-1.5 font-bold text-blue transition hover:bg-blue-soft disabled:opacity-60">Accept</button>
+                  <button type="button" disabled={busy || save.dirty} onClick={() => resolve(pending.id, false)} className="rounded-xl border border-white/60 px-4 py-1.5 font-bold transition hover:bg-white/10 disabled:opacity-60">Dismiss</button>
                 </div>
               )}
-              <div className="mx-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-2xl bg-white p-1 shadow-sm" role="toolbar" aria-label="Add to this slide">
+              <div className="mx-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-2xl bg-white p-1 shadow-sm" role="group" aria-label="Add to this slide">
                 <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addNew("text")}><Type size={16} aria-hidden /> Text</button>
                 <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addNew("shape", "rect")}><Square size={16} aria-hidden /> Box</button>
                 <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addNew("shape", "ellipse")}><Circle size={16} aria-hidden /> Circle</button>
                 <span aria-hidden className="mx-1 h-5 w-px bg-line" />
-                <button type="button" className={bar} disabled={busy || uploading || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => picker.current?.click()} title="Add a screenshot. You can also paste one with Ctrl+V."><ImagePlus size={16} aria-hidden /> {uploading ? "Adding…" : "Picture"}</button>
+                <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => picker.current?.click()} title="Add a screenshot. You can also paste one with Ctrl+V."><ImagePlus size={16} aria-hidden /> {uploading ? "Adding…" : "Picture"}</button>
                 {canShare && (
                   <button
-                    type="button" className={bar} disabled={busy || uploading || (s.extras?.length ?? 0) >= MAX_EXTRAS}
+                    type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS}
                     onClick={() => (sharing ? void takeFromShare() : void startSharing())}
                     title={sharing ? "Take a picture of the tab you are sharing, as it looks right now" : "Share a browser tab, then take pictures of it"}
                   ><Monitor size={16} aria-hidden /> {sharing ? "Take screenshot" : "Capture a tab"}</button>
@@ -488,11 +452,11 @@ export default function SlidesEditor({
                 <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addMark("ring")} title="A ring around something"><Focus size={16} aria-hidden /> Ring</button>
                 <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addMark("blur")} title="Blur out something private"><EyeOff size={16} aria-hidden /> Blur</button>
                 {selectedPicture?.src && (
-                  <button type="button" className={bar} disabled={busy} onClick={() => setCropping(true)} title="Trim the picture"><CropIcon size={16} aria-hidden /> Crop</button>
+                  <button type="button" className={bar} disabled={busy} onClick={event => { event.currentTarget.focus(); setCropping(true); }} title="Trim the picture"><CropIcon size={16} aria-hidden /> Crop</button>
                 )}
                 <input
                   ref={picker} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" tabIndex={-1} aria-label="Choose a picture"
-                  onChange={(e) => { const f = e.target.files?.[0]; if (f) void addImage(f); e.target.value = ""; }}
+                  onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload([f]); e.target.value = ""; }}
                 />
               </div>
               {tab.stream && (
@@ -514,7 +478,7 @@ export default function SlidesEditor({
               )}
               {imageNote && <p role="alert" className="mx-auto text-sm text-[#b0281f]">{imageNote}</p>}
               <form
-                onSubmit={(e) => { e.preventDefault(); if (instruction.trim() && !busy && !pending) ask(); }}
+                onSubmit={(e) => { e.preventDefault(); if (instruction.trim() && !busy && !save.dirty && !pending) ask(); }}
                 className="mx-auto flex w-full max-w-xl items-center gap-2 rounded-2xl bg-white p-1.5 pl-4 shadow-sm"
               >
                 {selectedText && <span className="max-w-40 truncate rounded-lg bg-blue-soft px-2 py-1 text-xs font-semibold" title={selectedText}>“{selectedText}”</span>}
@@ -522,8 +486,8 @@ export default function SlidesEditor({
                   value={instruction} onChange={(e) => setInstruction(e.target.value)} disabled={busy || Boolean(pending)} maxLength={1000} aria-label="Describe a change for the AI"
                   placeholder={selectedEl ? `Describe a change to ${describeElement(selectedEl).label.toLowerCase()}` : "Describe a change"} className="min-w-0 flex-1 bg-transparent py-2 text-sm outline-none"
                 />
-                <button type="submit" disabled={busy || Boolean(pending) || !instruction.trim()} aria-label="Send to the AI" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-blue text-white transition hover:bg-blue-deep disabled:opacity-50">
-                  {working ? <span aria-hidden className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> : <ArrowUp size={18} aria-hidden />}
+                <button type="submit" disabled={busy || save.dirty || Boolean(pending) || !instruction.trim()} aria-label="Send to the AI" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-blue text-white transition hover:bg-blue-deep disabled:opacity-50">
+                  {asking ? <span aria-hidden className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> : <ArrowUp size={18} aria-hidden />}
                 </button>
               </form>
               {message && !askOpen && <p role="alert" className="mx-auto w-full max-w-xl rounded-2xl bg-[#fde8e6] px-4 py-3 text-sm text-[#b0281f]">{message}</p>}
@@ -575,10 +539,13 @@ export default function SlidesEditor({
             </label>
             <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
               <SlideFields key={ids[index]} index={index} section={s} disabled={busy} onChange={patch} refreshKey={fieldsKey} />
-              <label className={label}>
-                <span>Voiceover <span className={small}>{words(s.narration)} words</span></span>
-                <textarea id={fieldId(index, "narration")} rows={9} className={input} value={s.narration} disabled={busy} onChange={(e) => patch({ narration: e.target.value })} />
-              </label>
+              <div className="grid content-start gap-3">
+                <label className={label}>
+                  <span>Voiceover <span className={small}>{words(s.narration)} words</span></span>
+                  <textarea id={fieldId(index, "narration")} rows={9} className={input} value={s.narration} disabled={busy} onChange={(e) => patch({ narration: e.target.value })} />
+                </label>
+                <VoiceRecorder key={ids[index]} lessonId={lessonId} recording={s.recording} disabled={busy} onChange={(recording) => patch({ recording })} />
+              </div>
             </div>
           </section>
         </div>
@@ -593,7 +560,7 @@ export default function SlidesEditor({
               <li key={v.id} className="flex flex-wrap items-center gap-3 text-sm">
                 <span className="font-semibold [overflow-wrap:anywhere]">{v.label}</span>
                 <span className="text-muted"><Time iso={v.created_at} /> · {v.slides} slides</span>
-                <button type="button" className={btn + " ml-auto"} disabled={busy || anyOpen} title={lockedHint} onClick={() => restore(v.id)}>Restore</button>
+                <button type="button" className={btn + " ml-auto"} disabled={busy || save.dirty || anyOpen} title={lockedHint} onClick={() => restore(v.id)}>Restore</button>
               </li>
             ))}
           </ul>
@@ -603,11 +570,12 @@ export default function SlidesEditor({
       {!ahead && (
         <form action={approve} className="grid gap-3">
           <input type="hidden" name="lessonId" value={lessonId} />
-          <input type="hidden" name="sections" value={JSON.stringify(sections)} />
+          <input type="hidden" name="revision" value={save.revision} />
+          <input type="hidden" name="sections" value={save.json} />
           {approveState?.error && <p role="alert" className="rounded-2xl bg-[#fde8e6] px-4 py-3 text-sm text-[#b0281f]">{approveState.error}</p>}
           {shots.needed > 0 && <p className="rounded-2xl bg-[#fff6dd] px-4 py-3 text-sm text-[#8e5b00]">{shots.needed === 1 ? "1 slide still needs a screenshot." : `${shots.needed} slides still need a screenshot.`} You can approve without {shots.needed === 1 ? "it" : "them"}, and the video will show those slides as they are.</p>}
           <div className="flex justify-end">
-            <SubmitButton pending={approving} pendingText="Approving…" disabled={busy || save === "saving"}>Approve slides</SubmitButton>
+            <SubmitButton pending={approving} pendingText="Approving…" disabled={busy || save.dirty}>Approve slides</SubmitButton>
           </div>
         </form>
       )}

@@ -7,7 +7,7 @@ import Link from "next/link";
 export default function LaterWorkNote({ videoCount, staleCount, rendering, videoHref }: { videoCount: number; staleCount: number; rendering: boolean; videoHref: string }) {
   if (rendering) {
     return (
-      <p role="status" className="rounded-2xl bg-[#fff2d6] px-4 py-3 text-sm text-[#8e5b00]">
+      <p role="note" className="rounded-2xl bg-[#fff2d6] px-4 py-3 text-sm text-[#8e5b00]">
         <strong>A video is being made right now.</strong> Changes here wait until it finishes, so the video isn&apos;t made from half-changed slides. You can still read everything.
       </p>
     );

@@ -54,9 +54,9 @@ export default function TryIt() {
           <div role="radiogroup" aria-label="Colour" className="flex items-center gap-2">
             <span className="mr-1 text-sm font-semibold">Colour</span>
             {LOOKS.map((l) => (
-              <button
-                key={l.id} type="button" role="radio" aria-checked={look === l.id} aria-label={l.label} onClick={() => setLook(l.id)}
-                className={`h-8 w-8 rounded-full border-2 transition ${look === l.id ? "border-ink" : "border-transparent hover:border-line"}`}
+              <input
+                key={l.id} type="radio" name={id + "-colour"} checked={look === l.id} aria-label={l.label} onChange={() => setLook(l.id)}
+                className={`h-8 w-8 cursor-pointer appearance-none rounded-full border-2 transition ${look === l.id ? "border-ink" : "border-transparent hover:border-line"}`}
                 style={{ background: l.theme.colors.primary }}
               />
             ))}

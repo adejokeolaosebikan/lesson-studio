@@ -7,12 +7,13 @@ import shutil
 import time
 from collections.abc import Callable
 
-from .config import DEFAULT_VOICE, SPEED_RATES, VOICE_FALLBACKS
+from . import own_voice, tracks
+from .config import DEFAULT_VOICE, LEAD, OUTRO, PAUSE, PRE, SPEED_RATES, VOICE_IDS
 from .shots import take_shots
 from .states import build_states
 from .timeline import build_timeline, srt
 from .video import draw_video, mix_audio
-from .voice import duration, speak_all
+from .voice import duration
 
 Progress = Callable[[str, float, str], None]
 
@@ -56,6 +57,17 @@ def clean_up(out_dir: str) -> None:
             pass
 
 
+def narration_tempo(durations: list[float], target: float | None, speed: str) -> float:
+    """Fit a modest overrun without cutting words or changing an explicit slow/fast voice."""
+    if speed != "normal" or not target:
+        return 1.0
+    fixed = PRE + LEAD * (len(durations) - 1) + PAUSE * len(durations) + OUTRO
+    speech = sum(durations)
+    if target <= fixed or speech + fixed <= target * 1.05:
+        return 1.0
+    return min(1.08, speech / (target - fixed))
+
+
 def make_video(
     plan: dict,
     out_dir: str,
@@ -65,12 +77,15 @@ def make_video(
     speed: str | None = None,
     captions: bool | None = None,
     on_progress: Progress | None = None,
+    fetch_voice: own_voice.Fetch | None = None,
 ) -> dict:
     """Builds `lesson.mp4` in out_dir and returns {mp4, seconds, bytes, voice, captions, took}."""
     validate(plan)
     started = time.time()
     settings = plan.get("settings") or {}
-    voice = voice or settings.get("voice") or DEFAULT_VOICE
+    voice = voice or settings.get("voice")
+    if voice not in VOICE_IDS:
+        voice = DEFAULT_VOICE
     speed = speed or settings.get("speed") or "normal"
     captions_on = settings.get("captions", True) if captions is None else captions
     if speed not in SPEED_RATES:
@@ -98,18 +113,28 @@ def make_video(
     mark("shots")
 
     # 2. record the voice, one file per slide
-    mp3s = [os.path.join(out_dir, f"voice{i}.mp3") for i in range(1, len(sections) + 1)]
-    voices = [voice] + [v for v in VOICE_FALLBACKS if v != voice]
-    used_voice, timings = speak_all(
-        [s["narration"] for s in sections], voices, SPEED_RATES[speed], mp3s,
-        on_slide=lambda n, total: report("voice", n / total, f"Recording the voice: slide {n + 1} of {total}"),
+    recordings = [os.path.join(out_dir, f"voice{i}.wav") for i in range(1, len(sections) + 1)]
+    music = settings.get("music", True)
+    voices, timings, estimated = tracks.render(
+        sections, voice, speed, recordings, fetch_voice,
+        lambda n, total: report("voice", n / total, f"Recording the voice: slide {n + 1} of {total}"),
     )
+    voice = voices[0] if len(set(voices)) == 1 else "Multiple voices"
     report("voice", 1.0, "Voice recorded")
     mark("voice")
 
     # 3. work out when everything happens
-    durations = [duration(p) for p in mp3s]
+    durations = [duration(p) for p in recordings]
+    tempo = 1.0 if any(s.get("recording") or s.get("pace", 1) != 1 for s in sections) else narration_tempo(durations, settings.get("durationSec"), speed)
+    if tempo != 1:
+        durations = [d / tempo for d in durations]
+        timings = [[{**word, "t": word["t"] / tempo, "d": word["d"] / tempo} for word in slide] for slide in timings]
     tl = build_timeline(entries, durations, timings)
+
+    for section, slide in zip(sections, tl.slides, strict=True):
+        for field in ("push", "shake", "ease"):
+            if field in section:
+                setattr(slide, field, section[field])
 
     # 4. draw the frames (several parts of the video at once)
     video_only = os.path.join(out_dir, "video_only.mp4")
@@ -119,20 +144,35 @@ def make_video(
     # 5. add the sound
     report("audio", 0.0, "Mixing the voice and music")
     out = os.path.join(out_dir, "lesson.mp4")
-    mix_audio(video_only, mp3s, tl.voice_starts, tl.total, out_dir, out)
+    mix_audio(video_only, recordings, tl.voice_starts, tl.total, out_dir, out, tempo, music,
+              settings.get("musicLevel", 8) / 100,
+              [(slide.start + 0.15, s["cue"]) for s, slide in zip(sections, tl.slides)
+               if s.get("cue") in ("click", "chime")])
     report("audio", 1.0, "Finished")
     mark("audio")
 
     with open(os.path.join(out_dir, "captions.srt"), "w", encoding="utf-8") as f:
         f.write(srt(tl.captions))
     with open(os.path.join(out_dir, "timeline.json"), "w", encoding="utf-8") as f:
-        json.dump({"voice": used_voice, "total": tl.total, "voiceStarts": tl.voice_starts}, f)
+        json.dump({"voice": voice, "total": tl.total, "voiceStarts": tl.voice_starts, "tempo": tempo}, f)
 
+    chapters = []
+    for i, slide in enumerate(tl.slides):
+        end = slide.voice_start + durations[i]
+        words = []
+        for word in timings[i]:
+            start = min(end, max(slide.voice_start + word["t"], slide.voice_start))
+            stop = min(end, start + word["d"])
+            words.append(dict(start=round(start, 3), end=round(stop, 3), text=word["w"]))
+        chapters.append(dict(start=round(slide.start, 3), end=round(slide.end, 3), voice=voices[i],
+                             speech=round(slide.voice_start, 3), stop=round(end, 3),
+                             peaks=tracks.peaks(recordings[i]), words=words, estimated=i in estimated))
     clean_up(out_dir)
 
     return {
         "mp4": out, "seconds": round(duration(out), 1), "bytes": os.path.getsize(out),
-        "voice": used_voice, "captions": captions_on, "took": round(time.time() - started, 1), "parts": parts,
+        "voice": voice, "captions": captions_on, "took": round(time.time() - started, 1), "parts": parts, "tempo": tempo,
+        "chapters": chapters, "music": music, "speed": speed, "target": settings.get("durationSec"),
         "stages": {
             "photographing": round(marks["shots"] - marks["start"], 1),
             "voice": round(marks["voice"] - marks["shots"], 1),

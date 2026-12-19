@@ -1,0 +1,97 @@
+import { useRef, useState } from "react";
+import type { Cut, Scene } from "@/lib/cut";
+import { DEFAULT_THEME } from "@/lib/theme";
+import { VOICES } from "@/lib/voices";
+import { SPEEDS } from "@/lib/timing";
+import { imageExtra, MAX_EXTRAS, type Extra } from "@/lib/extras";
+import { usePictureUpload } from "../usePictureUpload";
+import { Slider } from "./VoicePanel";
+
+export const tabs = ["Voice", "Tweaks", "Mix", "Theme", "Media"] as const;
+export type Tab = typeof tabs[number];
+
+type Props = {
+  lesson: string; tab: Tab; cut: Cut; scene: Scene; patch: (fields: Partial<Scene>) => void;
+  update: (cut: Cut) => void; lock: (v: boolean) => void;
+};
+
+function Pictures({ lesson, scene, patch, lock }: Props) {
+  const extras = scene.extras ?? [];
+  const [error, setError] = useState<string | null>(null);
+  const file = useRef<HTMLInputElement>(null);
+  // The upload hook calls back once per file. Commit the successful files
+  // together so each paste has one undo step, even after a partial failure.
+  const additions = useRef<Extra[]>([]);
+  const { upload, uploading } = usePictureUpload(lesson, false, MAX_EXTRAS - extras.length, p => {
+    const ids = [...extras, ...additions.current].map(e => e.id);
+    additions.current.push(imageExtra(p.src, p.width, p.height, "", ids));
+  }, setError, busy => {
+    if (!busy && additions.current.length) {
+      patch({ extras: [...extras, ...additions.current] });
+      additions.current = [];
+    }
+    lock(busy);
+  });
+  return <fieldset className="stack" disabled={uploading}>
+    <button onClick={() => file.current?.click()}>{uploading ? "Adding…" : "Add picture"}</button>
+    <input hidden ref={file} type="file" accept="image/png,image/jpeg,image/webp" onChange={e => {
+      void upload(Array.from(e.target.files ?? [])); e.target.value = "";
+    }}/>
+    {error && <p role="alert">{error}</p>}
+    {extras.filter(e => e.type === "image").map((pic, i) => {
+      const set = (next: Partial<Extra>) => patch({ extras: extras.map(e => e === pic ? { ...pic, ...next } : e) });
+      return <div key={pic.id} className="stack">
+        <label>Picture {i + 1} description<input value={pic.alt ?? ""} maxLength={200} onChange={e => set({ alt: e.target.value })}/></label>
+        <Slider label="Left" min={-200} max={960} step={1} value={pic.x} suffix="" change={x => set({ x })}/>
+        <Slider label="Top" min={-200} max={540} step={1} value={pic.y} suffix="" change={y => set({ y })}/>
+        <Slider label="Width" min={40} max={Math.max(40, Math.min(960, Math.floor(540 * pic.w / pic.h)))} step={1}
+          value={pic.w} suffix="" change={w => set({ w, h: w * pic.h / pic.w })}/>
+        <button onClick={() => patch({ extras: extras.filter(e => e !== pic) })}>Remove picture</button>
+      </div>;
+    })}
+  </fieldset>;
+}
+
+export default function Inspector(props: Props) {
+  const { tab, cut, scene, patch, update } = props;
+  const settings = cut.settings;
+  const mix = (values: Partial<typeof settings>) => update({ ...cut, settings: { ...settings, ...values } });
+  const theme = cut.theme ?? DEFAULT_THEME;
+  if (tab === "Media") return <Pictures {...props}/>;
+  if (tab === "Theme") return <div className="stack">
+    <strong>All scenes · {theme.name}</strong>
+    {(["primary", "dark", "panel", "text"] as const).map(k => <label key={k} className="row capitalize">
+      <input type="color" value={theme.colors[k]} onChange={e => update({ ...cut, theme: {
+        ...theme, colors: { ...theme.colors, [k]: e.target.value },
+      } })}/>{k} · {theme.colors[k]}
+    </label>)}
+  </div>;
+  if (tab === "Mix") return <div className="stack">
+    <strong>Entire video</strong>
+    <label>Default voice<select value={settings.voice} onChange={e => mix({ voice: e.target.value })}>
+      {VOICES.map(v => <option key={v.id} value={v.id}>{v.name} · {v.note}</option>)}
+    </select></label>
+    <label>Generated speech<select value={settings.speed} onChange={e => mix({ speed: e.target.value as typeof settings.speed })}>
+      {SPEEDS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+    </select></label>
+    <button onClick={() => update({ ...cut, sections: cut.sections.map(s => ({ ...s, speaker: undefined })) })}>Clear scene voice overrides</button>
+    <label><input type="checkbox" checked={settings.captions} onChange={e => mix({ captions: e.target.checked })}/> Word captions</label>
+    <label><input type="checkbox" checked={!!settings.music} onChange={e => mix({ music: e.target.checked })}/> Background music</label>
+    {settings.music && <Slider label="Music" value={settings.musicLevel ?? 8} min={0} max={20} step={1} suffix="%" change={musicLevel => mix({ musicLevel })}/>}
+    <p>Music ducks under speech. Play the exported version to check the mix.</p>
+  </div>;
+  const movement = { push: scene.push ?? 3.5, shake: scene.shake ?? 0, ease: scene.ease ?? "smooth" };
+  return <div className="stack">
+    <label>Scene title<input value={scene.heading} maxLength={500} onChange={e => patch({ heading: e.target.value })}/></label>
+    <strong>Movement</strong>
+    <label>Easing<select value={movement.ease} onChange={e => patch({ ease: e.target.value as Scene["ease"] })}>
+      <option value="smooth">Smooth</option><option value="linear">Linear</option>
+    </select></label>
+    <Slider label="Push in" value={movement.push} min={0} max={8} step={.5} suffix="%" change={push => patch({ push })}/>
+    <Slider label="Shake" value={movement.shake} min={0} max={2} step={.1} suffix="%" change={shake => patch({ shake })}/>
+    <button onClick={() => update({ ...cut, sections: cut.sections.map(s => ({ ...s, ...movement })) })}>Apply movement to all scenes</button>
+    <label>Opening sound<select value={scene.cue ?? "none"} onChange={e => patch({ cue: e.target.value as Scene["cue"] })}>
+      <option value="none">None</option><option value="click">Click</option><option value="chime">Chime</option>
+    </select></label>
+  </div>;
+}

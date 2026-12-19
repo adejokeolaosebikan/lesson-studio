@@ -1,5 +1,7 @@
 "use client";
 
+import { useReportLessonWork } from "./LessonWork";
+
 import { useActionState, useState } from "react";
 import { writeOutline, type FormState } from "@/app/(app)/lessons/actions";
 import LengthPace from "@/components/LengthPace";
@@ -12,11 +14,13 @@ import { MAX_SECONDS, MIN_SECONDS, type SpeedId } from "@/lib/timing";
 
 export default function OutlineSetup({ lessonId, title, durationSec: d0, speed: s0, screens: saved }: { lessonId: string; title: string; durationSec: number; speed: SpeedId; screens?: Screen[] }) {
   const [state, action, pending] = useActionState<FormState, FormData>(writeOutline, null);
+  useReportLessonWork(pending, "outline", "Writing the outline and script");
   const [durationSec, setDuration] = useState(d0);
   const [speed, setSpeed] = useState<SpeedId>(s0);
   const [screens, setScreens] = useState<ScreenItem[]>(() => toItems(saved));
   const valid = durationSec >= MIN_SECONDS && durationSec <= MAX_SECONDS;
-  const reading = screens.some((s) => s.reading);
+  const [uploading, setUploading] = useState(false);
+  const reading = uploading || screens.some((s) => s.reading);
   const left = uncheckedCount(screens);
   const tooMany = screens.length > maxScreens(durationSec);
 
@@ -31,7 +35,7 @@ export default function OutlineSetup({ lessonId, title, durationSec: d0, speed: 
 
       <input type="hidden" name="lessonId" value={lessonId} />
       <input type="hidden" name="screens" value={JSON.stringify(toScreens(screens))} />
-      <ScreensField lessonId={lessonId} items={screens} setItems={setScreens} max={maxScreens(durationSec)} disabled={pending} />
+      <ScreensField lessonId={lessonId} items={screens} onBusy={setUploading} setItems={setScreens} max={maxScreens(durationSec)} disabled={pending} />
       <input type="hidden" name="durationSec" value={durationSec} />
       <input type="hidden" name="speed" value={speed} />
       <LengthPace durationSec={durationSec} speed={speed} onDuration={setDuration} onSpeed={setSpeed} disabled={pending} />

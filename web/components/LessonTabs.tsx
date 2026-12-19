@@ -1,23 +1,33 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Check, MessageSquare } from "lucide-react";
 import { Lesson, STEPS, fmtDuration, stageIndex } from "@/lib/data";
 
 const TABS = ["About", "Script", "Slides", "Comments"] as const;
 
 export default function LessonTabs({ lesson }: { lesson: Lesson }) {
+  const id = useId();
   const [tab, setTab] = useState<(typeof TABS)[number]>("About");
   const now = stageIndex(lesson.stage);
   const times = lesson.slideTitles.map((_, i) => lesson.slideTitles.slice(0, i).reduce((sum, s) => sum + s.sec, 0));
 
   return (
     <div>
-      <div role="tablist" aria-label="Lesson sections" className="flex gap-6 border-b border-line">
+      <div role="tablist" aria-label="Lesson sections" className="flex flex-wrap gap-x-4 gap-y-2 sm:gap-x-6 border-b border-line">
         {TABS.map((name) => (
           <button
             key={name}
             role="tab"
+            id={id + name} aria-controls={id + "-panel"} tabIndex={name === tab ? 0 : -1}
+            onKeyDown={event => {
+              const i = TABS.indexOf(name);
+              const next = { ArrowRight: (i + 1) % TABS.length, ArrowLeft: (i + TABS.length - 1) % TABS.length, Home: 0, End: TABS.length - 1 }[event.key];
+              if (next === undefined) return;
+              event.preventDefault();
+              setTab(TABS[next]);
+              document.getElementById(id + TABS[next])?.focus();
+            }}
             aria-selected={tab === name}
             onClick={() => setTab(name)}
             className={`-mb-px border-b-2 pb-3 text-sm font-semibold transition ${
@@ -29,7 +39,7 @@ export default function LessonTabs({ lesson }: { lesson: Lesson }) {
         ))}
       </div>
 
-      <div role="tabpanel" className="pt-5">
+      <div role="tabpanel" id={id + "-panel"} aria-labelledby={id + tab} tabIndex={0} className="pt-5">
         {tab === "About" && (
           <div className="grid gap-8">
             <p className="max-w-2xl leading-relaxed text-ink/80">{lesson.summary}</p>

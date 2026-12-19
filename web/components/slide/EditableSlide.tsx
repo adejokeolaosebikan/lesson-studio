@@ -107,8 +107,16 @@ export default function EditableSlide({
       node.tabIndex = 0;
       if (key === selected) { node.setAttribute("data-selected", ""); selectedNode = node; } else node.removeAttribute("data-selected");
       const label = describeElement(key).label;
-      node.setAttribute("aria-label", isEditing ? `${label}, typing` : `${label}. Press Enter to edit, arrow keys to move, Delete to hide.`);
-      node.setAttribute("role", isEditing ? "textbox" : "button");
+      const semanticText = node.matches("h1,h2,h3,h4,h5,h6,li");
+      if (semanticText) {
+        if (node.matches("h1,h2,h3,h4,h5,h6")) node.setAttribute("aria-level", "3");
+        node.removeAttribute("role");
+        node.removeAttribute("aria-label");
+      } else {
+        node.setAttribute("role", isEditing ? "textbox" : "button");
+        node.setAttribute("aria-label", node.textContent?.trim() || node.getAttribute("alt") || label);
+      }
+      node.setAttribute("aria-description", isEditing ? `Editing ${label}` : `${label}. Arrow keys move. Delete hides.${node.dataset.path ? " Enter edits the text." : ""}`);
       node.spellcheck = false;
       if (isEditing) {
         if (node.contentEditable !== "plaintext-only" && node.contentEditable !== "true") {

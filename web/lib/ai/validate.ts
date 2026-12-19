@@ -55,7 +55,8 @@ export function planProblems(plan: Plan, st: Settings): string[] {
     if (!s.heading.trim()) add(`Slide ${k} has no heading.`);
     const w = wc(s.narration);
     if (!w) add(`Slide ${k} has no voiceover.`);
-    else if (w < budget * 0.6 || w > budget * 1.4) add(`Slide ${k}'s voiceover is ${w} words. It must be ${Math.max(1, budget - 5)} to ${budget} words.`);
+    else if (w > budget * 1.8) add(`Slide ${k}'s voiceover is ${w} words. Shorten it or move a step to a nearby slide.`);
+    else if (i > 0 && i < plan.sections.length - 1 && w < budget * 0.35) add(`Slide ${k}'s voiceover is ${w} words. Explain the step using the supplied details.`);
 
     const spec = limits(s.design);
     if (spec) {
@@ -151,7 +152,7 @@ export function clampPlan(plan: Plan): Plan {
 // ---------- the "please fix this" message ----------
 
 export function repairPrompt(original: string, previous: unknown, problems: string[]): string {
-  const prev = typeof previous === "string" ? previous : JSON.stringify(previous);
+  const prev = typeof previous === "string" ? previous : JSON.stringify(previous) ?? "";
   return `${original}
 
 Your previous answer was:

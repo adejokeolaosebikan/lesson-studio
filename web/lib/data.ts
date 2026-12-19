@@ -1,4 +1,4 @@
-// Mock data for the dashboard. Replaced by Supabase queries when the backend is built.
+// Dashboard types and example data.
 
 export type StepKey = "idea" | "outline" | "slides" | "video" | "review" | "published";
 
@@ -21,6 +21,7 @@ export type Lesson = {
   voice: string;
   slides: number;
   captions: boolean;
+  approved?: boolean;
   theme: "blue" | "ink" | "mint" | "sun";
   icon: "design" | "code" | "people" | "book" | "chart";
   updatedAt: string;
@@ -38,7 +39,7 @@ export const LESSONS: Lesson[] = [
     audience: "New team leads",
     stage: "slides",
     durationSec: 90,
-    voice: "Jenny",
+    voice: "Heart",
     slides: 6,
     captions: true,
     theme: "blue",
@@ -163,7 +164,7 @@ export const USAGE = {
 };
 
 export const stageIndex = (k: StepKey) => STEPS.findIndex((s) => s.key === k);
-export const stageProgress = (k: StepKey) => Math.round((stageIndex(k) / (STEPS.length - 1)) * 100);
+export const stageProgress = (k: StepKey, approved?: boolean) => k === "published" && approved !== false ? 100 : Math.round(stageIndex(k) / STEPS.length * 100);
 export const stageLabel = (k: StepKey) => STEPS[stageIndex(k)].label;
 export const fmtDuration = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 export const getLesson = (id: string) => LESSONS.find((l) => l.id === id);

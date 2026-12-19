@@ -25,7 +25,7 @@ export function meterState(sections: { narration: string }[], st: Pick<LessonSet
   return { words: len.words, goalWords, autoSec: len.auto, targetSec: st.durationSec, verdict, pct: Math.min(100, (len.auto / st.durationSec) * 100), hint };
 }
 
-/** "That's about 213 words over 5 slides." */
+/** "That's about 216 words over 5 slides." */
 export const setupSummary = (st: Pick<LessonSettings, "durationSec" | "speed">) =>
   `That's about ${targetWords(st)} words over ${slideCount(st.durationSec)} slides.`;
 
@@ -50,6 +50,12 @@ export const withSection = (plan: Plan, i: number, patch: Partial<Section>): Pla
   ...plan,
   sections: plan.sections.map((s, j) => (j === i ? { ...s, ...patch } : s)),
 });
+
+// The writer is limited to ten assumptions. Later checks can add more, so
+// keep the server's full list when an edit passes through normalizePlan.
+export function editedPlan(draft: Plan, saved: Plan | null, approved = saved?.approved ?? false): Plan {
+  return { ...draft, assumptions: saved?.assumptions, rev: saved?.rev ?? 1, approved };
+}
 
 /** Problems that stop a plan being approved, in plain words. Empty when fine. */
 export function approvalProblems(plan: Plan): string[] {

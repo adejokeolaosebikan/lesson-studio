@@ -33,7 +33,7 @@ export default function BottomNav() {
                 aria-current={on ? "page" : undefined}
                 className={
                   accent
-                    ? "group relative grid h-12 w-12 place-items-center rounded-full bg-white text-blue transition hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                    ? "group relative grid h-12 w-12 place-items-center rounded-full bg-white text-blue transition motion-safe:hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                     : "group relative grid h-12 w-12 place-items-center rounded-2xl transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 }
               >
