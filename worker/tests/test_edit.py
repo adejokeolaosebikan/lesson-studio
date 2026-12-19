@@ -71,3 +71,12 @@ def test_passage_pitch_and_gain_leave_neighbours_and_duration_unchanged(tmp_path
     assert np.array_equal(samples[:12000], result[:12000])
     assert np.array_equal(samples[36000:], result[36000:])
     assert 0 < result[12000:36000].std() < samples.std() * .7
+
+
+def test_picker_samples_are_level_matched_after_mp3_encoding():
+    from render.previews import ROOT, VOICE_IDS, measure
+
+    for speaker in sorted(VOICE_IDS):
+        loudness, peak = measure(ROOT / (speaker + ".mp3"))
+        assert -21.5 <= loudness <= -19, (speaker, loudness)
+        assert peak <= -1, (speaker, peak)

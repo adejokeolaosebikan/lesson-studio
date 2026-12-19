@@ -1,5 +1,6 @@
 """Opt-in production browser and real speech check. Run after building web/."""
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,7 @@ import tempfile
 import time
 from urllib.request import urlopen
 import uuid
+import zipfile
 
 from playwright.sync_api import sync_playwright
 
@@ -88,6 +90,26 @@ def exercise(page, origin, db):
     button("Pause").click()
     button("Zoom in").click()
     button("Zoom out").click()
+    button("Media").click()
+    page.evaluate("""async () => {
+           const clipboardData = new DataTransfer();
+           const canvas = document.createElement("canvas");
+           const ctx = canvas.getContext("2d");
+           for (const color of ["blue", "green"]) {
+               ctx.fillStyle = color;
+               ctx.fillRect(0, 0, 255, 128);
+               const blob = await new Promise(resolve => canvas.toBlob(resolve));
+               clipboardData.items.add(new File([blob], color + ".png", {type: "image/png"}));
+           }
+           document.dispatchEvent(new ClipboardEvent("paste", {clipboardData, bubbles: true}));
+       }""")
+    button("Remove picture").first.wait_for()
+    page.wait_for_function("!document.querySelector('.cut .panel input[type=file]').matches(':disabled')")
+    assert button("Remove picture").count() == 2
+    button("Undo").click()
+    assert button("Remove picture").count() == 0
+    print("Two images pasted, then removed together with one undo.", flush=True)
+    button("Voice").click()
     if FRESH:
         page.get_by_label("Playhead").press("End")
         page.get_by_text("Closing card · Editing", exact=False).first.wait_for()
@@ -164,6 +186,25 @@ def exercise(page, origin, db):
     assert "Pick" in [w["text"] for w in second["chapters"][0]["words"]]
     assert media.read_bytes() == before
     assert json.loads(db.execute("SELECT body FROM lessons").fetchone()[0])["plan"] == plan
+    if FRESH:
+        video, original = [row[0] for row in db.execute("SELECT id FROM entries WHERE kind='video' ORDER BY rowid DESC")]
+        package = origin + "/api/handout/" + lesson + "?video="
+        assert page.request.get(package + video).status == 409
+        page.reload(wait_until="networkidle")
+        form = page.locator("form").filter(has=page.locator(f'input[name=videoId][value="{video}"]'))
+        with page.expect_response(lambda r: r.request.method == "POST" and "/lessons/" + lesson in r.url):
+            form.get_by_role("button", name="Approve this one").click()
+        assert page.request.get(package + original).status == 409
+        response = page.request.get(package + video)
+        assert response.ok
+        with zipfile.ZipFile(io.BytesIO(response.body())) as files:
+            guide = files.read("guide.txt").decode()
+            assert "Pick one sentence." in guide and "Choose one sentence." not in guide
+            assert files.read("lesson.mp4") == (ROOT / "videos" / second["storage_path"]).read_bytes()
+            manifest = json.loads(files.read("manifest.json"))
+            assert manifest["sha256"] == hashlib.sha256(files.read("lesson.mp4")).hexdigest()
+            assert all(set(ch) == {"start", "voice"} for ch in manifest["chapters"])
+        print("Verified approved guide, MP4, manifest and unapproved download rejection.", flush=True)
     assert not errors, errors
     print("Confirmed edited words, preview, recording override, unchanged original MP4 and lesson.", flush=True)
 

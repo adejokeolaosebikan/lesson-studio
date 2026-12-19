@@ -19,9 +19,19 @@ function Pictures({ lesson, scene, patch, lock }: Props) {
   const extras = scene.extras ?? [];
   const [error, setError] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  // The upload hook calls back once per file. Commit the successful files
+  // together so each paste has one undo step, even after a partial failure.
+  const additions = useRef<Extra[]>([]);
   const { upload, uploading } = usePictureUpload(lesson, false, MAX_EXTRAS - extras.length, p => {
-    patch({ extras: [...extras, imageExtra(p.src, p.width, p.height, "", extras.map(e => e.id))] });
-  }, setError, lock);
+    const ids = [...extras, ...additions.current].map(e => e.id);
+    additions.current.push(imageExtra(p.src, p.width, p.height, "", ids));
+  }, setError, busy => {
+    if (!busy && additions.current.length) {
+      patch({ extras: [...extras, ...additions.current] });
+      additions.current = [];
+    }
+    lock(busy);
+  });
   return <fieldset className="stack" disabled={uploading}>
     <button onClick={() => file.current?.click()}>{uploading ? "Adding…" : "Add picture"}</button>
     <input hidden ref={file} type="file" accept="image/png,image/jpeg,image/webp" onChange={e => {
