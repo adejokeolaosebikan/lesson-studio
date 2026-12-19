@@ -21,7 +21,7 @@ CAPTION_HILITE = (255, 96, 96)
 
 # At 0.9, Heart reads the reference lesson at about 159 words per minute.
 SPEED_RATES = {"slower": 0.81, "normal": 0.9, "faster": 0.99}
-DEFAULT_VOICE = "qwen_ryan"
+DEFAULT_VOICE = "af_heart"
 VOICE_IDS = {
     "qwen_ryan", "qwen_aiden", "qwen_vivian", "qwen_serena", "qwen_uncle_fu", "qwen_dylan", "qwen_eric", "qwen_ono_anna", "qwen_sohee",
     "af_heart", "am_michael", "af_bella", "am_fenrir", "af_sarah", "am_puck", "bf_emma", "bm_george"}

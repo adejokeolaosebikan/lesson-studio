@@ -19,6 +19,7 @@ from playwright.sync_api import sync_playwright
 
 WEB = Path(__file__).resolve().parents[2] / "web"
 FRESH = "--fresh" in sys.argv
+QWEN = "--qwen" in sys.argv
 ROOT = Path(tempfile.mkdtemp(prefix="lesson-cut-"))
 print("Evidence", ROOT, flush=True)
 
@@ -35,7 +36,9 @@ def seed(db):
              cards=[dict(title="Suggest", body="Suggest a change.", items=[]), dict(title="Check", body="Check the result.", items=[])],
              narration="Suggest a change. Then check the result.")])
     body = dict(stage="video", title=plan["title"], plan=plan, plan_rev=1,
-                settings=dict(voice="qwen_ryan", speed="normal", durationSec=30, captions=True))
+                settings=dict(speed="normal", durationSec=30, captions=True))
+    if QWEN:
+        body["settings"]["voice"] = "qwen_ryan"
     db.execute("INSERT INTO lessons VALUES(?,?,?,datetime('now'),datetime('now'))", (lesson, user, json.dumps(body)))
     db.commit()
     return lesson, token, plan
@@ -69,8 +72,13 @@ def exercise(page, origin, db):
     page.goto(origin + "/lessons/" + lesson, wait_until="networkidle")
     button = lambda text: page.get_by_role("button", name=text, exact=True)
     assert not page.get_by_text("Edit video", exact=True).count()
+    expected = "qwen_ryan" if QWEN else "af_heart"
+    assert page.locator('input[name="voice"]:checked').input_value() == expected
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.locator('[role="radiogroup"]').screenshot(path=ROOT / "picker.png")
     button("Make the video").click()
     first = render(db, 1)
+    assert first["voice"] == expected
     media = ROOT / "videos" / first["storage_path"]
     before = media.read_bytes()
     page.goto(origin + "/lessons/" + lesson + "?step=review", wait_until="networkidle")
@@ -178,6 +186,7 @@ def exercise(page, origin, db):
     button("Export new video").click()
     page.wait_for_url("**/lessons/**?step=review")
     second = render(db, 2)
+    assert second["chapters"][0]["voice"] == expected
     assert second["chapters"][1]["voice"] == "Your own voice"
     assert second["source"]["sections"][0]["tones"] == [dict(first=5, end=8, pitch=.5, gain=-1)]
     assert second["source"]["sections"][0]["pitch"] == .5

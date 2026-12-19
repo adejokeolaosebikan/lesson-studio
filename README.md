@@ -27,7 +27,7 @@ Open [Lesson Studio](http://127.0.0.1:3100/signup) and create an account. The la
 
 ### Local voices
 
-New lessons use **Ryan** from [Qwen3-TTS 0.6B CustomVoice](docs/research/microsoft-voice-alternatives.md#6-qwen3-tts-customvoice). The Video step compares nine Qwen presets and eight Kokoro voices on the same English passage. Existing Kokoro selections still work. In Slides you can record or upload narration for any slide. It takes priority over generated speech. Keep the script in sync for captions.
+New lessons use **Kokoro Heart**. The Video step compares eight Kokoro voices and nine [Qwen3-TTS presets](docs/research/microsoft-voice-alternatives.md#6-qwen3-tts-customvoice) on the same English passage. Existing voice selections stay in effect. In Slides you can record or upload narration for any slide. It takes priority over generated speech. Keep the script in sync for captions.
 
 The Qwen setup downloads several GB once. Omit `--personal` if you only want presets and direct recordings. The optional Base checkpoint synthesizes from your own voice sample. Studio keeps audio in the lesson on this computer. The launcher finds qwen-venv and align-venv automatically. With no aligner interpreter, Qwen and recorded speech use estimated word times. See [worker setup](worker/README.md) for overrides.
 

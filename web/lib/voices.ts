@@ -1,4 +1,5 @@
 export const VOICES = [
+  { id: "af_heart", name: "Heart", note: "Kokoro · American · female" },
   { id: "qwen_ryan", name: "Ryan", note: "Qwen · Rhythmic" },
   { id: "qwen_aiden", name: "Aiden", note: "Qwen · Bright" },
   { id: "qwen_vivian", name: "Vivian", note: "Qwen · Lively" },
@@ -8,7 +9,6 @@ export const VOICES = [
   { id: "qwen_eric", name: "Eric", note: "Qwen · Expressive" },
   { id: "qwen_ono_anna", name: "Ono Anna", note: "Qwen · Playful" },
   { id: "qwen_sohee", name: "Sohee", note: "Qwen · Clear" },
-  { id: "af_heart", name: "Heart", note: "Kokoro · American · female" },
   { id: "am_michael", name: "Michael", note: "Kokoro · American · male" },
   { id: "af_bella", name: "Bella", note: "Kokoro · American · female" },
   { id: "am_fenrir", name: "Fenrir", note: "Kokoro · American · male" },

@@ -7,9 +7,10 @@ import { renderVoice, VOICES, voiceName } from "./voices";
 const HEART = "af_heart";
 
 describe("the voice list", () => {
-  it("uses Qwen Ryan first for new lessons", () => {
-    expect(DEFAULTS.voice).toBe("qwen_ryan");
-    expect(VOICES[0].id).toBe("qwen_ryan");
+  it("defaults new lessons to Kokoro Heart and respects a selected Qwen voice", () => {
+    expect(DEFAULTS.voice).toBe(HEART);
+    expect(VOICES[0].id).toBe(HEART);
+    expect(renderVoice("qwen_ryan").id).toBe("qwen_ryan");
   });
 
   it("only offers the default voice once, with a unique id for every voice", () => {
