@@ -94,3 +94,14 @@ def test_render_keeps_actual_chapters_and_audio_settings(store, tmp_path):
     store.finish_video(store.claim_next_job(), {**result(tmp_path), **facts}, 1, "Ready")
     video = json.loads(store.db.execute("SELECT body FROM entries WHERE kind='video'").fetchone()[0])
     assert {key: video[key] for key in facts} == facts
+
+
+def test_queued_cut_is_preserved_in_the_render_source(store, tmp_path):
+    source = {"title": "Earlier draft", "revision": 3, "sections": [{"narration": "Saved."}]}
+    with store.db as db:
+        db.execute("UPDATE entries SET body=json_set(body,'$.cut',json(?)) WHERE id='job'", (json.dumps(source),))
+    job = store.claim_next_job()
+    assert job["cut"] == source
+    store.finish_video(job, dict(result(tmp_path), source=job["cut"]), 3, "Ready")
+    body = json.loads(store.db.execute("SELECT body FROM entries WHERE kind='video'").fetchone()[0])
+    assert body["source"] == source and body["plan_rev"] == 3

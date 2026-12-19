@@ -5,3 +5,5 @@ numpy>=1.26              # the generated background music
 pillow==13.0.0               # drawing frames and captions
 playwright>=1.45         # photographs the slides in Chrome
 pytest>=8                # the tests
+qwen-tts==0.1.1
+librosa>=0.11           # duration-preserving pitch edits within a spoken passage

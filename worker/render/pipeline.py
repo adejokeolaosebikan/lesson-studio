@@ -7,13 +7,13 @@ import shutil
 import time
 from collections.abc import Callable
 
-from . import own_voice
+from . import own_voice, tracks
 from .config import DEFAULT_VOICE, LEAD, OUTRO, PAUSE, PRE, SPEED_RATES, VOICE_IDS
 from .shots import take_shots
 from .states import build_states
 from .timeline import build_timeline, srt
 from .video import draw_video, mix_audio
-from .voice import duration, speak_all
+from .voice import duration
 
 Progress = Callable[[str, float, str], None]
 
@@ -114,28 +114,27 @@ def make_video(
 
     # 2. record the voice, one file per slide
     recordings = [os.path.join(out_dir, f"voice{i}.wav") for i in range(1, len(sections) + 1)]
-    voices = [s["speaker"] if s.get("speaker") in VOICE_IDS else voice for s in sections]
     music = settings.get("music", True)
-    own = own_voice.prepare(sections, fetch_voice, recordings)
-    for index in own:
-        voices[index] = "Your own voice"
-    if own:
-        voice = "Your own voice" if len(own) == len(sections) else "Recorded and generated voices"
-    timings = speak_all(
-        [s["narration"] for s in sections], voices, SPEED_RATES[speed], recordings,
-        own=own,
-        on_slide=lambda n, total: report("voice", n / total, f"Recording the voice: slide {n + 1} of {total}"),
+    voices, timings, estimated = tracks.render(
+        sections, voice, speed, recordings, fetch_voice,
+        lambda n, total: report("voice", n / total, f"Recording the voice: slide {n + 1} of {total}"),
     )
+    voice = voices[0] if len(set(voices)) == 1 else "Multiple voices"
     report("voice", 1.0, "Voice recorded")
     mark("voice")
 
     # 3. work out when everything happens
     durations = [duration(p) for p in recordings]
-    tempo = 1.0 if own else narration_tempo(durations, settings.get("durationSec"), speed)
+    tempo = 1.0 if any(s.get("recording") or s.get("pace", 1) != 1 for s in sections) else narration_tempo(durations, settings.get("durationSec"), speed)
     if tempo != 1:
         durations = [d / tempo for d in durations]
         timings = [[{**word, "t": word["t"] / tempo, "d": word["d"] / tempo} for word in slide] for slide in timings]
     tl = build_timeline(entries, durations, timings)
+
+    for section, slide in zip(sections, tl.slides, strict=True):
+        for field in ("push", "shake", "ease"):
+            if field in section:
+                setattr(slide, field, section[field])
 
     # 4. draw the frames (several parts of the video at once)
     video_only = os.path.join(out_dir, "video_only.mp4")
@@ -145,7 +144,10 @@ def make_video(
     # 5. add the sound
     report("audio", 0.0, "Mixing the voice and music")
     out = os.path.join(out_dir, "lesson.mp4")
-    mix_audio(video_only, recordings, tl.voice_starts, tl.total, out_dir, out, tempo, music)
+    mix_audio(video_only, recordings, tl.voice_starts, tl.total, out_dir, out, tempo, music,
+              settings.get("musicLevel", 8) / 100,
+              [(slide.start + 0.15, s["cue"]) for s, slide in zip(sections, tl.slides)
+               if s.get("cue") in ("click", "chime")])
     report("audio", 1.0, "Finished")
     mark("audio")
 
@@ -154,8 +156,17 @@ def make_video(
     with open(os.path.join(out_dir, "timeline.json"), "w", encoding="utf-8") as f:
         json.dump({"voice": voice, "total": tl.total, "voiceStarts": tl.voice_starts, "tempo": tempo}, f)
 
-    chapters = [{"start": round(slide.start, 3), "voice": speaker}
-                for slide, speaker in zip(tl.slides, voices, strict=True)]
+    chapters = []
+    for i, slide in enumerate(tl.slides):
+        end = slide.voice_start + durations[i]
+        words = []
+        for word in timings[i]:
+            start = min(end, max(slide.voice_start + word["t"], slide.voice_start))
+            stop = min(end, start + word["d"])
+            words.append(dict(start=round(start, 3), end=round(stop, 3), text=word["w"]))
+        chapters.append(dict(start=round(slide.start, 3), end=round(slide.end, 3), voice=voices[i],
+                             speech=round(slide.voice_start, 3), stop=round(end, 3),
+                             peaks=tracks.peaks(recordings[i]), words=words, estimated=i in estimated))
     clean_up(out_dir)
 
     return {

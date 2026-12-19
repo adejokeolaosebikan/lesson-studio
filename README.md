@@ -4,12 +4,15 @@ Turn a skill, plugin or brief into an editable lesson, then make a narrated MP4.
 
 ## Quick start
 
-Use Node 24, Python 3.11–3.13 with SQLite 3.38+ and Chrome. From the repository root on macOS or Linux run the following.
+Use Node 24, Python 3.12 with SQLite 3.38+ and Chrome. From the repository root on macOS or Linux run the following.
 
 ```sh
-python3 -m venv "$HOME/.lesson-studio/venv"
-"$HOME/.lesson-studio/venv/bin/python" -m pip install -r worker/requirements.txt ./worker/fastframes
-(cd worker && "$HOME/.lesson-studio/venv/bin/python" -m render.model)
+python3 -m venv "$HOME/.lesson-studio/qwen-venv"
+"$HOME/.lesson-studio/qwen-venv/bin/python" -m pip install -r worker/requirements.txt ./worker/fastframes
+(cd worker && "$HOME/.lesson-studio/qwen-venv/bin/python" -m render.model)
+(cd worker && "$HOME/.lesson-studio/qwen-venv/bin/python" -m render.qwen --personal)
+python3 -m venv "$HOME/.lesson-studio/align-venv"
+"$HOME/.lesson-studio/align-venv/bin/python" -m pip install qwen-asr==0.0.6
 cd web
 npm ci
 npm run build
@@ -18,13 +21,15 @@ npm run studio
 
 The optional [frame accelerator](worker/README.md#frame-rendering) builds with a C compiler. Without it, the renderer uses Pillow.
 
-On Windows, create the virtual environment under %USERPROFILE%\.lesson-studio\venv and use Scripts\python.exe. If Chrome is unavailable, run the environment's Python with `-m playwright install chromium`. Set STUDIO_PYTHON to select another virtual environment.
+On Windows, create the virtual environments under %USERPROFILE%\.lesson-studio in qwen-venv and align-venv and use Scripts\python.exe. If Chrome is unavailable, run the environment's Python with `-m playwright install chromium`. Set STUDIO_PYTHON to select another virtual environment.
 
 Open [Lesson Studio](http://127.0.0.1:3100/signup) and create an account. The launcher starts both processes on the same machine and creates a fresh shared render token on each launch. Stop both with Ctrl+C. Use `npm run dev:local` for live editing. PORT changes the loopback port.
 
 ### Local voices
 
-[Kokoro](docs/research/keyless-narration.md) runs on the CPU. Setup downloads and verifies about 142 MB of model files once. Speech then works offline without a key or per-minute charge. In **Slides**, record or upload a voiceover for any slide. That recording takes precedence over the slide and default voices. Captions follow the script, so update the recording if you change the words. Recordings stay in SQLite with the lesson. Preview any of the eight voices on the Video step without spending a render request. Earlier videos keep their recorded voices. Older drafts default to Heart on the next render.
+New lessons use **Ryan** from [Qwen3-TTS 0.6B CustomVoice](docs/research/microsoft-voice-alternatives.md#6-qwen3-tts-customvoice). The Video step compares nine Qwen presets and eight Kokoro voices on the same English passage. Existing Kokoro selections still work. In Slides you can record or upload narration for any slide. It takes priority over generated speech. Keep the script in sync for captions.
+
+The Qwen setup downloads several GB once. Omit `--personal` if you only want presets and direct recordings. The optional Base checkpoint synthesizes from your own voice sample. Studio keeps audio in the lesson on this computer. The launcher finds qwen-venv and align-venv automatically. With no aligner interpreter, Qwen and recorded speech use estimated word times. See [worker setup](worker/README.md) for overrides.
 
 ### Live providers
 
@@ -59,7 +64,7 @@ A good lesson depends on decisions about what to teach, what to show, and what t
 | **Outline & script** | Set the target length and speaking pace. You can add screenshots before writing the outline and confirm any descriptions the app suggests. Review the script and its source-check notes before building slides. |
 | **Slides** | Edit the text, layout, and voiceover. Add pictures or capture a shared tab in a supported browser. Use a [template](#slide-templates) for the visual style, or open **Export** to save a PDF. |
 | **Video** | Preview and choose a voice and decide whether captions appear on screen. Request a render once the slides are approved. |
-| **Review** | Watch and compare the renders for this lesson. Videos stay in the library until you delete them. Choose one to approve. |
+| **Review** | Watch and compare renders, or choose **Edit video** on one version. Videos stay in the library until you delete them. Choose one to approve. |
 | **Published** | Open or download the approved video. Published is the lesson's approval state. The video stays private in the account until you share the downloaded file. |
 
 The lesson's progress shows which steps it has reached. You can revisit reached steps, and the approved idea stays fixed. Changing slides or narration after rendering can mark earlier videos as out of date. They remain available in **Review**.
@@ -102,7 +107,13 @@ Run `npm run lint`, `npx next typegen`, `npx tsc --noEmit`, `npm test` and `npm 
 
 ### Editing and reviewing a draft video
 
-Open **Review → Edit or make another video** to change the current narration. Select a slide or seek in the matching render, change the words or speaker, and save. Older videos without chapter times use estimated slide times. The default voice applies to slides without an override. You can reset all overrides together, change the pace or turn off background music. **Make the video** creates a separate render and counts toward the normal daily limit.
+After generation, open **Review → Edit video** on the version to change. The player, waveform and timed words refer to the original MP4. Drag over a spoken passage within one scene or click a word, edit the words or adjust their pitch and level, then choose **Replace passage**. Passage adjustments use word times, so check the result by ear. Editing the full narration resets these adjustments. You can type directly or ask your writing provider for a suggestion. After changing the text, export to get new word timings. The editor keeps a separate draft for each video. **Save draft** keeps it across visits. **Export new video** saves and queues a separate MP4 against your daily limit. It leaves the original video, approval and lesson plan intact. The approved package uses the exported narration.
+
+* **Voice** previews the edited scene audio. Choose a speaker or read the displayed script, stop, listen and retake before accepting. For a recording, text edits change captions only. Reduce noise or adjust pitch, pace and level. To synthesize new lines in your own voice, accept a clean 3–90 second take and confirm ownership under **Use my voice with Qwen**. The reference stays local.
+* **Tweaks** changes the title, camera push, easing, shake and opening sound. **Mix** sets defaults, captions and music level. **Theme** changes colors across the cut. **Media** adds and positions pictures. Show the draft slide to check layout. Play the exported video to verify final animation, captions and sound.
+* Earlier videos without saved scene data are editable only if the original lesson revision still matches. For these, Studio uses the current template and available chapter data. Previously generated files stay playable.
+
+Open **Review → Edit or make another video** to change the current lesson narration. Select a slide or seek in the matching render, change the words or speaker, and save. Older videos without chapter times use estimated slide times. The default voice applies to slides without an override. You can reset all overrides together, change the pace or turn off background music. **Make the video** creates a separate render and counts toward the normal daily limit.
 
 To get feedback, open **Share draft** on one unapproved video. Enter an existing active Studio account on this installation. That account can play and save the video and leave timed comments under **Home → Shared with you for review**. Studio sends no email. The reviewer cannot see lesson files or other versions. Ending review, deleting the render or approving it deletes the review thread and stops further access. Copies already saved by the reviewer remain outside Studio. Use trusted accounts on a shared installation. A loopback-only server is accessible only on its host.
 

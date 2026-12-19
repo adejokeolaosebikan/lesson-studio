@@ -6,6 +6,7 @@ on top, and hand the finished frame to ffmpeg. Then ffmpeg mixes the voice and t
 """
 from __future__ import annotations
 
+import math
 import multiprocessing
 import os
 import shutil
@@ -94,6 +95,7 @@ class Picture:
 
     def __init__(self, paths: list[str], times: list[float], start: float, end: float, camera_dir: int) -> None:
         self.paths, self.times, self.start, self.end, self.dir = paths, times, start, end, camera_dir
+        self.push, self.shake, self.easing = ZOOM, 0, "smooth"
         self._imgs: dict[int, CameraSource] = {}
 
     def _img(self, k: int) -> CameraSource:
@@ -115,10 +117,13 @@ class Picture:
 
     def _camera(self, img: CameraSource, t: float, size: tuple[int, int]) -> Image.Image:
         p = min(1.0, max(0.0, (t - self.start) / max(0.1, self.end - self.start)))
-        z = 1 + ZOOM * ease(p)
+        progress = ease(p) if self.easing == "smooth" else p
+        z = 1 + self.push * progress + self.shake
         sw, sh = img.width / z, img.height / z
         cx = img.width / 2 + self.dir * (img.width - sw) / 4 * ease(p)
-        cy = img.height / 2
+        # Keep the excursion inside the overscan even at the first frame.
+        cx += sw * self.shake * 0.2 * math.sin(t * 17)
+        cy = img.height / 2 + sh * self.shake * 0.3 * math.sin(t * 23)
         box = (cx - sw / 2, cy - sh / 2, cx + sw / 2, cy + sh / 2)
         return img.resize(size, box)
 
@@ -172,6 +177,8 @@ def _pictures(job: Job) -> list[Picture]:
         Picture([job.shot_paths[i] for i in job.state_index[n]], s.state_times, s.start, s.camera_end, s.camera_dir)
         for n, s in enumerate(job.tl.slides)
     ]
+    for picture, slide in zip(pics, job.tl.slides):
+        picture.push, picture.shake, picture.easing = slide.push / 100, slide.shake / 100, slide.ease
     pics.append(Picture([job.shot_paths[job.outro_state]], [job.tl.outro_start], job.tl.outro_start, job.tl.total, 0))
     return pics
 
@@ -299,7 +306,8 @@ def draw_video(
     return len(jobs)
 
 
-def mix_audio(video_only: str, recordings: list[str], voice_starts: list[float], total: float, out_dir: str, out_path: str, tempo: float = 1.0, music_on: bool = True) -> None:
+def mix_audio(video_only: str, recordings: list[str], voice_starts: list[float], total: float, out_dir: str, out_path: str, tempo: float = 1.0, music_on: bool = True,
+              music_level: float = MUSIC_VOLUME, cues: list[tuple[float, str]] | None = None) -> None:
     """Each slide's voice at its start time, the music underneath (quieter while someone speaks), joined onto the video."""
     voices = os.path.join(out_dir, "voices.wav")
     inputs: list[str] = []
@@ -310,9 +318,13 @@ def mix_audio(video_only: str, recordings: list[str], voice_starts: list[float],
         ms = int(vs * 1000)
         chains.append(f"[{i}:a]{adjust}adelay={ms}|{ms}[v{i}]")
     mix = "".join(f"[v{i}]" for i in range(len(recordings)))
+    for j, (when, cue) in enumerate(cues or []):
+        hz, length = (1250, 0.06) if cue == "click" else (880, 0.45)
+        chains.append(f"sine=f={hz}:d={length},afade=t=out:d={length},adelay={int(when*1000)}:all=1[c{j}]")
+        mix += f"[c{j}]"
     subprocess.run(
         [FFMPEG, "-y", "-loglevel", "error", *inputs, "-filter_complex",
-         ";".join(chains) + f";{mix}amix=inputs={len(recordings)}:normalize=0,apad=whole_dur={total:.2f}[a]",
+         ";".join(chains) + f";{mix}amix=inputs={len(recordings)+len(cues or [])}:normalize=0,apad=whole_dur={total:.2f}[a]",
          "-map", "[a]", "-ac", "2", "-ar", "48000", voices],
         check=True,
     )
@@ -327,7 +339,7 @@ def mix_audio(video_only: str, recordings: list[str], voice_starts: list[float],
     write_wav(total, music)
     subprocess.run(
         [FFMPEG, "-y", "-loglevel", "error", "-i", video_only, "-i", voices, "-i", music, "-filter_complex",
-         f"[2:a]volume={MUSIC_VOLUME}[m];[1:a]asplit[v][sc];[m][sc]sidechaincompress=threshold=0.03:ratio=4:attack=30:release=500[md];"
+         f"[2:a]volume={music_level}[m];[1:a]asplit[v][sc];[m][sc]sidechaincompress=threshold=0.03:ratio=4:attack=30:release=500[md];"
          "[v][md]amix=inputs=2:duration=first:normalize=0[a]",
          "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", out_path],
         check=True,

@@ -2,6 +2,7 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { mkdirSync, readFileSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, isAbsolute } from "node:path";
+import type { Cut } from "../cut";
 import type { LessonRow } from "@/lib/lesson-view";
 import type { CommentRow } from "@/lib/slides-types";
 import type { Activity, VideoJob } from "@/lib/lesson-steps";
@@ -58,8 +59,8 @@ type Entry = {
   comment: CommentRow;
   version: { snapshot: { label: string; sections: Section[] } };
   event: Activity;
-  job: VideoJob;
-  video: VideoSummary & { storage_path: string };
+  job: VideoJob & { cut?: Cut };
+  video: VideoSummary & { storage_path: string; source?: Cut };
 };
 type Template = { name: string; theme: Theme; source: "pptx" | "form"; is_default: boolean };
 type Meta = { id: string; owner_id: string; created_at: string; updated_at: string };
@@ -330,7 +331,24 @@ export class Studio {
       .get(this.owner, lesson);
   }
 
-  queue(lesson: string, day: number, revision?: number) {
+  videoDraft(lesson: string, video: string) {
+    const row = this.db.prepare(`SELECT d.revision,d.body FROM video_drafts d JOIN entries e ON e.id=d.video_id
+      WHERE e.owner_id=? AND e.lesson_id=? AND e.kind='video' AND e.id=?`).get(this.owner, lesson, video);
+    return row ? { revision: Number(row.revision), cut: JSON.parse(String(row.body)) as Cut } : null;
+  }
+
+  saveDraft(lesson: string, video: string, expected: number, cut: Cut) {
+    return transaction(this.db, () => {
+      const source = this.entry("video", lesson, video);
+      if (!source || (!source.source && this.lesson(lesson)?.plan_rev !== cut.revision) ||
+        (this.videoDraft(lesson, video)?.revision ?? 0) !== expected) return null;
+      this.db.prepare(`INSERT INTO video_drafts VALUES(?,?,?) ON CONFLICT(video_id)
+        DO UPDATE SET revision=excluded.revision,body=excluded.body`).run(video, expected + 1, JSON.stringify(cut));
+      return expected + 1;
+    });
+  }
+
+  queue(lesson: string, day: number, revision?: number, edit?: { video: string; revision: number }) {
     return transaction(this.db, () => {
       const account = this.db.prepare("SELECT approved, suspended, daily_render_limit FROM accounts WHERE id=?").get(this.owner);
       const row = this.lesson(lesson);
@@ -343,7 +361,9 @@ export class Studio {
       if (this.busy(lesson)) return videoRequestMessage({ message: "already_running" });
       if (this.count("job", day) >= Number(account.daily_render_limit))
         return videoRequestMessage({ message: `daily_limit:${account.daily_render_limit}` });
-      this.add("job", lesson, { state: "queued", message: "Waiting for the video maker", progress: 0 });
+      const draft = edit && this.videoDraft(lesson, edit.video);
+      if (edit && (!draft || draft.revision !== edit.revision)) return "The video draft changed. Refresh before exporting.";
+      this.add("job", lesson, { cut: draft?.cut, state: "queued", message: "Waiting for the video maker", progress: 0 });
       return null;
     });
   }

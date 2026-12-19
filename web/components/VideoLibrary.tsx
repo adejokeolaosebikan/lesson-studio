@@ -1,7 +1,7 @@
 import { ShareDraft } from "./DraftReview";
 import { authorReviews } from "@/lib/sqlite/server";
 import Link from "next/link";
-import { CheckCircle2, Plus } from "lucide-react";
+import { CheckCircle2, Plus, Scissors } from "lucide-react";
 import VideoCardActions from "@/components/VideoCardActions";
 import VideoDetails, { type VideoFacts } from "@/components/VideoDetails";
 import VideoPlayer from "@/components/VideoPlayer";
@@ -52,6 +52,10 @@ export default async function VideoLibrary({
               <li key={v.id} className={`grid gap-4 rounded-3xl border p-4 sm:p-5 ${approved ? "border-[#9fd9b9] bg-[#e3f5ec]/40" : "border-line"}`}>
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-base font-bold">Video {n}</h3>
+                  {(v.hasSource || (v.plan_rev != null && v.plan_rev === planRev)) &&
+                    <Link href={`/editor/${lessonId}/${v.id}`} className="order-last ml-auto inline-flex items-center gap-2 rounded-xl bg-blue px-4 py-3 text-sm font-bold text-white hover:bg-blue-deep">
+                      <Scissors size={16} aria-hidden />Edit video
+                    </Link>}
                   {i === 0 && <span className={`${badge} bg-blue-soft text-blue`}>Latest</span>}
                   {approved && <span className={`${badge} bg-[#187348] text-white`}><CheckCircle2 size={14} aria-hidden /> Approved</span>}
                   {stale && <span className={`${badge} bg-[#fff2d6] text-[#8e5b00]`}>Made from earlier slides</span>}

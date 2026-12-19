@@ -46,11 +46,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     }
     const zip = new JSZip();
     const media = file.createReadStream({ start: 0 });
-    zip.file("guide.txt", text);
+    zip.file("guide.txt", video.source ? guide(video.source) : text);
     zip.file("lesson.mp4", media);
     zip.file("manifest.json", JSON.stringify({
       status: "local-export", source: row.idea?.release ?? null, lessonId: id, revision: row.plan_rev, videoId,
-      sha256: hash.digest("hex"), captions: video.captions, chapters: video.chapters,
+      sha256: hash.digest("hex"), captions: video.captions, chapters: video.chapters?.map(({ start, voice }) => ({ start, voice })),
     }, null, 2));
     headers.set("Content-Type", "application/zip");
     headers.set("Content-Disposition", `attachment; filename="${name}.zip"`);

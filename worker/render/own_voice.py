@@ -53,11 +53,11 @@ def clean_up_recording(raw: bytes, ext: str, out_wav: str) -> None:
         with open(src, "wb") as f:
             f.write(raw)
         r = subprocess.run(
-            [FFMPEG, "-y", "-loglevel", "error", "-protocol_whitelist", "file", "-i", src,
+            [FFMPEG, "-y", "-loglevel", "error", "-protocol_whitelist", "file", "-t", "181", "-i", src,
              "-vn", "-af", chain, "-ar", "24000", "-ac", "1", "-codec:a", "pcm_s16le", out_wav],
-            capture_output=True, text=True,
+            capture_output=True, text=True, timeout=45,
         )
-    if r.returncode != 0 or not os.path.exists(out_wav) or os.path.getsize(out_wav) < 1000:
+    if r.returncode != 0 or not os.path.exists(out_wav) or not 1000 <= os.path.getsize(out_wav) <= 180 * 48000 + 1024:
         raise VoiceError("A recording couldn't be read. Record that slide again, or remove the recording.")
 
 

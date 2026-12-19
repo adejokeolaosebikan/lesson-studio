@@ -16,7 +16,7 @@ export default function PrivacyPage() {
       <h2>What we collect</h2>
       <ul>
         <li>Your <strong>email address and name</strong>, from the sign-up form or from Google if you choose “Continue with Google”. From Google we ask only for your basic profile and email, nothing else.</li>
-        <li>The <strong>lessons you create</strong>: your topics, outlines, scripts, slides, uploaded slide images and logos, and the videos made from them.</li>
+        <li>The <strong>lessons you create</strong>: your topics, outlines, scripts, slides, uploaded slide images, logos, recordings, saved video drafts and voice references, and the videos made from them.</li>
         <li>Simple <strong>usage records</strong>, such as when a video was requested, so we can apply daily limits and fix problems.</li>
       </ul>
 
@@ -25,7 +25,7 @@ export default function PrivacyPage() {
         <li>Sign you in and show you your own lessons.</li>
         <li>When you share a draft, the selected Studio account can see its title, video and review comments. We remove access and delete these comments when you end review, approve that video or delete it. The reviewer may retain a copy.</li>
         <li>Write and illustrate your lessons. Your topic, references and draft go to the writing provider selected in Profile or the default model (DeepSeek through OpenRouter). The default model also checks lesson claims against your sources. We send screenshots and related notes to the configured image provider (Claude through OpenRouter in the team setup) to suggest descriptions and where to point.</li>
-        <li>Turn the script into a spoken voice-over. Kokoro generates narration on the computer running Lesson Studio. No script is sent to an external speech service.</li>
+        <li>Turn the script into a spoken voice-over. Qwen and Kokoro generate narration on the computer running Lesson Studio. You can choose to synthesize speech from a recording of your own voice. No script or recording is sent to an external speech service.</li>
         <li>Keep the service running and safe.</li>
       </ul>
       <p>We do not sell your data and we do not use it for advertising.</p>

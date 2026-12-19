@@ -111,7 +111,10 @@ def process_job(
         video_plan = {"title": plan.get("title") or lesson.get("title") or "", "sections": plan["sections"], "settings": lesson.get("settings") or {}}
         if theme:
             video_plan["theme"] = theme
-        video_plan = inline_images(video_plan, store.download_slide_image, folder=f"{owner_id}/{lesson_id}/")
+        source = job.get("cut") or {**video_plan, "objective": plan.get("objective", ""),
+                                     "revision": lesson.get("plan_rev")}
+        render_input = {k: source[k] for k in ("title", "sections", "settings", "theme") if k in source}
+        video_plan = inline_images(render_input, store.download_slide_image, folder=f"{owner_id}/{lesson_id}/")
         result = render(
             video_plan, work_dir, app_url, token, on_progress=reporter,
             fetch_voice=lambda path: store.download_slide_voice(owner_id, lesson_id, path),
@@ -119,7 +122,8 @@ def process_job(
 
         store.update_job(job_id, progress=0.98, message="Saving the video")
         summary = f"Video ready: {result['seconds']} s, {result['bytes'] / 1e6:.1f} MB, voice {result['voice']}, made in {result['took']} s"
-        store.finish_video(job, result, lesson.get("plan_rev"), summary)
+        result["source"] = source
+        store.finish_video(job, result, source["revision"], summary)
         try:
             store.update_event(event_id, "done", summary)
         except StoreError:

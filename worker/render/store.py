@@ -52,9 +52,15 @@ class SQLiteStore:
                     updated_at=?
                 WHERE id=(SELECT id FROM entries WHERE kind='job' AND state='queued'
                     AND (? IS NULL OR id=?) ORDER BY created_at, rowid LIMIT 1)
-                RETURNING id, owner_id, lesson_id, created_at, updated_at
+                RETURNING id, owner_id, lesson_id, created_at, updated_at, json_extract(body, '$.cut') AS cut
             """, (timestamp(), job_id, job_id)).fetchone()
-            return dict(row) if row else None
+            if not row:
+                return None
+            job = dict(row)
+            cut = job.pop("cut")
+            if cut:
+                job["cut"] = json.loads(cut)
+            return job
 
     def fail_stale_jobs(self, seconds: int) -> int:
         with self.db:
@@ -93,7 +99,7 @@ class SQLiteStore:
         path = self.videos / f"{key}.mp4"
         video = dict(storage_path=path.name, plan_rev=revision, seconds=result["seconds"],
                      voice=result["voice"], captions=bool(result["captions"]),
-                     chapters=result.get("chapters"), music=result.get("music"),
+                     source=result.get("source"), chapters=result.get("chapters"), music=result.get("music"),
                      speed=result.get("speed"), target=result.get("target"))
         metrics = dict(video_id=key, seconds=result["seconds"], took=result["took"], stages=result["stages"])
         done = dict(state="done", progress=1, message=summary, result=metrics)

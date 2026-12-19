@@ -15,14 +15,13 @@ const seconds = (n: number) => `${Math.floor(n / 60)}:${String(Math.floor(n % 60
 
 /** Length of an audio file, read by decoding it (a recording made in the browser doesn't carry its length). 0 if it can't be read. */
 async function lengthOf(blob: Blob): Promise<number> {
+  const ctx = new AudioContext();
   try {
-    const ctx = new AudioContext();
     const buffer = await ctx.decodeAudioData(await blob.arrayBuffer());
-    void ctx.close();
     return buffer.duration;
   } catch {
     return 0;
-  }
+  } finally { void ctx.close(); }
 }
 
 async function upload(blob: Blob, lessonId: string): Promise<{ src?: string; error?: string }> {
@@ -42,10 +41,17 @@ async function upload(blob: Blob, lessonId: string): Promise<{ src?: string; err
  * Record your own voiceover for one slide, instead of the AI voice. Nothing is saved until you press "Use this recording", so
  * you can listen first and record again as often as you like. A saved recording can be played, replaced or removed.
  */
-export default function VoiceRecorder({ lessonId, recording, disabled, onChange }: {
-  lessonId: string; recording?: Recording; disabled: boolean; onChange: (r: Recording | undefined) => void;
+export default function VoiceRecorder({ lessonId, recording, disabled, onChange, onBusy }: {
+  lessonId: string; onBusy?: (active: boolean) => void; recording?: Recording; disabled: boolean; onChange: (r: Recording | undefined) => void;
 }) {
-  const [phase, setPhase] = useState<"idle" | "recording" | "review" | "saving">("idle");
+  type Phase = "idle" | "opening" | "recording" | "review" | "saving";
+  const [phase, update] = useState<Phase>("idle");
+  const setPhase = (value: Phase) => { update(value); onBusy?.(value !== "idle"); };
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const [elapsed, setElapsed] = useState(0);
   const [draft, setDraft] = useState<{ blob: Blob; url: string; length: number } | null>(null);
   const [error, setError] = useState("");
@@ -65,6 +71,7 @@ export default function VoiceRecorder({ lessonId, recording, disabled, onChange 
   const canRecord = useSyncExternalStore(noSubscription, browserCanRecord, () => false);
 
   function review(blob: Blob, length: number) {
+    if (!mounted.current) return;
     setDraft({ blob, url: URL.createObjectURL(blob), length });
     setPhase("review");
   }
@@ -73,17 +80,23 @@ export default function VoiceRecorder({ lessonId, recording, disabled, onChange 
     setError("");
     const type = pickRecordingType((t) => MediaRecorder.isTypeSupported(t));
     if (!type) return setError("This browser can't record here. Use Chrome, or upload an audio file instead.");
+    setPhase("opening");
+    let rec: MediaRecorder;
     try {
       stream.current = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      if (!mounted.current) { release(); return; }
+      rec = new MediaRecorder(stream.current, { mimeType: type });
     } catch {
+      release();
+      setPhase("idle");
       return setError("The microphone is blocked. Allow it for this site (the icon next to the address), then try again. Or upload an audio file instead.");
     }
     const chunks: Blob[] = [];
-    const rec = new MediaRecorder(stream.current, { mimeType: type });
     recorder.current = rec;
     rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
     rec.onstop = () => {
       stopTimer(); release();
+      if (!mounted.current) return;
       const length = (Date.now() - started.current) / 1000;
       const blob = new Blob(chunks, { type });
       if (blob.size > MAX_VOICE_BYTES) { setPhase("idle"); return setError("That take is too long. Record this slide in a shorter take."); }
@@ -91,7 +104,10 @@ export default function VoiceRecorder({ lessonId, recording, disabled, onChange 
     };
     started.current = Date.now();
     setElapsed(0);
-    rec.start();
+    try { rec.start(); } catch {
+      release(); setPhase("idle");
+      return setError("Couldn’t start recording. Try uploading audio.");
+    }
     setPhase("recording");
     timer.current = setInterval(() => {
       const s = (Date.now() - started.current) / 1000;
@@ -106,13 +122,20 @@ export default function VoiceRecorder({ lessonId, recording, disabled, onChange 
     if (!file) return;
     setError("");
     if (file.size > MAX_VOICE_BYTES) return setError("That file is too large. Use a shorter recording.");
-    review(file, await lengthOf(file));
+    setPhase("opening");
+    const length = await lengthOf(file).catch(() => 0);
+    if (!length || length > MAX_VOICE_SECONDS) {
+      setPhase("idle");
+      return setError("Choose readable audio up to three minutes.");
+    }
+    review(file, length);
   }
 
   async function use() {
     if (!draft) return;
     setPhase("saving"); setError("");
-    const out = await upload(draft.blob, lessonId);
+    const out = await upload(draft.blob, lessonId).catch(() => ({ src: undefined, error: "Upload failed. Retry this take." }));
+    if (!mounted.current) return;
     if (!out.src) { setPhase("review"); return setError(out.error ?? "Couldn't save the recording."); }
     onChange({ src: out.src, seconds: Math.min(MAX_VOICE_SECONDS, draft.length) });
     setDraft(null); setPhase("idle");
@@ -127,6 +150,7 @@ export default function VoiceRecorder({ lessonId, recording, disabled, onChange 
         <span className={small}>{recording ? "Used instead of the AI voice" : "Optional. Without it, the AI voice reads this slide."}</span>
       </div>
 
+      {phase === "opening" && <p role="status">Opening audio…</p>}
       {phase === "recording" && (
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-2 text-sm font-semibold text-[#b42318]"><span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#d92d20]" aria-hidden />Recording {seconds(elapsed)}</span>

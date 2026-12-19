@@ -61,6 +61,9 @@ class SlideTiming:
     camera_end: float       # the slow camera push runs a little past the end, through the crossfade
     state_times: list[float]  # when each of its pictures appears
     camera_dir: int         # -1 or 1: which way the camera drifts, alternating slide to slide
+    push: float = 3.5
+    shake: float = 0
+    ease: str = "smooth"
 
 
 @dataclass

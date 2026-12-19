@@ -15,10 +15,14 @@ def main() -> None:
     with TemporaryDirectory() as tmp:
         wav = Path(tmp) / "voice.wav"
         for voice in sorted(VOICE_IDS):
-            record(SAMPLE, voice, SPEED_RATES["normal"], wav)
+            if voice.startswith("qwen_"):
+                from .qwen import synthesize
+                synthesize(SAMPLE, voice, wav)
+            else:
+                record(SAMPLE, voice, SPEED_RATES["normal"], wav)
             subprocess.run([
                 FFMPEG, "-loglevel", "error", "-y", "-i", str(wav),
-                "-b:a", "64k", str(root / f"{voice}.mp3"),
+                "-af", "loudnorm=I=-19:TP=-1.5:LRA=11", "-ar", "24000", "-b:a", "64k", str(root / f"{voice}.mp3"),
             ], check=True)
 
 

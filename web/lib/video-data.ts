@@ -1,3 +1,4 @@
+import type { Chapter } from "./cut";
 import type { Studio } from "@/lib/sqlite/database";
 import type { VideoJob } from "@/lib/lesson-steps";
 
@@ -11,7 +12,8 @@ export type LessonVideo = {
   downloadUrl: string; // to save as a file
   seconds: number | null;
   voice: string | null;
-  chapters?: { start: number; voice: string }[] | null;
+  chapters?: Chapter[] | null;
+  hasSource?: boolean;
   speed?: string | null;
   target?: number | null;
   music?: boolean | null;
@@ -35,7 +37,10 @@ export type VideoSummary = Omit<LessonVideo, "url" | "downloadUrl">;
 export async function fetchVideoSummaries(store: Studio, lessonId: string, limit = VIDEO_SUMMARY_LIMIT): Promise<VideoSummary[]> {
   return store
     .entries("video", lessonId, limit)
-    .map(({ id, created_at, plan_rev, seconds, voice, captions, chapters, music, target, speed }) => ({ id, created_at, plan_rev, seconds, voice, captions, chapters, music, target, speed }));
+    .map(({ id, created_at, plan_rev, seconds, voice, captions, chapters, music, target, speed, source }) => ({
+      id, created_at, plan_rev, seconds, voice, captions, music, target, speed, hasSource: !!source,
+      chapters: chapters?.map(({ start, voice }) => ({ start, voice })),
+    }));
 }
 
 export async function fetchVideos(store: Studio, lessonId: string, title: string, limit = -1): Promise<LessonVideo[]> {

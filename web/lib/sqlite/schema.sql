@@ -63,3 +63,9 @@ BEGIN
   DELETE FROM draft_reviews WHERE video_id=json_extract(NEW.body,'$.final_video_id')
     AND video_id IN (SELECT id FROM entries WHERE lesson_id=NEW.id AND kind='video');
 END;
+
+-- A working copy belongs to one immutable render. A reviewer cannot edit it.
+CREATE TABLE IF NOT EXISTS video_drafts (
+  video_id TEXT PRIMARY KEY REFERENCES entries(id) ON DELETE CASCADE,
+  revision INTEGER NOT NULL, body TEXT NOT NULL CHECK(json_valid(body))
+);

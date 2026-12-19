@@ -11,7 +11,11 @@ const host = "127.0.0.1";
 const port = env.PORT || "3100";
 const origin = `http://${host}:${port}`;
 const home = join(homedir(), ".lesson-studio");
-const python = env.STUDIO_PYTHON || join(home, "venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
+const executable = process.platform === "win32" ? "Scripts/python.exe" : "bin/python";
+const qwen = join(home, "qwen-venv", executable);
+const align = join(home, "align-venv", executable);
+const python = env.STUDIO_PYTHON || (existsSync(qwen) ? qwen : join(home, "venv", executable));
+if (existsSync(align)) env.QWEN_ALIGN_PYTHON ??= align;
 if (!existsSync(python)) throw Error("Install the video worker first. See README.md or set STUDIO_PYTHON to its Python executable.");
 const worker = resolve("../worker");
 const common = {
@@ -45,6 +49,7 @@ const mode = process.argv.includes("--dev") ? "dev" : "start";
 start(process.execPath, ["node_modules/next/dist/bin/next", mode, "-H", host, "-p", port], process.cwd(), {
   ...env,
   ...common,
+  STUDIO_PYTHON: python,
   STUDIO_ORIGIN: env.STUDIO_ORIGIN || origin,
 });
 
@@ -73,6 +78,8 @@ for (let i = 0; !stopping; i++) {
     "CAPTION_FONT",
     "PLAYWRIGHT_BROWSERS_PATH",
     "KOKORO_MODEL_DIR",
+    "STUDIO_MODELS",
+    "QWEN_ALIGN_PYTHON",
     "RENDER_WORKERS",
   ]) {
     if (env[name]) workerEnv[name] = env[name];
