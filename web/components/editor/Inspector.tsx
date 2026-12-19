@@ -6,6 +6,7 @@ import { SPEEDS } from "@/lib/timing";
 import { imageExtra, MAX_EXTRAS, type Extra } from "@/lib/extras";
 import { usePictureUpload } from "../usePictureUpload";
 import { movePicture, motionFor, treatments, type Treatment } from "@/lib/motion";
+import { isStory, stories, isChart } from "@/lib/story";
 import { Slider } from "./VoicePanel";
 
 export const tabs = ["Voice", "Tweaks", "Mix", "Theme", "Media"] as const;
@@ -82,6 +83,10 @@ export default function Inspector(props: Props) {
     {settings.music && <Slider label="Music" value={settings.musicLevel ?? 8} min={0} max={20} step={1} suffix="%" change={musicLevel => mix({ musicLevel })}/>}
     <p>Music ducks under speech. Play the exported version to check the mix.</p>
   </div>;
+  const style = scene.treatment;
+  const kind = motionFor(scene);
+  const hint = isStory(style) ? stories[style][1] + (isChart(style)
+    ? " Use distinct titles and one value per body in matching units." : "") : "";
   const movement = { focusX: scene.focusX, focusY: scene.focusY, push: scene.push ?? 3.5, shake: scene.shake ?? 0, ease: scene.ease ?? "smooth" };
   return <div className="stack">
     <label>Scene title<input value={scene.heading} maxLength={500} onChange={e => patch({ heading: e.target.value })}/></label>
@@ -90,13 +95,16 @@ export default function Inspector(props: Props) {
     <label>Scene style<select value={scene.treatment ?? "auto"} onChange={e => patch({ treatment: e.target.value as Treatment })}>
       {Object.entries(treatments).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
     </select></label>
-    <p>{treatments[motionFor(scene)]} · {motionFor(scene) === "classic"
-      ? "Use plain cards for branches, two versions for a rewrite, or one marked screenshot for a pointer."
+    {hint && <p>{hint}</p>}
+    <p role="status">{treatments[kind]} · {kind === "classic"
+      ? style === "classic" ? "Standard reveals." : hint
+        ? "This slide needs compatible plain cards. The original layout will be used."
+        : "Use plain cards for branches, two versions for a rewrite, or one marked screenshot for a pointer."
       : "Scrub the draft to preview. Export checks fit and speech timing."}</p>
-    {motionFor(scene) !== "classic" && <>
+    {kind !== "classic" && <>
       <Slider label="Travel" value={scene.travel ?? .6} min={.3} max={1.2} step={.05} suffix="s" change={travel => patch({ travel })}/>
       <Slider label="Cue offset" value={scene.offset ?? 0} min={-.6} max={.6} step={.05} suffix="s" change={offset => patch({ offset })}/>
-      <Slider label={motionFor(scene) === "guide" ? "Pointer entry" : "Row position"} value={scene.placement ?? 0} min={-30} max={30} step={1} suffix=" pt" change={placement => patch({ placement })}/>
+      <Slider label={kind === "guide" ? "Pointer entry" : "Row position"} value={scene.placement ?? 0} min={-30} max={30} step={1} suffix=" pt" change={placement => patch({ placement })}/>
       <label>On each reveal<select value={scene.beatSound ?? "none"} onChange={e => patch({ beatSound: e.target.value as Scene["beatSound"] })}>
         <option value="none">None</option><option value="click">Click</option><option value="chime">Chime</option>
       </select></label>

@@ -1,5 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Check, Zap } from "lucide-react";
+import { isStory } from "@/lib/story";
+import { StoryBody } from "./Story";
 import { MotionBody } from "./Motion";
 import { motionFor, type Motion } from "@/lib/motion";
 import type { Card, SlideContent } from "@/lib/designs";
@@ -104,7 +106,8 @@ export default function Slide({ content, beat, reveal = Infinity, showNote = tru
   let body: ReactNode;
   let footer = true;
   const kind = beat == null ? "classic" : motionFor(content);
-  if (beat != null && (kind === "map" || kind === "rewrite")) body = <MotionBody scene={content} beat={beat}/>;
+  if (beat != null && isStory(kind)) body = <StoryBody kind={kind} scene={content} beat={beat}/>;
+  else if (beat != null && (kind === "map" || kind === "rewrite")) body = <MotionBody scene={content} beat={beat}/>;
   else switch (content.design) {
     case "cover": body = <Cover c={content} theme={theme} />; footer = false; break;
     case "columns": body = <Columns c={content} cards={cards} reveal={reveal} />; break;

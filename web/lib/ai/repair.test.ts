@@ -176,3 +176,56 @@ it("retains a usable script when a length rewrite is malformed, less accurate or
     expect(result?.sections.map(s => s.narration)).toEqual(a.sections.map(s => s.narration));
   }
 });
+
+describe("motion proposals from a weak outline writer", () => {
+  it("keeps every step and the label when one checklist group comes back", async () => {
+    const good = goodAnswer();
+    const slides = [...good.sections.slice(0,3), {design:"checklists",heading:"At the desk",
+      cards:[{title:"Intake",items:["Stamp the slip","Store the form"]}],treatment:"checklist",narration:say(budget)},good.sections[4]];
+    const draft = {...good, sections:slides};
+    const plan = await writePlan(scripted([draft,draft]).ai, input);
+    expect(plan?.sections[3]).toMatchObject({design:"steps",subtitle:"Intake",treatment:"checklist",
+      cards:[{body:"Stamp the slip"},{body:"Store the form"}]});
+  });
+
+  it("sends copied layout directions to repair and blocks a repeated leak", async () => {
+    const draft = goodAnswer();
+    draft.sections[2].narration = "Show successive calculations with the operation as title and expression as body.";
+    const t = scripted([draft,draft,[]]);
+    await expect(writePlan(t.ai,input)).rejects.toThrow("layout instructions");
+    expect(t.prompts[1]).toContain("repeats layout instructions");
+  });
+
+  it("flags incompatible chart data left after a repair", async () => {
+    const draft=goodAnswer();
+    Object.assign(draft.sections[1],{treatment:"bars"});
+    const result = await writePlan(scripted([draft,draft]).ai,input);
+    expect(result?.assumptions?.join(" ")).toContain("Check slides 2.");
+  });
+});
+
+it("recovers a complete spoken series only with exact source agreement", async () => {
+  const series = "North 20, South 30, East 10";
+  for (const idea of [series, "North 20, South 30, East 100", "North 20, South 30, East 10, West 4", ""]) {
+    const draft = goodAnswer();
+    Object.assign(draft.sections[1], {cards:[], narration:`Count: ${series}. Total: 60.`});
+    const plan = await writePlan(scripted([draft, draft, []]).ai, {...input, idea});
+    const slide = plan!.sections[1];
+    if (idea === series) {
+      expect(slide.treatment).toBe("bars");
+      expect(slide.cards?.map(c=>c.body)).toEqual(["20","30","10"]);
+    } else {
+      expect(slide.cards).toEqual([]);
+      expect(plan?.assumptions?.join(" ")).toContain("missing content");
+    }
+  }
+});
+
+it("preserves leading spaces, tabs and long code through terminal script repair", async () => {
+  const draft = goodAnswer();
+  const lines = ["if ready:", "    launch()", "\tlog('" + "item ".repeat(27) + "')"];
+  Object.assign(draft.sections[1], {treatment:"terminal",
+    cards:lines.map((body,i)=>({title:["Check","Execute","Record"][i],body}))});
+  const plan = await writePlan(scripted([draft,draft,[]]).ai, input);
+  expect(plan?.sections[1].cards?.map(c=>c.body)).toEqual(lines);
+});

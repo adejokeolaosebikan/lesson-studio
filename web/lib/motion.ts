@@ -1,9 +1,12 @@
 import type { Chapter, Scene } from "./cut";
 import type { SlideContent } from "./designs";
+import { stories, type Story, inferStory, isStory, supportsStory } from "./story";
+
+const names = Object.fromEntries(Object.entries(stories).map(([id, [name]]) => [id, name])) as Record<Story, string>;
 
 export const treatments = {
   auto: "Automatic", map: "Branch diagram", rewrite: "Before and after",
-  guide: "Guided pointer", classic: "Original slide",
+  guide: "Guided pointer", ...names, classic: "Original slide",
 };
 export type Treatment = keyof typeof treatments;
 export type Motion = {
@@ -38,11 +41,18 @@ export function motionFor(s: SlideContent & Motion): Treatment {
   if (!["cards", "numbered-list", "steps"].includes(s.design) || s.shot && !s.shot.skipped ||
       !s.heading?.trim() || cards.length < 2 || cards.length > 5 ||
       cards.some(c => c.items?.length || c.tag || !c.body?.trim())) return "classic";
+  if (isStory(mode)) return supportsStory(mode, cards) ? mode : "classic";
   const pair = cards.length === 2 && cards[0].body!.trim() !== cards[1].body!.trim();
   if (mode === "rewrite") return pair ? "rewrite" : "classic";
   if (mode === "auto" && pair && /^(before|original|draft)$/i.test(cards[0].title?.trim() ?? "") &&
       /^(after|revised|revision)$/i.test(cards[1].title?.trim() ?? "")) return "rewrite";
-  if (mode === "map" || mode === "auto" && s.design === "cards") return "map";
+  if (mode === "map") return "map";
+  if (mode === "auto") {
+    if (s.design === "steps") return "process";
+    const inferred = inferStory(cards);
+    if (inferred) return inferred;
+    if (s.design === "cards") return "map";
+  }
   return "classic";
 }
 

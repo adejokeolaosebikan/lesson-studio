@@ -1,5 +1,6 @@
 // Writing prompts, ported from Lesson Studio 2.html (proposeIdeas, writePlan, fitScript, normalizeSection).
 // The slide-design rules come from the static table in lib/designs.ts.
+import { stories, isStory } from "../story";
 import { VOICES } from "@/lib/voices";
 import { DESIGN_IDS, DESIGNS, type Card, type SlideContent } from "@/lib/designs";
 import { normalizeOverrides } from "@/lib/element-style";
@@ -76,7 +77,10 @@ export function designRulesText(): string {
     lines.push(`  ${id} ${d.label}: heading max ${d.headingMaxWords} words${d.subtitleMaxWords ? `, subtitle max ${d.subtitleMaxWords} words` : ""}; ${d.describe}. Each card has ONLY: ${shown}. Leave every other card field out. Don't number the cards yourself.`);
   }
   lines.push(`- For those sections give: "design" (an id above), "heading", "subtitle" (if the design has one), "cards": [{"title", "body", "items": [...]}] using only the parts the design holds, 2 to its unit count, and "note" (only for a design with a tip). Use different designs across the lesson.`);
-  lines.push(`- In video lessons, use "cards" with "treatment":"map" for branches of a single topic. For a genuine revision, use two cards titled Before and After with the exact original and revised wording in their bodies and "treatment":"rewrite". Say the card titles in order when natural. Use "treatment":"classic" for unrelated comparisons. Never invent a source, a correction or a screenshot to trigger an animation.`);
+  lines.push(`- In video lessons, use "cards" with "treatment":"map" for branches of a single topic. For a genuine revision, use two cards titled Before and After with the exact original and revised wording in their bodies and "treatment":"rewrite". Say the card titles in order when natural. Use "treatment":"classic" when no relationship fits. Never invent a source, a correction or a screenshot to trigger an animation.`);
+  lines.push(`- A treatment is optional JSON metadata, never a topic or a slide. Choose only where supported by the lesson. Use plain cards with short titles and bodies. For steps choose process or checklist. Keep the source order. Never invent missing numbers or dialogue.`);
+  lines.push(`- Allowed optional treatment IDs for cards are ${Object.keys(stories).map(id => JSON.stringify(id)).join(", ")}. Only mention these IDs inside the treatment field.`);
+  lines.push(`- For charts give one number per body with matching units. Use trend only at regular intervals, waterfall for signed changes from zero, gauge for individual percentages and share for parts of one whole totaling 100%. For recall or compare use two cards. For dialogue put each speaker's name in the title. For terminal put one exact line of code in each body.`);
   return lines.join("\n");
 }
 
@@ -137,10 +141,10 @@ ${screens?.length ? '- Screenshots: the author already captured the real screens
 ${spokenStyle}
 ${spokenFlow}
 
-Keep every slide about the author's topic. Use only the relevant fields for each design. For branches and before/after pairs, include the treatment specified above.
+Keep every slide about the author's topic. Use only the relevant fields for each design. Include the selected treatment inside the corresponding section.
 Topic: ${p.title}. Goal: ${p.objective}.
 Reply with only JSON:
-{"title": "...", "objective": "...", "assumptions": ["..."], ${screens?.length ? '"order_why": "only if you changed the order of the screens: one plain sentence on why", ' : ""}"sections": [{"design": "cover", "heading": "...", "points": ["..."], "narration": "..."}, {"design": "...", "heading": "...", "subtitle": "...", "cards": [{"title": "...", "body": "...", "items": ["..."]}], "note": "...", "narration": "...", ${sources?.trim() ? '"source": "a word-for-word quote from the references", ' : ""}${screens?.length ? '"screen": 1, "caption": "...", ' : ""}"shot": {"capture": "...", "point": "..."}}]}`;
+{"title": "...", "objective": "...", "assumptions": ["..."], ${screens?.length ? '"order_why": "only if you changed the order of the screens: one plain sentence on why", ' : ""}"sections": [{"design": "cover", "heading": "...", "points": ["..."], "narration": "..."}, {"design": "...", "treatment": "...", "heading": "...", "subtitle": "...", "cards": [{"title": "...", "body": "...", "items": ["..."]}], "note": "...", "narration": "...", ${sources?.trim() ? '"source": "a word-for-word quote from the references", ' : ""}${screens?.length ? '"screen": 1, "caption": "...", ' : ""}"shot": {"capture": "...", "point": "..."}}]}`;
 }
 
 export function normalizeSection(s: Record<string, unknown>): Section {
@@ -151,8 +155,8 @@ export function normalizeSection(s: Record<string, unknown>): Section {
   }));
   const design = String(s.design ?? "");
   const known = design === "cover" || (DESIGN_IDS as string[]).includes(design);
-  const base = {
-    ...(s.treatment === "map" || s.treatment === "rewrite" || s.treatment === "classic" ? { treatment: s.treatment as "map" | "rewrite" | "classic" } : {}),
+  const base: Omit<Section, "design"> = {
+    ...(isStory(s.treatment) || s.treatment === "map" || s.treatment === "rewrite" || s.treatment === "classic" ? { treatment: s.treatment } : {}),
     ...(typeof s.speaker === "string" && VOICES.some(v => v.id === s.speaker) ? { speaker: s.speaker } : {}),
     heading: String(s.heading ?? ""),
     points: (Array.isArray(s.points) ? (s.points as unknown[]) : []).map(String).slice(0, 5),
