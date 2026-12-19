@@ -86,7 +86,7 @@ export function screensBlock(screens: Screen[]): string {
     .join("\n");
 }
 
-type SectionLike = { screen?: number; caption?: string; design: string; points: string[]; extras?: Extra[] };
+type SectionLike = { treatment?: string; screen?: number; caption?: string; design: string; points: string[]; extras?: Extra[] };
 
 /**
  * Puts each screen's picture on the slide the AI gave it to, with an arrow on the thing to click. A screen slide keeps only its
@@ -102,6 +102,8 @@ export function attachScreens<S extends SectionLike>(sections: S[], screens: Scr
     const sc = screen ? screens[screen - 1] : undefined;
     if (!screen || !sc || used.has(screen) || index === 0) return rest; // never on the opening slide, or twice
     used.add(screen);
+    // Screen attachment replaces the card layout. Preserve an explicit opt-out.
+    if (rest.treatment !== "classic") delete rest.treatment;
     const taken = (rest.extras ?? []).map((e) => e.id);
     const base = imageExtra(sc.src, sc.w, sc.h, sc.shows || sc.note || "Screenshot", taken);
     const words = (caption ?? "").replace(/\s+/g, " ").trim().slice(0, 160);

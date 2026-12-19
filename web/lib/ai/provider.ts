@@ -3,7 +3,9 @@ import { completeScreenPlan, screenProblems } from "./screen-plan";
 import { anthropicProvider } from "@/lib/ai/anthropic";
 import { AIUserError } from "@/lib/ai/errors";
 import { openAICompatibleProvider } from "@/lib/ai/openai-compatible";
-import { clampPlan, ideaProblems, planProblems, planScore, repairPrompt } from "@/lib/ai/validate";
+import { isStory, supportsStory } from "../story";
+import { motionFor } from "../motion";
+import { clampPlan, copiedDirection, ideaProblems, planProblems, planScore, repairPrompt } from "@/lib/ai/validate";
 import type { DesignKind } from "@/lib/designs";
 import { parseTarget, type Box } from "@/lib/placement";
 import { parseClaims, verifyPrompt, type Claim, type VerifyInput } from "@/lib/ai/verify";
@@ -166,6 +168,22 @@ export async function proposeIdeas(ai: AIProvider, idea: string, previous: Propo
   return usableIdeas(ideas);
 }
 
+// Recover only a single complete list repeated literally in the author's source
+// and speech. Never match a prefix of a longer list or an ambiguous OCR token.
+function spokenCounts(narration: string, source: Set<string>) {
+  const matches = countLines(narration).filter(line => source.has(line) && line.includes(","));
+  if (matches.length !== 1) return;
+  const cards = [];
+  for (const pair of matches[0].split(",")) {
+    const match = /^([\p{L}]+)\s+([0-9]{1,9})$/u.exec(pair.trim());
+    if (!match) return;
+    cards.push({ title: match[1], body: match[2] });
+  }
+  return supportsStory("bars", cards) ? cards : undefined;
+}
+
+const countLines = (text: string) => text.split(/(?:[.!?](?=\s|$)|:\s+|\n)/).map(s => s.trim());
+
 /**
  * The outline and script. Checked against the lesson rules; if it breaks any, the model is told exactly what and
  * asked once to fix it; then the voiceover length is fitted, and anything still over a limit is trimmed in code.
@@ -208,7 +226,51 @@ export async function writePlan(ai: AIProvider, input: PlanPromptInput, trace?: 
   }
   // Only the author may choose a different narrator for an individual slide.
   for (const section of plan.sections) delete section.speaker;
+  if (plan.sections.some(copiedDirection)) {
+    throw new AIUserError("The writer repeated layout instructions. Regenerate the outline or simplify the source.");
+  }
+  // A small writer may return one list instead of groups. Keep its label and
+  // each original item, never duplicate a group or discard a note to force motion.
+  for (const s of plan.sections) {
+    if (s.design !== "checklists" || s.treatment !== "checklist" || s.cards?.length !== 1 ||
+        s.note || s.screen || s.shot || s.extras?.length || s.overrides) continue;
+    const [group] = s.cards;
+    const items = group.items ?? [];
+    if (items.length < 2 || items.length > 5 || items.some(t => !t.trim()) ||
+        group.body || (group.title && s.subtitle)) continue;
+    s.design = "steps";
+    s.subtitle = s.subtitle || group.title;
+    s.cards = items.map(body => ({body}));
+  }
+  const lines = new Set(countLines(input.sources?.trim() || input.idea));
+  const empty: number[] = [], restored: number[] = [];
+  plan.sections.forEach((s, i) => {
+    if (!i || s.screen || s.shot || s.extras?.length || s.overrides || s.points.length ||
+        !["cards", "steps", "numbered-list"].includes(s.design) || s.cards?.length) return;
+    const cards = s.design === "cards" && (!s.treatment || s.treatment === "bars")
+      ? spokenCounts(s.narration, lines) : undefined;
+    if (cards) {
+      s.cards = cards;
+      s.treatment = "bars";
+      restored.push(i + 1);
+    } else {
+      empty.push(i + 1);
+    }
+  });
+  if (restored.length) plan.assumptions = [
+    `Check slides ${restored.join(", ")}. Restored the missing chart from counts repeated in the source and narration.`,
+    ...(plan.assumptions ?? []),
+  ];
+  if (empty.length) plan.assumptions = [
+    `Check slides ${empty.join(", ")} for missing content. The writer left the cards empty.`,
+    ...(plan.assumptions ?? []),
+  ];
   plan = clampPlan(plan);
+  const plain = plan.sections.flatMap((s,i) =>
+    !s.screen && isStory(s.treatment) && motionFor(s) === "classic" ? [i+1] : []);
+  if (plain.length) {
+    plan.assumptions = [`Check slides ${plain.join(", ")}. Their content does not fit the proposed animation. They will use the original layout.`, ...(plan.assumptions ?? [])];
+  }
   // A writer can still return silent scenes after repair and fitting. Use only
   // approved screen descriptions or visible copy, and flag the draft for review.
   const recovered: number[] = [];

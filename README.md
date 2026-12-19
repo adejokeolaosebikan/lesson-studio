@@ -125,10 +125,10 @@ Download the how-to guide from **Slides → Export**. After approving a render o
 
 ### Narration-driven animation
 
-Generate a lesson normally, then open **Review → Edit video → Tweaks**. Automatic uses a branch diagram for plain cards, highlights changed words for a pair of cards titled Before and After, and animates a single arrow or ring on a marked screenshot. The writer can suggest the layout. For walkthroughs, capture the relevant tab or add a screenshot in the existing workflow, then confirm the target. The worker never operates your live account.
+Generate a lesson normally, then open **Review → Edit video → Tweaks**. Choose from 20 scene styles. Automatic can turn steps into a process, comparable quantities into bars, years into milestones and Question and Answer into a reveal. It also handles branches, Before and After revisions and marked screenshots. The writer can suggest the layout. For walkthroughs, capture the relevant tab or add a screenshot in the existing workflow, then confirm the target. The worker never operates your live account.
 
 - Switch **Scene style** to **Original slide** to retain the standard reveals. Custom styling, unsuitable layouts and missing targets also use the original. A named control with missing or ambiguous word timing keeps its static mark.
 - Adjust travel time, cue offset, row position or pointer entry, easing, camera focus and sounds. The draft preview uses the original soundtrack and last known timings. Export a new version to hear changes, regenerate cues and check captions. The previous video remains available.
 - Check the narration and the correctness of each target. A geometrically valid marker can still identify the wrong button. The editor reports when the last export fell back or used even timing.
 
-See [the motion corpus](docs/research/motion-corpus.md) for reproducible examples, checks and limits.
+See [the 20 scene styles and sample lessons](docs/research/motion-library.md) for input formats, examples, checks and limits.

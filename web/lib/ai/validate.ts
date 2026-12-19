@@ -1,5 +1,7 @@
 // Quality rules for what the AI writes. Pure functions: they check an answer, trim it to the limits, and write the
 // "please fix this" message. They work the same for every provider, so a weaker free model gets the same safety net.
+import { isStory, stories } from "../story";
+import { motionFor } from "../motion";
 import type { Plan, Proposal, Section } from "@/lib/ai/prompts";
 import { DESIGNS, type Card, type DesignKind, type DesignSpec } from "@/lib/designs";
 import { MAX_SLIDES, slideCount, targetWords, words, type LessonSettings } from "@/lib/timing";
@@ -40,6 +42,20 @@ export function clampWords(text: string | undefined, max: number): string {
 
 const limits = (design: Section["design"]) => (design in DESIGNS ? DESIGNS[design as DesignKind] : null);
 
+const directions = [
+  "A treatment is optional JSON metadata",
+  "Allowed optional treatment IDs for cards",
+  "Only mention these IDs inside the treatment field",
+  "For charts give one number per body with matching units",
+  ...Object.values(stories).map(([,rule]) => rule).filter(rule => rule.length >= 42),
+];
+
+export function copiedDirection(s: Section) {
+  const fields = [s.heading, s.subtitle, s.narration, s.note, ...s.points,
+    ...(s.cards ?? []).flatMap(c => [c.title,c.body,...(c.items ?? [])])];
+  return fields.some(field => field && directions.some(rule => field.includes(rule)));
+}
+
 /** What is wrong with a written lesson, in words the model can act on. Empty when it is fine. */
 export function planProblems(plan: Plan, st: Settings): string[] {
   const out: string[] = [];
@@ -52,6 +68,9 @@ export function planProblems(plan: Plan, st: Settings): string[] {
 
   plan.sections.forEach((s, i) => {
     const k = i + 1;
+    if (copiedDirection(s)) add(`Slide ${k} repeats layout instructions. Use only the lesson material.`);
+    if (!s.screen && isStory(s.treatment) && motionFor(s) === "classic")
+      add(`Slide ${k} cannot use ${s.treatment}. ${stories[s.treatment][1]} Use plain cards or omit the treatment.`);
     if (!s.heading.trim()) add(`Slide ${k} has no heading.`);
     const w = wc(s.narration);
     if (!w) add(`Slide ${k} has no voiceover.`);
@@ -99,7 +118,7 @@ export function ideaProblems(ideas: Proposal[]): string[] {
 
 // ---------- fitting a card to what its design actually shows ----------
 
-const stripNumbering = (t: string) => t.replace(/^\s*(?:step\s*)?\d+\s*[.):\-–]\s*/i, "").trim();
+const stripNumbering = (t: string) => t.replace(/^\s*(?:step\s*)?\d+\s*[.):\-–](?!\d)\s*/i, "").trim();
 
 /**
  * Models tend to fill every field of every card. A design only shows some of them: numbered steps show one text,
@@ -129,6 +148,11 @@ export function clampPlan(plan: Plan): Plan {
   return {
     ...plan,
     sections: plan.sections.slice(0, MAX_SLIDES).map((s): Section => {
+      // A writer can send four or five chart observations as cards. Use a
+      // layout that holds the entire series, including in the static fallback.
+      if (s.design === "cards" && (s.cards?.length ?? 0) > DESIGNS.cards.units && isStory(motionFor(s))) {
+        s = { ...s, design: "numbered-list" };
+      }
       const spec = limits(s.design);
       if (!spec) return { ...s, heading: clampWords(s.heading, 8), points: s.points.map((p) => clampWords(p, 12)) };
       const r = spec.roles;

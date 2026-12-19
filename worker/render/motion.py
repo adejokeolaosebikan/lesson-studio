@@ -38,7 +38,7 @@ def anchor(label: str, words: list[dict]) -> float | None:
 def schedule(section, slide, states, words, speech, estimated):
     kind = states[0].kind
     if kind == "classic":
-        requested = section.get("treatment") in ("map", "rewrite", "guide")
+        requested = section.get("treatment") not in (None, "auto", "classic")
         reason = states[0].reason or ("Required content or target missing" if requested else "")
         return Animation(kind, [], [], [], reason)
     guide = kind == "guide"
