@@ -31,7 +31,7 @@
 .cut .primary { background: #b6d1ff; color: #0f2750; }
 .cut .primary:hover:enabled { background: #d4e6ff; }
 .cut header { background: #202125; padding: 12px 18px; border-bottom: 1px solid var(--edge); }
-.cut h1,.cut h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: 14px; }
+.cut header h1,.cut .scene h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: 14px; }
 .cut h1 { margin-right: auto; }
 .cut header span,.cut small,.cut p,.cut .bar { color: var(--light); font-size: 12px; }
 .cut [role="alert"] { padding: 10px 18px; color: #ffcbaf; background: #49271f; }
@@ -68,10 +68,10 @@
 .cut .clip[aria-pressed=true] { border-color: var(--focus); box-shadow: inset 0 0 0 1px var(--focus); }
 .cut .outro { position: absolute; top: 38px; right: 0; height: 72px; display: grid; place-items: center; background: #2a2c32; color: var(--light); font-size: 11px; border-radius: 5px; overflow: hidden; }
 .cut .clip > div { width: min(100%, 130px); flex-shrink: 0; pointer-events: none; }
-.cut .clip b { position: absolute; bottom: 3px; left: 3px; background: #111723d6; color: white; font-size: 10px; padding: 2px 6px; border-radius: 4px; }
+.cut .clip > b { position: absolute; bottom: 3px; left: 3px; background: #111723d6; color: white; font-size: 10px; padding: 2px 6px; border-radius: 4px; }
 .cut .wave,.cut .fx { position: absolute; width: 100%; top: 117px; height: 44px; background: #29363c; border-radius: 5px; overflow: hidden; }
 .cut .wave { touch-action: pan-y; cursor: crosshair; }
-.cut .wave svg,.cut .wave i,.cut .fx span { position: absolute; height: 100%; color: #91d7cc; }
+.cut .wave svg,.cut .wave i,.cut .fx span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; position: absolute; height: 100%; color: #91d7cc; }
 .cut .wave i { background: #90bcff44; border-inline: 2px solid var(--focus); }
 .cut .fx { top: 166px; height: 28px; background: #322e3b; }
 .cut .fx span { font-size: 11px; padding: 5px 8px; color: #d8bafc; border-right: 2px solid #202125; }
@@ -93,7 +93,7 @@
 .cut .stack textarea { resize: vertical; line-height: 1.6; }
 .cut details > * { margin-top: 8px; }
 .cut summary { cursor: pointer; color: var(--focus); }
-.cut .slider { display: grid; grid-template-columns: 54px 1fr 46px; align-items: center; gap: 8px; }
+.cut .slider { display: grid; grid-template-columns: 80px 1fr 54px; align-items: center; gap: 8px; }
 .cut output { text-align: right; font-variant-numeric: tabular-nums; }
 .cut .slider input, .cut audio { width: 100%; min-width: 0; }
 .cut .words { display: flex; flex-wrap: wrap; }

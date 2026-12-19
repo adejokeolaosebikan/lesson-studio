@@ -37,6 +37,15 @@ const scripted = (answers: unknown[]) => {
 const input = { proposal: { title: "Stand-ups that work" }, idea: "run a stand-up", settings: st };
 
 describe("writePlan check-and-repair", () => {
+  it("uses visible words and warns the author if repair and timing leave a silent slide", async () => {
+    const silent = goodAnswer();
+    silent.sections[2].narration = "";
+    const t = scripted([silent, silent, []]);
+    const plan = await writePlan(t.ai, input);
+    expect(plan?.sections[2].narration).toContain("Start on time.");
+    expect(plan?.assumptions?.[0]).toContain("blank on slides 3");
+  });
+
   it("makes a single call when the first answer is already good", async () => {
     const t = scripted([goodAnswer()]);
     const trace = newTrace();

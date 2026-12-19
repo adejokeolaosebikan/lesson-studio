@@ -209,6 +209,24 @@ export async function writePlan(ai: AIProvider, input: PlanPromptInput, trace?: 
   // Only the author may choose a different narrator for an individual slide.
   for (const section of plan.sections) delete section.speaker;
   plan = clampPlan(plan);
+  // A writer can still return silent scenes after repair and fitting. Use only
+  // approved screen descriptions or visible copy, and flag the draft for review.
+  const recovered: number[] = [];
+  plan.sections.forEach((s, i) => {
+    if (s.narration.trim()) return;
+    const screen = s.screen ? screens[s.screen - 1] : undefined;
+    const text = screen ? [screen.note || screen.shows || s.caption || s.heading]
+      : [s.heading, ...(s.cards?.flatMap(c => [c.title, c.body, ...(c.items ?? [])]) ?? []), ...s.points];
+    const sentences = text.filter((line): line is string => !!line && /[\p{L}\p{N}]/u.test(line))
+      .map(line => line.trim().replace(/([^.!?])$/u, "$1."));
+    if (sentences.length) {
+      s.narration = [...new Set(sentences)].join(" ");
+      recovered.push(i + 1);
+    }
+  });
+  if (recovered.length) {
+    plan.assumptions = [`The writer left narration blank on slides ${recovered.join(", ")}. Check the draft narration taken from the slide or screen text.`, ...(plan.assumptions ?? [])];
+  }
   if (trace) trace.finalProblems = planProblems(plan, input.settings);
   return plan;
 }

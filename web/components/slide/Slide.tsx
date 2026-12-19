@@ -1,5 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Check, Zap } from "lucide-react";
+import { MotionBody } from "./Motion";
+import { motionFor, type Motion } from "@/lib/motion";
 import type { Card, SlideContent } from "@/lib/designs";
 import { DEFAULT_THEME, themeVars, type Theme } from "@/lib/theme";
 import type { ElementStyle } from "@/lib/element-style";
@@ -87,7 +89,8 @@ const Disc = ({ c, k, x, y, size, i, fill = RED }: { c: SlideContent; k: number;
 };
 
 export type SlideProps = {
-  content: SlideContent;
+  content: SlideContent & Motion;
+  beat?: number;
   reveal?: number; // how many cards are visible (default: all)
   showNote?: boolean; // default true
   page?: number;
@@ -96,11 +99,13 @@ export type SlideProps = {
   theme?: Theme;
 };
 
-export default function Slide({ content, reveal = Infinity, showNote = true, page = 1, className, theme = DEFAULT_THEME }: SlideProps) {
+export default function Slide({ content, beat, reveal = Infinity, showNote = true, page = 1, className, theme = DEFAULT_THEME }: SlideProps) {
   const cards = content.cards ?? [];
   let body: ReactNode;
   let footer = true;
-  switch (content.design) {
+  const kind = beat == null ? "classic" : motionFor(content);
+  if (beat != null && (kind === "map" || kind === "rewrite")) body = <MotionBody scene={content} beat={beat}/>;
+  else switch (content.design) {
     case "cover": body = <Cover c={content} theme={theme} />; footer = false; break;
     case "columns": body = <Columns c={content} cards={cards} reveal={reveal} />; break;
     case "steps": body = <Steps c={content} cards={cards} reveal={reveal} />; break;
@@ -110,25 +115,31 @@ export default function Slide({ content, reveal = Infinity, showNote = true, pag
     default: body = <Bullets c={content} />;
   }
   return (
-    <div style={{ containerType: "inline-size" }} className={className}>
+    <div data-motion={kind} style={{ containerType: "inline-size" }} className={className}>
       <div
         style={{ ["--u" as string]: "calc(100cqw / 960)", ...themeVars(theme), position: "relative", width: "100%", aspectRatio: "16 / 9", overflow: "hidden", background: content.background ?? "#fff" } as CSSProperties}
       >
         {body}
         {footer && <Footer page={page} theme={theme} />}
-        <Extras c={content} />
+        <Extras c={content} progress={kind === "guide" ? beat : undefined} />
       </div>
     </div>
   );
 }
 
 /** Text boxes, shapes and images the user added on top of the layout. They are always visible (cards reveal, these do not). */
-function Extras({ c }: { c: SlideContent }) {
+function Extras({ c, progress }: { c: SlideContent & Motion; progress?: number }) {
   return (
     <>
       {(c.extras ?? []).map((e) => {
         const key = `x.${e.id}`;
         const o = c.overrides?.[key];
+        // Only a confirmed mark moves. Blur masks and the screenshot stay together.
+        const pointer = progress == null ? {} : {
+          opacity: Math.min(1, progress * 3),
+          translate: `${U(((c.placement ?? 0) - 56) * (1-progress))} ${U(45 * (1-progress))}`,
+          scale: 1 - .13 * Math.sin(Math.PI * progress),
+        };
         if (e.type === "text") {
           return (
             <p key={e.id} data-path={key} {...el(c, key, { ...at(e.x, e.y, e.w), ...text(24, OPEN, BLACK, 400), whiteSpace: "pre-wrap", minHeight: U(24), minWidth: U(24) })}>
@@ -139,8 +150,9 @@ function Extras({ c }: { c: SlideContent }) {
         if (e.type === "mark") {
           // An arrow that points at the spot, a ring around it, or a blur over something private. Drawn on top of a screenshot.
           if (e.mark === "ring") {
-            const ring: CSSProperties = { ...at(e.x, e.y, e.w, e.h), border: `${U(4)} solid ${RED}`, borderRadius: U(14), boxShadow: `0 0 0 ${U(2)} rgba(255,255,255,.75)` };
-            return <div key={e.id} data-el={key} style={boxStyled(styled(ring, o), o)} />;
+            const pad = progress == null ? 0 : 6;
+            const ring: CSSProperties = { ...at(e.x-pad, e.y-pad, e.w+2*pad, e.h+2*pad), border: `${U(4)} solid ${RED}`, borderRadius: U(14), boxShadow: `0 0 0 ${U(2)} rgba(255,255,255,.75)` };
+            return <div key={e.id} data-el={key} style={{ ...boxStyled(styled(ring, o), o), ...pointer }} />;
           }
           if (e.mark === "blur") {
             const blur: CSSProperties = { ...at(e.x, e.y, e.w, e.h), backdropFilter: `blur(${U(14)})`, WebkitBackdropFilter: `blur(${U(14)})`, background: "rgba(255,255,255,.3)", borderRadius: U(6) };
@@ -153,7 +165,7 @@ function Extras({ c }: { c: SlideContent }) {
           // The height is set here because `styled` only does width.
           if (o?.h != null) placed.height = U(o.h);
           return (
-            <svg key={e.id} data-el={key} viewBox="0 0 100 100" style={placed} aria-hidden>
+            <svg key={e.id} data-el={key} viewBox="0 0 100 100" style={{ ...placed, ...pointer }} aria-hidden>
               <polygon points="8,8 66,24 48,42 92,86 86,92 42,48 24,66" style={{ fill: o?.fill ?? RED, stroke: "#fff", strokeWidth: 4, strokeLinejoin: "round" }} />
             </svg>
           );

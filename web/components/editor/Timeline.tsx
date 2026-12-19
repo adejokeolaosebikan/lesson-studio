@@ -2,6 +2,7 @@ import { useRef, useState, type PointerEvent } from "react";
 import { Minus, Plus, AudioLines, Film, Sparkles } from "lucide-react";
 import type { Chapter, Cut } from "@/lib/cut";
 import { tc } from "@/lib/timing";
+import { motionFor, treatments } from "@/lib/motion";
 import Slide from "../slide/Slide";
 
 export type Span = { from: number; to: number };
@@ -45,7 +46,7 @@ export default function Timeline({ chapters, cut, index, time, duration, seek, s
           {chapters.map((c, i) => <button key={i} className="clip" aria-label={`Scene ${i + 1} ${cut.sections[i].heading}`}
             disabled={locked} aria-pressed={i === index} style={{ left: pct(c.start), width: pct(c.end! - c.start) }}
             onClick={() => seek(c.start + Math.min(.5, (c.end! - c.start) / 2))}>
-            <Slide content={cut.sections[i]} page={i + 1} theme={cut.theme}/>
+            <Slide beat={Infinity} content={cut.sections[i]} page={i + 1} theme={cut.theme}/>
             <b>{i + 1} · {(c.end! - c.start).toFixed(1)}s</b>
           </button>)}
           {outro < duration && <div className="outro" style={{ left: pct(outro) }}>Closing card</div>}
@@ -73,7 +74,8 @@ export default function Timeline({ chapters, cut, index, time, duration, seek, s
             {area && <i style={{ left: pct(area.from), width: pct(area.to - area.from) }}/>}
           </div>
           <div className="fx">{cut.sections.map((s, i) => <span key={i} style={{ left: pct(chapters[i].start), width: pct(chapters[i].end! - chapters[i].start) }}>
-            {s.cue && s.cue !== "none" ? "◆ " + s.cue : "–"}</span>)}</div>
+            {[motionFor(s) !== "classic" && treatments[motionFor(s)], s.cue && s.cue !== "none" && s.cue,
+              s.beatSound && s.beatSound !== "none" && motionFor(s) !== "classic" && "↻ " + s.beatSound].filter(Boolean).join(" · ") || "–"}</span>)}</div>
           <div className="needle" style={{ left: pct(time) }}/>
         </div>
       </div>

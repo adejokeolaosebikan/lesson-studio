@@ -49,7 +49,12 @@ describe("describePrompt", () => {
 });
 
 describe("Claude knowledge and step order", () => {
-  it("always carries the Claude background, and says it never overrides the author's screens", () => {
+  it("keeps Claude workflows out of unrelated lessons", () => {
+    const prompt = planPrompt({ ...input, proposal: { title: "Library returns" }, idea: "Teach volunteers basic sorting skills." });
+    expect(prompt).not.toContain("Background on Claude");
+    expect(prompt).toContain('"treatment":"map"');
+  });
+  it("carries the Claude background for skill setup, and says it never overrides the author's screens", () => {
     expect(planPrompt(input)).toContain("Background on Claude");
     expect(planPrompt({ ...input, screens })).toContain("never use it to invent a button or menu name");
   });
