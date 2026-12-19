@@ -12,7 +12,7 @@ import { CLAUDE_KNOWLEDGE } from "@/lib/claude-knowledge";
 
 export type Proposal = { title: string; hook: string; objective: string; audience: string; angle: string };
 /** `shot` is a request for a screenshot, shown to the author in the editor (never in the video). */
-export type Section = SlideContent & { speaker?: string; narration: string; /** The person's own recording of this slide's voiceover, used instead of the AI voice. */ recording?: Recording; points: string[]; shot?: Shot; /** A word-for-word quote from the references that backs a teaching slide. Checked, then removed. */ source?: string; /** One sentence under a screenshot: what to do here and why. Turned into text on the slide. */ caption?: string; /** Which captured screen (1-based) this slide is built around. Used once, then turned into a picture on the slide. */ screen?: number };
+export type Section = SlideContent & import("../motion").Motion & { targetLabel?: string; speaker?: string; narration: string; /** The person's own recording of this slide's voiceover, used instead of the AI voice. */ recording?: Recording; points: string[]; shot?: Shot; /** A word-for-word quote from the references that backs a teaching slide. Checked, then removed. */ source?: string; /** One sentence under a screenshot: what to do here and why. Turned into text on the slide. */ caption?: string; /** Which captured screen (1-based) this slide is built around. Used once, then turned into a picture on the slide. */ screen?: number };
 export type Plan = {
   title: string;
   objective: string;
@@ -76,6 +76,7 @@ export function designRulesText(): string {
     lines.push(`  ${id} ${d.label}: heading max ${d.headingMaxWords} words${d.subtitleMaxWords ? `, subtitle max ${d.subtitleMaxWords} words` : ""}; ${d.describe}. Each card has ONLY: ${shown}. Leave every other card field out. Don't number the cards yourself.`);
   }
   lines.push(`- For those sections give: "design" (an id above), "heading", "subtitle" (if the design has one), "cards": [{"title", "body", "items": [...]}] using only the parts the design holds, 2 to its unit count, and "note" (only for a design with a tip). Use different designs across the lesson.`);
+  lines.push(`- In video lessons, use "cards" with "treatment":"map" for branches of a single topic. For a genuine revision, use two cards titled Before and After with the exact original and revised wording in their bodies and "treatment":"rewrite". Say the card titles in order when natural. Use "treatment":"classic" for unrelated comparisons. Never invent a source, a correction or a screenshot to trigger an animation.`);
   return lines.join("\n");
 }
 
@@ -114,6 +115,9 @@ As a guide, allow ${bookend} words each for the opening and closing, and about $
 
 export function planPrompt({ proposal: p, idea, settings: st, note, currentPlan, sources, screens, keepOrder }: PlanPromptInput): string {
   const n = slideCount(st.durationSec), total = targetWords(st, n);
+  // Keep product-specific examples out of unrelated lesson prompts.
+  const aboutClaude = /\b(?:Claude|Anthropic|SKILL\.md|MCP|(?:add|upload|install|run|create) (?:a |the )?skill)\b/i.test(
+    [idea, p.title, p.objective, sources, screens?.map(s => s.shows).join(" ")].join(" "));
   return `Write the outline and narration for a micro-lesson video.
 
 Lesson: ${p.title ?? ""}
@@ -121,18 +125,20 @@ Objective: ${p.objective ?? ""}
 Audience: ${p.audience ?? ""}
 Opening idea (adapt it to the sources): ${p.hook ?? ""}
 Original idea: ${idea}
-${CLAUDE_KNOWLEDGE}
+${aboutClaude ? CLAUDE_KNOWLEDGE : ""}
 ${referencesBlock(sources)}${teachingArc(!!sources?.trim(), screens?.length ?? 0)}${screens?.length ? screensRules(screens, !!keepOrder) : ""}${sources ? `\nBase the lesson on the references. List anything you had to assume in "assumptions".\n` : ""}${note ? `\nChanges the user asked for:\n${note}\n` : ""}${currentPlan && note ? `\nCurrent draft to revise:\n${JSON.stringify({ title: currentPlan.title, sections: currentPlan.sections.map(forAi) }).slice(0, 12000)}\n` : ""}
 Rules:
 - Exactly ${n} sections. Each section becomes one slide.
 - ${narrationBudget(total, n)}
 ${designRulesText()}
 - narration: only the words to speak on this slide.
-${screens?.length ? '- Screenshots: the author already captured the real screens (see above), so do NOT add "shot" to any slide.' : `- Screenshots: when the lesson teaches someone to do something in an app or website (go here, click this, switch that on), add "shot" to the slide where it happens: {"capture": "what the screen should show", "point": "the one thing to point at"}. When the lesson is a how-to in an app or website, put "shot" on EVERY slide between the hook and the recap that tells the viewer to do something on screen, so each step has a picture. Leave it out only of slides that are pure explanation with nothing to look at. At most one per slide, never on the hook or the recap. Describe the screen in plain words. NEVER name a page, menu, button, tab or setting unless the references name it: you cannot see the app, and an invented name sends the author hunting for something that doesn't exist. When the references don't name it, describe the step instead of the interface ("the screen where you add the skill", "the button that confirms it"). Keep "point" short and generic in the same way. For a skill, prefer the actual upload step, its description and a sample result. Copy the skill name, trigger words and purpose from the supplied file. Do not invent commands or capabilities.`}
+${screens?.length ? '- Screenshots: the author already captured the real screens (see above), so do NOT add "shot" to any slide.' : `- Screenshots: when the lesson teaches someone to do something in an app or website (go here, click this, switch that on), add "shot" to the slide where it happens: {"capture": "what the screen should show", "point": "the one thing to point at"}. When the lesson is a how-to in an app or website, put "shot" on EVERY slide between the hook and the recap that tells the viewer to do something on screen, so each step has a picture. Leave it out only of slides that are pure explanation with nothing to look at. At most one per slide, never on the hook or the recap. Describe the screen in plain words. NEVER name a page, menu, button, tab or setting unless the references name it: you cannot see the app, and an invented name sends the author hunting for something that doesn't exist. When the references don't name it, describe the step instead of the interface ("the screen with the selection", "the button that confirms it"). Keep "point" short and generic in the same way. ${aboutClaude ? "For a skill, prefer the actual upload step, its description and a sample result. Copy the skill name, trigger words and purpose from the supplied file." : "Leave shots out for offline tasks and explanations."} Do not invent commands or capabilities.`}
 
 ${spokenStyle}
 ${spokenFlow}
 
+Keep every slide about the author's topic. Use only the relevant fields for each design. For branches and before/after pairs, include the treatment specified above.
+Topic: ${p.title}. Goal: ${p.objective}.
 Reply with only JSON:
 {"title": "...", "objective": "...", "assumptions": ["..."], ${screens?.length ? '"order_why": "only if you changed the order of the screens: one plain sentence on why", ' : ""}"sections": [{"design": "cover", "heading": "...", "points": ["..."], "narration": "..."}, {"design": "...", "heading": "...", "subtitle": "...", "cards": [{"title": "...", "body": "...", "items": ["..."]}], "note": "...", "narration": "...", ${sources?.trim() ? '"source": "a word-for-word quote from the references", ' : ""}${screens?.length ? '"screen": 1, "caption": "...", ' : ""}"shot": {"capture": "...", "point": "..."}}]}`;
 }
@@ -146,6 +152,7 @@ export function normalizeSection(s: Record<string, unknown>): Section {
   const design = String(s.design ?? "");
   const known = design === "cover" || (DESIGN_IDS as string[]).includes(design);
   const base = {
+    ...(s.treatment === "map" || s.treatment === "rewrite" || s.treatment === "classic" ? { treatment: s.treatment as "map" | "rewrite" | "classic" } : {}),
     ...(typeof s.speaker === "string" && VOICES.some(v => v.id === s.speaker) ? { speaker: s.speaker } : {}),
     heading: String(s.heading ?? ""),
     points: (Array.isArray(s.points) ? (s.points as unknown[]) : []).map(String).slice(0, 5),
@@ -160,7 +167,7 @@ export function normalizeSection(s: Record<string, unknown>): Section {
   const caption = typeof s.caption === "string" && s.caption.trim() ? s.caption.replace(/\s+/g, " ").trim().slice(0, 160) : undefined;
   const screen = typeof s.screen === "number" && Number.isInteger(s.screen) && s.screen >= 1 && s.screen <= MAX_SCREENS ? s.screen : undefined;
   const recording = normalizeRecording(s.recording);
-  const styled = { ...(recording ? { recording } : {}), ...(overrides ? { overrides } : {}), ...(background ? { background } : {}), ...(extras ? { extras } : {}), ...(shot ? { shot } : {}), ...(screen ? { screen } : {}), ...(caption ? { caption } : {}), ...(source ? { source } : {}) };
+  const styled = { ...(typeof s.targetLabel === "string" && extras?.some(e => e.mark === "arrow") ? { targetLabel: s.targetLabel.slice(0,100) } : {}), ...(recording ? { recording } : {}), ...(overrides ? { overrides } : {}), ...(background ? { background } : {}), ...(extras ? { extras } : {}), ...(shot ? { shot } : {}), ...(screen ? { screen } : {}), ...(caption ? { caption } : {}), ...(source ? { source } : {}) };
   if (!known) return { ...base, ...styled, design: "bullets" };
   return { ...base, ...styled, design: design as Section["design"], subtitle: String(s.subtitle ?? ""), cards, note: String(s.note ?? "") };
 }

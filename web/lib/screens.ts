@@ -114,7 +114,7 @@ export function attachScreens<S extends SectionLike>(sections: S[], screens: Scr
     const picture: Extra = { ...base, w, h, x: Math.round((960 - w) / 2), y: Math.round(area.top + (area.height - h) / 2) };
     const arrow = sc.box ? newExtra("mark", [...taken, picture.id], undefined, "rect", "arrow") : null;
     const text: Extra | null = words ? { ...newExtra("text", [...taken, picture.id, ...(arrow ? [arrow.id] : [])]), x: 64, y: captionTop, w: 832, h: captionHeight, text: words } : null;
-    let next = { ...rest, design: "bullets", points: [] as string[], extras: [...(rest.extras ?? []), picture, ...(arrow ? [arrow] : []), ...(text ? [text] : [])] };
+    let next = { ...rest, ...(sc.click && arrow ? { targetLabel: sc.click } : {}), design: "bullets", points: [] as string[], extras: [...(rest.extras ?? []), picture, ...(arrow ? [arrow] : []), ...(text ? [text] : [])] };
     if (arrow && sc.box) next = placeOnTarget(next, picture.id, arrow.id, sc.box, sc.w / sc.h, false, area);
     return next;
   });

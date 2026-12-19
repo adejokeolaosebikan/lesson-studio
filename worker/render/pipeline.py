@@ -10,6 +10,7 @@ from collections.abc import Callable
 from . import own_voice, tracks
 from .config import DEFAULT_VOICE, LEAD, OUTRO, PAUSE, PRE, SPEED_RATES, VOICE_IDS
 from .shots import take_shots
+from .motion import schedule
 from .states import build_states
 from .timeline import build_timeline, srt
 from .video import draw_video, mix_audio
@@ -131,8 +132,14 @@ def make_video(
         timings = [[{**word, "t": word["t"] / tempo, "d": word["d"] / tempo} for word in slide] for slide in timings]
     tl = build_timeline(entries, durations, timings)
 
-    for section, slide in zip(sections, tl.slides, strict=True):
-        for field in ("push", "shake", "ease"):
+    sounds = []
+    for i, (section, slide) in enumerate(zip(sections, tl.slides, strict=True)):
+        slide.animation = schedule(section, slide, [states[j] for j in entries[i].states], timings[i], durations[i], i in estimated)
+        if section.get("cue") in ("click", "chime"):
+            sounds.append((slide.start + .15, section["cue"]))
+        if section.get("beatSound") in ("click", "chime"):
+            sounds.extend((t + d * .75, section["beatSound"]) for t, d in zip(slide.animation.starts, slide.animation.durations))
+        for field in ("push", "shake", "ease", "focusX", "focusY"):
             if field in section:
                 setattr(slide, field, section[field])
 
@@ -146,8 +153,7 @@ def make_video(
     out = os.path.join(out_dir, "lesson.mp4")
     mix_audio(video_only, recordings, tl.voice_starts, tl.total, out_dir, out, tempo, music,
               settings.get("musicLevel", 8) / 100,
-              [(slide.start + 0.15, s["cue"]) for s, slide in zip(sections, tl.slides)
-               if s.get("cue") in ("click", "chime")])
+              sounds)
     report("audio", 1.0, "Finished")
     mark("audio")
 
@@ -164,7 +170,9 @@ def make_video(
             start = min(end, max(slide.voice_start + word["t"], slide.voice_start))
             stop = min(end, start + word["d"])
             words.append(dict(start=round(start, 3), end=round(stop, 3), text=word["w"]))
-        chapters.append(dict(start=round(slide.start, 3), end=round(slide.end, 3), voice=voices[i],
+        motion = slide.animation
+        chapters.append(dict(animation=dict(kind=motion.kind, starts=motion.starts, durations=motion.durations,
+                                            reason=motion.reason), start=round(slide.start, 3), end=round(slide.end, 3), voice=voices[i],
                              speech=round(slide.voice_start, 3), stop=round(end, 3),
                              peaks=tracks.peaks(recordings[i]), words=words, estimated=i in estimated))
     clean_up(out_dir)

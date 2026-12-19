@@ -96,6 +96,9 @@ class Picture:
     def __init__(self, paths: list[str], times: list[float], start: float, end: float, camera_dir: int) -> None:
         self.paths, self.times, self.start, self.end, self.dir = paths, times, start, end, camera_dir
         self.push, self.shake, self.easing = ZOOM, 0, "smooth"
+        self.animation = None
+        self.focusX = self.focusY = None
+        self._pose = None
         self._imgs: dict[int, CameraSource] = {}
 
     def _img(self, k: int) -> CameraSource:
@@ -105,9 +108,15 @@ class Picture:
 
     def release(self) -> None:
         self._imgs.clear()
+        self._pose = None
 
     def frame(self, t: float, size: tuple[int, int]) -> Image.Image:
         """The slide at time t: its current picture, fading in over the previous one, with the camera move."""
+        path = self.animation.pose(t) if self.animation else None
+        if path:
+            if self._pose is None or self._pose[0] != path:
+                self._pose = (path, CameraSource(path))
+            return self._camera(self._pose[1], t, size)
         k = max(i for i, s in enumerate(self.times) if s <= t) if t >= self.times[0] else 0
         base = self._camera(self._img(k), t, size)
         if k > 0 and t - self.times[k] < REVEAL:
@@ -124,7 +133,13 @@ class Picture:
         # Keep the excursion inside the overscan even at the first frame.
         cx += sw * self.shake * 0.2 * math.sin(t * 17)
         cy = img.height / 2 + sh * self.shake * 0.3 * math.sin(t * 23)
-        box = (cx - sw / 2, cy - sh / 2, cx + sw / 2, cy + sh / 2)
+        if self.focusX is not None:
+            cx = sw / 2 + (img.width - sw) * self.focusX / 100 + sw * self.shake * .2 * math.sin(t * 17)
+        if self.focusY is not None:
+            cy += (img.height - sh) * (self.focusY / 100 - .5)
+        x = min(img.width - sw, max(0, cx - sw / 2))
+        y = min(img.height - sh, max(0, cy - sh / 2))
+        box = (x, y, min(img.width, x + sw), min(img.height, y + sh))
         return img.resize(size, box)
 
 
@@ -178,6 +193,7 @@ def _pictures(job: Job) -> list[Picture]:
         for n, s in enumerate(job.tl.slides)
     ]
     for picture, slide in zip(pics, job.tl.slides):
+        picture.animation, picture.focusX, picture.focusY = slide.animation, slide.focusX, slide.focusY
         picture.push, picture.shake, picture.easing = slide.push / 100, slide.shake / 100, slide.ease
     pics.append(Picture([job.shot_paths[job.outro_state]], [job.tl.outro_start], job.tl.outro_start, job.tl.total, 0))
     return pics

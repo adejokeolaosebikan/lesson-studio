@@ -1,16 +1,18 @@
 import { useRef, useState } from "react";
-import type { Cut, Scene } from "@/lib/cut";
+import type { Chapter, Cut, Scene } from "@/lib/cut";
 import { DEFAULT_THEME } from "@/lib/theme";
 import { VOICES } from "@/lib/voices";
 import { SPEEDS } from "@/lib/timing";
 import { imageExtra, MAX_EXTRAS, type Extra } from "@/lib/extras";
 import { usePictureUpload } from "../usePictureUpload";
+import { movePicture, motionFor, treatments, type Treatment } from "@/lib/motion";
 import { Slider } from "./VoicePanel";
 
 export const tabs = ["Voice", "Tweaks", "Mix", "Theme", "Media"] as const;
 export type Tab = typeof tabs[number];
 
 type Props = {
+  last?: Chapter["animation"];
   lesson: string; tab: Tab; cut: Cut; scene: Scene; patch: (fields: Partial<Scene>) => void;
   update: (cut: Cut) => void; lock: (v: boolean) => void;
 };
@@ -39,7 +41,7 @@ function Pictures({ lesson, scene, patch, lock }: Props) {
     }}/>
     {error && <p role="alert">{error}</p>}
     {extras.filter(e => e.type === "image").map((pic, i) => {
-      const set = (next: Partial<Extra>) => patch({ extras: extras.map(e => e === pic ? { ...pic, ...next } : e) });
+      const set = (next: Partial<Extra>) => patch({ extras: movePicture(extras, pic.id, next) });
       return <div key={pic.id} className="stack">
         <label>Picture {i + 1} description<input value={pic.alt ?? ""} maxLength={200} onChange={e => set({ alt: e.target.value })}/></label>
         <Slider label="Left" min={-200} max={960} step={1} value={pic.x} suffix="" change={x => set({ x })}/>
@@ -80,10 +82,28 @@ export default function Inspector(props: Props) {
     {settings.music && <Slider label="Music" value={settings.musicLevel ?? 8} min={0} max={20} step={1} suffix="%" change={musicLevel => mix({ musicLevel })}/>}
     <p>Music ducks under speech. Play the exported version to check the mix.</p>
   </div>;
-  const movement = { push: scene.push ?? 3.5, shake: scene.shake ?? 0, ease: scene.ease ?? "smooth" };
+  const movement = { focusX: scene.focusX, focusY: scene.focusY, push: scene.push ?? 3.5, shake: scene.shake ?? 0, ease: scene.ease ?? "smooth" };
   return <div className="stack">
     <label>Scene title<input value={scene.heading} maxLength={500} onChange={e => patch({ heading: e.target.value })}/></label>
-    <strong>Movement</strong>
+    <strong>Animation</strong>
+    {props.last?.reason && <p>Last export · {props.last.reason}</p>}
+    <label>Scene style<select value={scene.treatment ?? "auto"} onChange={e => patch({ treatment: e.target.value as Treatment })}>
+      {Object.entries(treatments).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+    </select></label>
+    <p>{treatments[motionFor(scene)]} · {motionFor(scene) === "classic"
+      ? "Use plain cards for branches, two versions for a rewrite, or one marked screenshot for a pointer."
+      : "Scrub the draft to preview. Export checks fit and speech timing."}</p>
+    {motionFor(scene) !== "classic" && <>
+      <Slider label="Travel" value={scene.travel ?? .6} min={.3} max={1.2} step={.05} suffix="s" change={travel => patch({ travel })}/>
+      <Slider label="Cue offset" value={scene.offset ?? 0} min={-.6} max={.6} step={.05} suffix="s" change={offset => patch({ offset })}/>
+      <Slider label={motionFor(scene) === "guide" ? "Pointer entry" : "Row position"} value={scene.placement ?? 0} min={-30} max={30} step={1} suffix=" pt" change={placement => patch({ placement })}/>
+      <label>On each reveal<select value={scene.beatSound ?? "none"} onChange={e => patch({ beatSound: e.target.value as Scene["beatSound"] })}>
+        <option value="none">None</option><option value="click">Click</option><option value="chime">Chime</option>
+      </select></label>
+    </>}
+    <strong>Camera</strong>
+    {(["focusX","focusY"] as const).map(k => <Slider key={k} label={k === "focusX" ? "Focus across" : "Focus down"}
+      value={scene[k] ?? 50} min={0} max={100} step={1} suffix="%" change={v => patch({ [k]: v })}/>)}
     <label>Easing<select value={movement.ease} onChange={e => patch({ ease: e.target.value as Scene["ease"] })}>
       <option value="smooth">Smooth</option><option value="linear">Linear</option>
     </select></label>

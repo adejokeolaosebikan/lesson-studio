@@ -122,3 +122,13 @@ To get feedback, open **Share draft** on one unapproved video. Enter an existing
 **New → Add a skill or file** accepts a local Skill Swap skill-detail JSON response containing the skill and its versions. Studio reads the current approved, unwithdrawn version’s name, description and instructions. Only a single untrimmed Skill Swap reference carries its release identifiers into the handoff. These identifiers come from the selected file. Studio does not authenticate the export or check for later revocations.
 
 Download the how-to guide from **Slides → Export**. After approving a render of the current script, **Published → Download lesson package** saves a ZIP with the guide, MP4 and a JSON manifest containing the video SHA-256 and available source identifiers. This is a local transfer file. No Skill Swap account is connected and no remote publication occurs.
+
+### Narration-driven animation
+
+Generate a lesson normally, then open **Review → Edit video → Tweaks**. Automatic uses a branch diagram for plain cards, highlights changed words for a pair of cards titled Before and After, and animates a single arrow or ring on a marked screenshot. The writer can suggest the layout. For walkthroughs, capture the relevant tab or add a screenshot in the existing workflow, then confirm the target. The worker never operates your live account.
+
+- Switch **Scene style** to **Original slide** to retain the standard reveals. Custom styling, unsuitable layouts and missing targets also use the original. A named control with missing or ambiguous word timing keeps its static mark.
+- Adjust travel time, cue offset, row position or pointer entry, easing, camera focus and sounds. The draft preview uses the original soundtrack and last known timings. Export a new version to hear changes, regenerate cues and check captions. The previous video remains available.
+- Check the narration and the correctness of each target. A geometrically valid marker can still identify the wrong button. The editor reports when the last export fell back or used even timing.
+
+See [the motion corpus](docs/research/motion-corpus.md) for reproducible examples, checks and limits.

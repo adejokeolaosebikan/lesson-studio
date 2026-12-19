@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 from .config import FADE, LEAD, OUTRO, PAUSE, PRE
 from .states import Entry
+from .motion import Animation
 
 
 def norm(w: str) -> str:
@@ -64,6 +65,9 @@ class SlideTiming:
     push: float = 3.5
     shake: float = 0
     ease: str = "smooth"
+    focusX: float | None = None
+    focusY: float | None = None
+    animation: Animation | None = None
 
 
 @dataclass

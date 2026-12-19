@@ -5,7 +5,10 @@ import { DEFAULT_THEME, type Theme } from "./theme";
 import { VOICES } from "./voices";
 import { normalizeExtras, type Extra } from "./extras";
 
+import { treatments } from "./motion";
+
 export type Chapter = {
+  animation?: { kind: string; reason?: string; starts: number[]; durations: number[] };
   start: number; voice: string; end?: number; speech?: number; stop?: number;
   peaks?: number[]; estimated?: boolean;
   words?: { start: number; end: number; text: string }[];
@@ -67,6 +70,12 @@ export function validScene(scene: Scene, owns: (recording: Recording) => boolean
   if (!scene || typeof scene.narration !== "string" || !/[\p{L}\p{N}]/u.test(scene.narration) ||
     scene.narration.length > 5000 || (scene.speaker !== undefined && !known(scene.speaker))) return false;
   if ([scene.pitch, scene.gain, scene.pace, scene.push, scene.shake, scene.denoise, scene.ease, scene.cue].some(value => value === null)) return false;
+  if ((scene.treatment !== undefined && (typeof scene.treatment !== "string" || !Object.hasOwn(treatments, scene.treatment))) ||
+      (scene.beatSound !== undefined && !["none", "click", "chime"].includes(scene.beatSound)) ||
+      (scene.travel !== undefined && !between(scene.travel, .3, 1.2)) ||
+      (scene.offset !== undefined && !between(scene.offset, -.6, .6)) ||
+      [scene.focusX, scene.focusY].some(v => v !== undefined && !between(v, 0, 100)) ||
+      (scene.placement !== undefined && !between(scene.placement, -30, 30))) return false;
   if (scene.tones !== undefined) {
     if (!Array.isArray(scene.tones) || scene.tones.length > 100) return false;
     const words = count(scene.narration);
@@ -96,9 +105,11 @@ export function buildCut(source: Cut, input: Cut, owns: (r: Recording) => boolea
   for (const [i, scene] of input.sections.entries()) {
     if (!validScene(scene, owns) || typeof scene.heading !== "string" || scene.heading.length > 500) return null;
     const { narration, speaker, heading, pace, gain, pitch, denoise, push, shake, ease, cue } = scene;
+    const { treatment, travel, offset, focusX, focusY, placement, beatSound } = scene;
     const extras = normalizeExtras(scene.extras);
     if (extras?.some((e: Extra) => e.type === "image" && (!e.src || (!source.sections[i].extras?.some(x => x.src === e.src) && !ownsImage(e.src))))) return null;
     sections.push({ ...source.sections[i], heading, extras, narration: narration.trim(), speaker, pace, gain, pitch, denoise,
+      treatment, travel, offset, focusX, focusY, placement, beatSound,
       push, shake, ease, cue, tones: scene.tones?.map(({ first, end, pitch, gain }) => ({ first, end, pitch, gain })),
       recording: normalizeRecording(scene.recording), reference: normalizeRecording(scene.reference) });
   }

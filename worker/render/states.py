@@ -38,6 +38,10 @@ class State:
     page: int
     theme: dict | None = None  # the lesson's slide template (colours, fonts, logo); None = the built-in look
 
+    kind: str = "classic"
+    reason: str = ""
+    poses: list[str] = field(default_factory=list)
+
     def request(self) -> dict:
         """What the web page's window.__renderSlide expects."""
         req: dict = {"content": self.content, "showNote": self.show_note, "page": self.page}

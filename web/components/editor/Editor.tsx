@@ -1,12 +1,13 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowLeft, ChevronLeft, ChevronRight, Pause, Play, Redo2, Undo2, SkipBack, SkipForward } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { saveCut, exportCut } from "@/app/editor/actions";
 import { passage, type Chapter, type Cut, type Scene } from "@/lib/cut";
 import { slideTimecodes, tc } from "@/lib/timing";
+import { draftBeat } from "@/lib/motion";
 import Slide from "../slide/Slide";
 import { useUnsavedWarning } from "../useAutosave";
 import Timeline, { type Span } from "./Timeline";
@@ -52,6 +53,18 @@ export default function Editor({ lesson, video, initial, source, revision, chapt
   const chapter = tracks[index];
   const selection = range ? passage(scene.narration, chapter, range.from, range.to) ?? undefined : undefined;
   const pause = () => player.current?.pause();
+  // The original supplies the audio clock. Video timeupdate events alone are too
+  // infrequent for a smooth preview of a half-second animation.
+  useEffect(() => {
+    if (!playing || !showDraft) return;
+    let request: number;
+    const frame = () => {
+      if (player.current) setTime(player.current.currentTime);
+      request = requestAnimationFrame(frame);
+    };
+    request = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(request);
+  }, [playing, showDraft]);
   const frozen = locked || pending || !!selection;
 
   function seek(t: number) {
@@ -108,7 +121,6 @@ export default function Editor({ lesson, video, initial, source, revision, chapt
     if (!el) return;
     if (!el.paused) return pause();
     document.querySelectorAll("audio").forEach(audio => audio.pause());
-    setShowDraft(false);
     void el.play().catch(() => notify("Can’t play this video. Return to Review and retry."));
   }
   const next = index < tracks.length - 1;
@@ -142,15 +154,15 @@ export default function Editor({ lesson, video, initial, source, revision, chapt
             onLoadedMetadata={e => setLength(e.currentTarget.duration)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
             onTimeUpdate={e => { if (!locked && !range) setTime(e.currentTarget.currentTime); }}
             onError={() => notify("Source video unavailable. Return to Review.")}/>
-          {showDraft && <div className="canvas"><div style={{transform: `translate(${.2*shake*Math.sin(time*17)}%,${.3*shake*Math.sin(time*23)}%) scale(${1+((scene.push ?? 3.5)*motion+shake)/100})`}}>
-            <Slide content={scene} page={index+1} theme={cut.theme}/></div></div>}
+          {showDraft && !closing && <div className="canvas"><div style={{transformOrigin: `${scene.focusX ?? 50}% ${scene.focusY ?? 50}%`, transform: `translate(${.2*shake*Math.sin(time*17)}%,${.3*shake*Math.sin(time*23)}%) scale(${1+((scene.push ?? 3.5)*motion+shake)/100})`}}>
+            <Slide beat={draftBeat(scene, chapter, time, original[index])} content={scene} page={index+1} theme={cut.theme}/></div></div>}
         </div>
         <div className="transport">
           <button aria-label="Previous scene" disabled={frozen || !index} onClick={() => go(index-1)}><SkipBack size={15}/></button>
-          <button aria-label={playing ? "Pause" : "Play original"} disabled={frozen} onClick={play}>{playing ? <Pause size={18}/> : <Play size={18}/>}</button>
+          <button aria-label={playing ? "Pause" : showDraft ? "Play draft with original sound" : "Play original"} disabled={frozen} onClick={play}>{playing ? <Pause size={18}/> : <Play size={18}/>}</button>
           <button aria-label="Next scene" disabled={frozen || !next} onClick={() => go(index+1)}><SkipForward size={15}/></button>
           <span>{tc(time)} / {tc(duration)}</span>
-          <small className="monitor-label">{showDraft ? "Draft slide" : closing ? "Closing card" : "Original video"}</small>
+          <small className="monitor-label">{closing ? "Closing card" : showDraft ? "Draft · original audio" : "Original video"}</small>
           <button className="mode" disabled={frozen} onClick={() => { pause(); setShowDraft(!showDraft); }}>{showDraft ? "Show original" : "Show draft slide"}</button>
         </div>
         <Timeline {...{ chapters: tracks, cut, index, time, duration, seek, select, range, locked: frozen }}/>
@@ -172,7 +184,7 @@ export default function Editor({ lesson, video, initial, source, revision, chapt
                 onClick={() => select(index, { from: w.start, to: w.end })}>{w.text}</button>)}
             </div>}
             <VoicePanel key={range?.from ?? "full"} {...{ lesson, video, scene, patch, lock, pause, selection, settings: cut.settings }} clear={() => setRange(undefined)}/>
-          </> : <Inspector {...{ lesson, cut, scene, tab, patch, lock, update }}/>}
+          </> : <Inspector last={chapter.animation} {...{ lesson, cut, scene, tab, patch, lock, update }}/>}
           <button disabled={frozen} onClick={() => update({ ...cut, sections: cut.sections.map((s,i) => i === index ? original[i] : s) })}>Reset scene</button>
           <button disabled={frozen} onClick={() => update(source)}>Reset all changes</button>
         </fieldset>
