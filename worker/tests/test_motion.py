@@ -162,3 +162,43 @@ def test_walkthrough_keeps_one_state_for_a_reframed_card_scene():
         {"design":"cards", "cards":[{},{}], "treatment":"walkthrough"}], "Lesson")
     assert entries[1].states == [1]
     assert states[outro].content["walkthroughEnd"]
+
+
+def test_walkthrough_trace_tracks_speech_and_respects_the_closing_card():
+    from PIL import Image
+    from render.config import W, H, PAUSE
+    from render.video import render_frame, CAPTION_BAND
+
+    stage = (13, 21, 32)
+    white = Image.new("RGB", (W, H), "white")
+    shot = SimpleNamespace(start=0, animation=SimpleNamespace(kind="walkthrough"),
+                           frame=lambda t, size: Image.new("RGB", size, stage))
+    outro = SimpleNamespace(start=6, animation=None, frame=shot.frame)
+    slide = SimpleNamespace(voice_start=1, end=5 + PAUSE, waveform=[4] * 8)
+    timeline = SimpleNamespace(total=10, slides=[slide], captions=[], walkthrough_end=True)
+
+    for height, painter in [(H, None), (H - CAPTION_BAND, object())]:
+        def draw(t):
+            return render_frame(t, [shot, outro], timeline, painter, white)
+        mid = (W // 2, round(height * .951))
+        assert draw(4).getpixel(mid) == (105, 243, 206)  # played
+        assert draw(2).getpixel(mid) == (58, 86, 99)  # seek backward
+        assert draw(3).getpixel(mid) == (255, 255, 255)  # playhead
+        assert draw(7).getpixel(mid) == stage
+        assert draw(7).getpixel((1, H - 1)) == stage
+    timeline.walkthrough_end = False
+    assert draw(7).getpixel((1, H - 1)) == (255, 255, 255)
+
+
+def test_walkthrough_fills_blank_cues_without_overlapping_explicit_ones():
+    section = {"travel": 1.2, "treatment": "walkthrough"}
+    state = State(section, None, True, 2, kind="walkthrough", anchors=["", "Press", "", "Done"],
+                  steps=[["brief"], ["press"], ["working"], ["done"]])
+    words = [{"w": "Press", "t": 2.}, {"w": "Done", "t": 3.}]
+    for offset in [-.6, 0, .6]:
+        animation = schedule({**section, "offset": offset}, SimpleNamespace(start=2, voice_start=2.35),
+                             [state], words, 5, False)
+        assert animation.starts[0] >= 2
+        assert all(t+d <= u+.0001 for t, d, u in zip(animation.starts, animation.durations,
+                                                       animation.starts[1:]+[7.35]))
+        assert animation.pose(animation.starts[2]+.25) == "working"
