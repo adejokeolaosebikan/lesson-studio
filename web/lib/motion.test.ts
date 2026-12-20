@@ -72,3 +72,16 @@ it("retries an exported fallback when its layout or narration changes", () => {
   expect(draftBeat(pair, chapter, 5, original)).toBe(2);
   expect(draftBeat({...pair, narration:"Compare the edits."}, chapter, 5, pair)).toBe(2);
 });
+
+it("keeps a short answer hidden until its measured onset when scrubbing or adjusting travel", () => {
+  const scene: Scene = { ...pair, treatment:"recall", narration:"True? No.",
+    cards:[{title:"Question",body:"True?"},{title:"Answer",body:"No."}] };
+  const chapter = { voice:"af_heart", start:0, speech:.4, stop:3.4, end:4,
+    words:[{text:"True?",start:.5,end:1},{text:"No.",start:3.2,end:3.4}],
+    animation:{kind:"recall",starts:[.316,3.2],durations:[.2,.2]} };
+  expect(draftBeat(scene, chapter, 3.1, scene)).toBe(1);
+  expect(draftBeat(scene, chapter, 3.3, scene)).toBeCloseTo(1.5);
+  expect(draftBeat(scene, { ...chapter, words:undefined }, 3.1, scene)).toBe(1);
+  expect(draftBeat({ ...scene, travel:1 }, chapter, 3.1, scene)).toBe(1);
+  expect(draftBeat({ ...scene, offset:-.2 }, chapter, 3.1, scene)).toBeCloseTo(1.5);
+});
