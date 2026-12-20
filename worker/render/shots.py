@@ -78,6 +78,8 @@ def take_shots(
     # A single bad pose disqualifies the entire scene.
     failed = {s.page: s.reason for s in states if s.reason}
     for state in states:
+        if state.content.get("treatment") == "table" and (state.page in failed or state.kind != "table"):
+            raise RuntimeError(f"Slide {state.page} cannot show the complete table. Check its headers, row labels and values.")
         if state.page in failed:
             state.kind, state.reason = "classic", failed[state.page]
     return paths

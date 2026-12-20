@@ -224,3 +224,19 @@ it("rolls back suggestion, history and plan on a failed version insert", () => {
   expect(author.entry("comment", id, comment)?.status).toBe("applied");
   db.close();
 });
+
+it("checks displayed table cells against the saved evidence before spending a render", async () => {
+  const {db, author, id} = setup();
+  const table = {
+    design:"cards" as const, treatment:"table" as const, heading:"Capacity", points:[], subtitle:"room | seats",
+    narration:"A has 30 seats. B has 50.", cards:[{title:"A",body:"50"},{title:"B",body:"30"}],
+  };
+  const edited = {...plan, sections:[plan.sections[0], table]};
+  author.updateLesson(id, {plan:edited, stage:"video", idea:{sources:"room,seats\nA,30\nB,50"}});
+  expect(author.queue(id,0)).toContain("exact row labels");
+  expect(await fetchVideoJob(author,id)).toBeNull();
+  table.cards = [{title:"A",body:"30"},{title:"B",body:"50"}];
+  author.updateLesson(id, {plan:edited});
+  expect(author.queue(id,0)).toBeNull();
+  db.close();
+});

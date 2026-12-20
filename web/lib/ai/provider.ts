@@ -1,3 +1,4 @@
+import { bindTables, visualProblems } from "../evidence";
 import { isDirectZaiEndpoint, zaiPlanNotice } from "./zai-plan";
 import { completeScreenPlan, screenProblems } from "./screen-plan";
 import { anthropicProvider } from "@/lib/ai/anthropic";
@@ -195,22 +196,29 @@ export async function writePlan(ai: AIProvider, input: PlanPromptInput, trace?: 
   const ask = (p: string) => { if (trace) trace.calls++; return ai.json({ kind: "plan", title, screens: input.screens, settings: input.settings, prompt: p }); };
 
   const raw = await ask(prompt);
-  let plan = normalizePlan(raw, title);
+  const compile = (value: unknown) => {
+    const draft = normalizePlan(value, title);
+    if (draft && input.sources && !input.currentPlan && !input.screens?.length)
+      bindTables(draft.sections, input.sources);
+    return draft;
+  };
+  let plan = compile(raw);
   const screens = input.screens ?? [];
   const checkScreens = (candidate: Plan) => screenProblems(candidate.sections, screens.length, input.keepOrder);
   // Give invented or spliced citations the same bounded repair as malformed
   // layouts. Never trade a valid layout for a better quote. Missing citations
   // still surface in review even when the writer cannot provide one.
   const badQuotes = (candidate: Plan) => candidate.sections.flatMap((s, i) =>
-    input.sources && s.source && !s.screen && i > 0 && i < candidate.sections.length - 1 &&
+    input.sources && s.source && s.treatment !== "table" && !s.screen && i > 0 && i < candidate.sections.length - 1 &&
       !quoteFound(s.source, input.sources)
       ? [`Slide ${i+1} combines or invents source text. Use one exact continuous quote and narrow the explanation to what it supports.`] : []);
-  const score = (candidate: Plan) => planScore(candidate, input.settings) + checkScreens(candidate).length * MAX_SLIDES;
-  const problems = plan ? [...checkScreens(plan), ...planProblems(plan, input.settings), ...badQuotes(plan)] : ["Your answer was not the lesson JSON in the expected shape."];
+  const visual = (p: Plan) => input.sources && !screens.length ? visualProblems(p.sections,input.sources) : [];
+  const score = (candidate: Plan) => planScore(candidate, input.settings) + visual(candidate).length + checkScreens(candidate).length * MAX_SLIDES;
+  const problems = plan ? [...checkScreens(plan), ...planProblems(plan, input.settings), ...badQuotes(plan), ...visual(plan)] : ["Your answer was not the lesson JSON in the expected shape."];
   if (trace) trace.firstProblems = problems;
   if (problems.length) {
     if (trace) trace.repaired = true;
-    const fixed = normalizePlan(await ask(repairPrompt(prompt, raw, problems)), title);
+    const fixed = compile(await ask(repairPrompt(prompt, raw, problems)));
     if (fixed) {
       const betterEvidence = plan && input.sources && badQuotes(plan).length > 0 &&
         checkGrounding(fixed.sections, input.sources).notes.length < checkGrounding(plan.sections, input.sources).notes.length;
