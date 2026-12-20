@@ -92,3 +92,20 @@ def test_slide_voice_override_rerecords_only_that_slide(tmp_path, monkeypatch):
     voice.speak_all(["one", "two"], "af_heart", 0.9, paths)
     voice.speak_all(["one", "two"], ["af_heart", "bf_emma"], 0.9, paths)
     assert seen == [("one", "af_heart"), ("two", "af_heart"), ("two", "bf_emma")]
+
+
+@pytest.mark.skipif(not (model.directory() / model.MODEL).exists(), reason="local model unavailable")
+def test_number_preserves_context_and_question_timing(tmp_path):
+    tokenizer = voice.narrator().tokenizer
+    phrase = "We record the results. The record is ready."
+    parts = voice.pronunciations(tokenizer, (phrase + " Why? Read 12,000.").split(), "en-us")
+    assert parts[:8] == tokenizer.phonemize(phrase).split()
+    assert parts[1] != parts[5] and " " in parts[-1]
+    text = "Is that the last record? There are 12,000 in this batch."
+    path = tmp_path / "question.wav"
+    words = voice.record(text, "af_heart", .9, path)
+    assert [w["w"] for w in words] == text.split()
+    with wave.open(str(path)) as wav:
+        duration = wav.getnframes() / wav.getframerate()
+    assert words[-1]["t"] + words[-1]["d"] <= duration + .001
+    assert all(a["t"] + a["d"] <= b["t"] + 1e-6 for a, b in zip(words, words[1:]))

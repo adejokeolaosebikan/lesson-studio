@@ -37,3 +37,54 @@ def test_named_control_needs_a_unique_real_timestamp():
         a = animate(["Save"], line, guide=True, estimated=estimated)
         assert a.kind == "classic" and a.reason and not a.paths
     assert animate(["Save"], "Click Save.", guide=True).kind == "guide"
+
+
+def test_recall_holds_the_answer_until_the_spoken_response():
+    section = {"cards": [{"title": "Question"}, {"title": "Answer"}]}
+    states = [State(section, i, False, 2, kind="recall", poses=[str(i)]) for i in range(3)]
+    slide = SimpleNamespace(start=1, voice_start=1.5)
+    words = [{"w": "Which?", "t": .1}, {"w": "Blue.", "t": 3.7}]
+    a = schedule(section, slide, states, words, 6, False)
+    assert a.starts[1] == 5.2
+    assert a.pose(5.19) == "1"
+    for line, estimated in [(words, True), (words[:1], False), (words * 2, False)]:
+        fallback = schedule(section, slide, states, line, 6, estimated)
+        assert fallback.reason and fallback.starts[1] < 5.2
+
+
+def test_sentence_beats_only_when_order_and_measured_speech_agree():
+    section = {"cards": [{"title": "Input"}, {"title": "Output"}]}
+    states = [State(section, i, False, 2, kind="terminal", poses=[str(i)]) for i in range(3)]
+    slide = SimpleNamespace(start=0, voice_start=.3)
+    words = [{"w": "Run.", "t": .1}, {"w": "Read.", "t": 1.4}]
+    timed = schedule(section, slide, states, words, 6, False)
+    assert timed.reason == "Timed sentence boundaries"
+    assert abs(timed.starts[1] - (1.7 - .6 * .42)) < 1e-6
+    assert "Even" in schedule(section, slide, states, words, 6, True).reason
+    words[0]["w"] = "Output."
+    assert "Even" in schedule(section, slide, states, words, 6, False).reason
+
+
+def test_partial_terminal_cue_uses_speech_and_leaves_space_for_result():
+    section = {"cards": [{"title": name} for name in ["Input array", "Call map", "Result"]]}
+    states = [State(section, i, False, 2, kind="terminal", poses=[str(i)]) for i in range(4)]
+    words = [{"w": "Call", "t": 1.5}, {"w": "map.", "t": 1.9}]
+    slide = SimpleNamespace(start=0, voice_start=.4)
+    timed = schedule(section, slide, states, words, 9, False)
+    assert timed.reason == "Spaced between measured labels"
+    assert abs(timed.starts[1] - (1.9 - .6 * .42)) < 1e-6
+    assert timed.starts[1] < timed.starts[2] < 9
+    assert "Even" in schedule(section, slide, states, words * 2, 9, False).reason
+
+
+def test_comparison_establishes_context_without_preempting_a_question():
+    section = {"cards": [{"title": "Latitude"}, {"title": "Longitude"}]}
+    slide = SimpleNamespace(start=0, voice_start=.3)
+    words = [{"w": "Coordinates.", "t": 0}, {"w": "Latitude", "t": 5}, {"w": "Longitude", "t": 7}]
+    for kind in ("compare", "bars"):
+        states = [State(section, i, False, 2, kind=kind, poses=[str(i)]) for i in range(3)]
+        context = schedule(section, slide, states, words, 10, False)
+        assert 0 <= context.starts[0] < .3
+        question = schedule(section, slide, states, [{"w": "Which?", "t": 0}, *words[1:]], 10, False)
+        assert question.starts[0] > 5
+        assert question.starts[1] == context.starts[1]

@@ -77,6 +77,21 @@ export function planProblems(plan: Plan, st: Settings): string[] {
     else if (w > budget * 1.8) add(`Slide ${k}'s voiceover is ${w} words. Shorten it or move a step to a nearby slide.`);
     else if (i > 0 && i < plan.sections.length - 1 && w < budget * 0.35) add(`Slide ${k}'s voiceover is ${w} words. Explain the step using the supplied details.`);
 
+    if (s.treatment === "terminal" && s.cards?.some((card, j, all) =>
+      /^(?:if |elif |else\b).*:$/u.test(card.body?.trim() ?? "") &&
+      (j === all.length - 1 || /^(?:elif |else:)/.test(all[j + 1].body?.trim() ?? ""))))
+      add(`Slide ${k} shows a branch with no body. Use decision cards pairing each condition with the corresponding action.`);
+
+    // Spend the existing single repair attempt on audible artifacts too.
+    if (/\x60{3}|=>|===?|\w+\(\)|\b\d{1,3}(?:,\d{3}){2,}\b|\b\d{7,}\b|\d\d:\d\d:\d\d/.test(s.narration))
+      add(`Slide ${k} reads code, timecodes or long numbers aloud. Keep the literal example on screen and explain its meaning in speech.`);
+    if (/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b|\w_\w|\d,(?:-?\d+,){2}/.test(s.narration))
+      add(`Slide ${k} reads raw fields or slash dates aloud. Keep the exact row on screen. Say the field in ordinary words and use a spoken date only if its meaning is clear.`);
+    if ((s.narration.match(/\b\d+\.\d+\b/g)?.length ?? 0) >= 3)
+      add(`Slide ${k} speaks three or more decimal values. Leave the exact values on screen and describe the relationship in words.`);
+    if (s.treatment === "recall" && !/^[^?]+\?[^?]*[\p{L}\p{N}][^?]*$/u.test(s.narration))
+      add(`Slide ${k} needs one spoken question ending in ? followed by its answer so the reveal can be timed.`);
+
     const spec = limits(s.design);
     if (spec) {
       if (wc(s.heading) > spec.headingMaxWords + 1) add(`Slide ${k}'s heading is ${wc(s.heading)} words. The limit is ${spec.headingMaxWords}.`);

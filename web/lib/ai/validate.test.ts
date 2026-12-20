@@ -176,3 +176,34 @@ describe("repairPrompt", () => {
     expect(text).toContain("only the complete corrected JSON");
   });
 });
+
+it("flags audible code, timecodes and untimed quiz answers without rejecting ordinary figures", () => {
+  const plan = good();
+  const section = plan.sections[1];
+  section.treatment = "recall";
+  section.cards = section.cards!.slice(0, 2);
+  for (const literal of ["00:02:10", "x => x * 2", "map()", "38,802,500"]) {
+    section.narration = `Read ${literal} aloud.`;
+    expect(planProblems(plan, st).join(" ")).toMatch(/reads code.*spoken question/);
+  }
+  for (const value of ["1/15/1948", "Mean_Temperature", "1948,3,0,-3"]) {
+    section.narration = value;
+    expect(planProblems(plan, st).join(" ")).toContain("raw fields");
+  }
+  section.narration = "Read 21.71, 13.40, and 227.80.";
+  expect(planProblems(plan, st).join(" ")).toContain("decimal values");
+  section.narration = "Which year had more visitors in the table? In 2015 there were 9,000 more than in 2014.";
+  expect(planProblems(plan, st)).toEqual([]);
+});
+
+it("redirects incomplete terminal branches to a condition and result layout", () => {
+  const plan = good();
+  const section = plan.sections[1];
+  section.treatment = "terminal";
+  const cards = section.cards!;
+  cards[0].body = "if x < 0:";
+  cards[1].body = "elif x == 0:";
+  expect(planProblems(plan, st).join(" ")).toContain("branch with no body");
+  cards[1].body = "    print(x)";
+  expect(planProblems(plan, st)).toEqual([]);
+});

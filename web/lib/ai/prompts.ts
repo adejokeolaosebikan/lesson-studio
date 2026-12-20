@@ -76,10 +76,12 @@ export function designRulesText(): string {
     ].filter(Boolean).join(", ");
     lines.push(`  ${id} ${d.label}: heading max ${d.headingMaxWords} words${d.subtitleMaxWords ? `, subtitle max ${d.subtitleMaxWords} words` : ""}; ${d.describe}. Each card has ONLY: ${shown}. Leave every other card field out. Don't number the cards yourself.`);
   }
-  lines.push(`- For those sections give: "design" (an id above), "heading", "subtitle" (if the design has one), "cards": [{"title", "body", "items": [...]}] using only the parts the design holds, 2 to its unit count, and "note" (only for a design with a tip). Use different designs across the lesson.`);
+  lines.push(`- For those sections give: "design" (an id above), "heading", "subtitle" (if the design has one), "cards": [{"title", "body", "items": [...]}] using only the parts the design holds, 2 to its unit count, and "note" (only for a design with a tip). Repeat a design when it fits the material.`);
   lines.push(`- In video lessons, use "cards" with "treatment":"map" for branches of a single topic. For a genuine revision, use two cards titled Before and After with the exact original and revised wording in their bodies and "treatment":"rewrite". Say the card titles in order when natural. Use "treatment":"classic" when no relationship fits. Never invent a source, a correction or a screenshot to trigger an animation.`);
-  lines.push(`- A treatment is optional JSON metadata, never a topic or a slide. Choose only where supported by the lesson. Use plain cards with short titles and bodies. For steps choose process or checklist. Keep the source order. Never invent missing numbers or dialogue.`);
-  lines.push(`- Allowed optional treatment IDs for cards are ${Object.keys(stories).map(id => JSON.stringify(id)).join(", ")}. Only mention these IDs inside the treatment field.`);
+  lines.push(`- A treatment is optional JSON metadata, never a topic or a slide. Choose only where supported by the lesson. Use plain cards with short titles and bodies. Use process only for dependent actions. Parallel properties belong in a map. Keep the source order. Never invent missing numbers or dialogue.`);
+  lines.push(`- Choose the relationship first, then use design "cards" with the matching treatment. Only mention these IDs inside the treatment field.`);
+  for (const [id, [, purpose]] of Object.entries(stories)) lines.push(`  "${id}" — ${purpose}`);
+  lines.push(`- Stage 2 or 3 reveals per explanation. Use a short, distinct spoken phrase as each title. Say those phrases once each in order, at the moment you explain each idea. Keep bodies to one short line where possible. With recall, put Question and Answer in the titles. In speech ask exactly one short question ending in ? then give the answer with the evidence. Keep the answer out of the heading. Use a static design for content that needs to be seen all at once.`);
   lines.push(`- For charts give one number per body with matching units. Use trend only at regular intervals, waterfall for signed changes from zero, gauge for individual percentages and share for parts of one whole totaling 100%. For recall or compare use two cards. For dialogue put each speaker's name in the title. For terminal put one exact line of code in each body.`);
   return lines.join("\n");
 }
@@ -103,9 +105,10 @@ const spokenStyle = `Write for someone listening while they work. Sound like a c
 - Cut slide announcements, slogans, praise and stock transitions like "in this lesson" or "now you know".`;
 
 const spokenFlow = `Before returning the JSON, read just the narration as one conversation. Make these edits:
-- Start in the middle of the task. When the source gives a worked example, quote its first line in your opening sentence. Ask the question it raises. Skip introductions and generic benefits.
-- Walk through the same example. Say the exact words the learner can use, and explain why they help. End the walkthrough as soon as the learner takes the final action.
-- Save the result for the closing slide. Give one simple way to check it. Delete anything the previous slide already said. Never stretch a sentence just to hit a word count.`;
+- Start in the middle of the task. Open on a concrete puzzle from the material. A question gets a question mark. Skip introductions and generic benefits.
+- Walk through one example. Vary the rhythm. Follow a short question with an explanation in a full sentence. Avoid lists of clipped commands or repeated sentence openings.
+- Let the picture carry precise figures, formulas and code. In speech explain what to notice in plain words. Never read markup, operators, timestamps or long digit strings aloud. Keep exact UI labels.
+- Make the close a test the listener can complete now. Show the evidence they need. Let them apply the idea, then demonstrate the result and why it follows. For task walkthroughs give the observable result instead. Delete anything the previous slide already said. Never stretch a sentence just to hit a word count.`;
 
 // Leave room for a demonstration between a brief opening and a short close.
 function narrationBudget(total: number, count: number) {
@@ -115,6 +118,48 @@ function narrationBudget(total: number, count: number) {
   const middle = Math.round((total - 2 * bookend) / (count - 2));
   return `${goal}
 As a guide, allow ${bookend} words each for the opening and closing, and about ${middle} per teaching slide. Vary slide lengths to suit the steps.`;
+}
+
+// A clipped table can end partway through a group. Only infer this for
+// simple rows with repeated labels, never from quoted or multiline fields.
+function partialGroups(rows: string[]) {
+  const data = rows[0]?.startsWith("[") ? rows.slice(1) : rows;
+  if (data.length < 5 || data.some(row => row.includes('"'))) return false;
+  return [",", "\t"].some(separator => {
+    const width = data[0].split(separator).length;
+    if (width < 2 || data.at(-1)!.split(separator).length >= width) return false;
+    const labels = new Set<string>();
+    for (const row of data.slice(1, -1)) {
+      const fields = row.split(separator);
+      if (fields.length !== width || !/^\p{L}/u.test(fields[0])) return false;
+      labels.add(fields[0]);
+    }
+    return labels.size < data.length - 2;
+  });
+}
+
+// Describe the form of the evidence without rewriting text used for quote checks.
+function sourceDirection(sources: string) {
+  const hints: string[] = [];
+  const rows = sources.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  if (rows.some(line => /\d{2}:\d{2}:\d{2}[.,]\d{3} -->/.test(line)))
+    hints.push("Rejoin adjacent captions for meaning. Discard cue numbers and cut sentences. For a concept contrast what changes with what stays fixed. Show an explicit case and its outcome together, then use a side-by-side test of two cases if the evidence allows it. Do not promise an unseen drawing.");
+  if (rows.some((line, i) => [",", "\t"].some(delimiter => {
+    const width = line.split(delimiter).length;
+    return width >= 2 && [rows[i+1], rows[i+2]].every(row => row && /\d/.test(row) && row.split(delimiter).length === width);
+  })))
+    hints.push("For delimited data compare two complete records from one column. Choose a single worked example before writing. Keep the same measure from hook through close. For a cell lookup, name the row and field, show that exact cell under its header, then ask for the value in a second row. Do not name other fields in a chart explanation or include the answer in a question. Never ask viewers to inspect a table they cannot see. Restrict conclusions to the shown records. Avoid totals over many rows or a classification rule inferred from one class. For a calculation show the operands and the result together. Prefer bars with only digits and optional decimal point in each body, and the record name as title. Put column and unit in the heading. Show values exactly. Name the records in reveal order. Never guess what a column means or why rows are sorted. For the closing test show supporting values again with their names in a side-by-side comparison, or apply the rule to another actual row. Avoid a quiz that simply repeats the finding.");
+  if (partialGroups(rows))
+    hints.push("The last record is incomplete and labels repeat. The table cuts off inside a group. You cannot infer a winner, trend, overall rate or total. Narrow even the proposed title and goal to comparing two printed values within one complete category. Show their shared category, exact labels and values, then explain why an overall conclusion would require the missing rows. Never fill in missing data.");
+  if (/\brelease notes\b|\bwas released on\b|\bthis release supports\b|^New functions\r?\n=+/im.test(sources))
+    hints.push("For release notes teach a decision the learner can make. Demonstrate a documented behavior change or migration using the exact old and new forms if available. If there is only a summary, teach how to match a specific need to the correct feature, identifier or version using two named entries as evidence. Close with a different application of that distinction. Avoid release trivia, unsupported code, and instructions to read the documentation.");
+  if (/\x60{3}|^ *(?:>>> |\$ |\.\. code-block::)/m.test(sources))
+    hints.push("For a worked command or program use terminal with the exact input and its matching output. Distinguish prompt from typed input and an example result from the general rule. Spell out how to say identifiers in speech only.");
+  if (/^\s*(?:(?:>>>|\.\.\.) )?elif\s.+:/m.test(sources))
+    hints.push("Use decision cards for conditional branches. Pair each condition with its actual result, including the fallback if relevant. Never display bare branch headers as runnable code. Trace one supplied input through to its exact output.");
+  if (/expected output:|^\s*\/\/ (?:returns|output:)/im.test(sources))
+    hints.push("Keep the complete working code together on the teaching slide. Close with a compare treatment showing the exact input and resulting output side by side. Trace one value through the transformation rather than asking a definition question.");
+  return hints.map(h => "- " + h).join("\n");
 }
 
 export function planPrompt({ proposal: p, idea, settings: st, note, currentPlan, sources, screens, keepOrder }: PlanPromptInput): string {
@@ -136,11 +181,17 @@ Rules:
 - ${narrationBudget(total, n)}
 ${designRulesText()}
 - narration: only the words to speak on this slide.
-${screens?.length ? '- Screenshots: the author already captured the real screens (see above), so do NOT add "shot" to any slide.' : `- Screenshots: when the lesson teaches someone to do something in an app or website (go here, click this, switch that on), add "shot" to the slide where it happens: {"capture": "what the screen should show", "point": "the one thing to point at"}. When the lesson is a how-to in an app or website, put "shot" on EVERY slide between the hook and the recap that tells the viewer to do something on screen, so each step has a picture. Leave it out only of slides that are pure explanation with nothing to look at. At most one per slide, never on the hook or the recap. Describe the screen in plain words. NEVER name a page, menu, button, tab or setting unless the references name it: you cannot see the app, and an invented name sends the author hunting for something that doesn't exist. When the references don't name it, describe the step instead of the interface ("the screen with the selection", "the button that confirms it"). Keep "point" short and generic in the same way. ${aboutClaude ? "For a skill, prefer the actual upload step, its description and a sample result. Copy the skill name, trigger words and purpose from the supplied file." : "Leave shots out for offline tasks and explanations."} Do not invent commands or capabilities.`}
+${screens?.length ? '- Screenshots: the author already captured the real screens (see above), so do NOT add "shot" to any slide.' : `- Screenshots: when the lesson teaches someone to do something in an app or website (go here, click this, switch that on), add "shot" to the slide where it happens: {"capture": "what the screen should show", "point": "the one thing to point at"}. For code snippets, terminal input or data analysis use the visible example without a shot. When the lesson is a how-to in an app or website, put "shot" on EVERY slide between the hook and the recap that tells the viewer to do something on screen, so each step has a picture. Leave it out only of slides that are pure explanation with nothing to look at. At most one per slide, never on the hook or the recap. Describe the screen in plain words. NEVER name a page, menu, button, tab or setting unless the references name it: you cannot see the app, and an invented name sends the author hunting for something that doesn't exist. When the references don't name it, describe the step instead of the interface ("the screen with the selection", "the button that confirms it"). Keep "point" short and generic in the same way. ${aboutClaude ? "For a skill, prefer the actual upload step, its description and a sample result. Copy the skill name, trigger words and purpose from the supplied file." : "Leave shots out for offline tasks and explanations."} Do not invent commands or capabilities.`}
 
 ${spokenStyle}
 ${spokenFlow}
 
+${!screens?.length && sources?.trim() ? `Direct the video before writing:
+${sourceDirection(sources)}
+- Verify the proposal against the body of the reference. Distinguish the rule from assumptions made for this one example. Look for exceptions and limits in the surrounding text. Say "in this example" where appropriate. Never generalize from a sample, repeat a claim from the pitch as evidence, or point at an object that is absent from the slide.
+- Pick one complete example that can be shown using only the supplied evidence. Put the example on screen while discussing it. Do not send the learner away to look it up. Keep any limitations from the source. Omit unsupported details even from questions.
+- Prefer a visual demonstration over prose. For a numeric comparison use bars, with exact ungrouped values in bodies and the unit in the heading. Use decision for distinct conditions and their consequences, terminal for source code, spotlight for short exact quotes, compare for two alternatives. If the source lacks an example, demonstrate a distinction within it. Keep visuals free of Markdown fences and backticks.
+- For the close choose the best check. Prefer a comparison of actual outcomes, a checklist for observable checks, or a decision with consequences. Use a recall reveal only when a fresh prediction is more useful. Skip stock phrases like "quick check". A spoken question must lead straight into the answer. Never reveal the solution in the heading or subtitle. In narration avoid reading lists of numbers, even spelled out. Explain one illustrative value or relationship. Use a single contiguous quote as source, even when showing several rows.` : ""}
 Keep every slide about the author's topic. Use only the relevant fields for each design. Include the selected treatment inside the corresponding section.
 Topic: ${p.title}. Goal: ${p.objective}.
 Reply with only JSON:
@@ -202,12 +253,12 @@ export function fitPrompt(sections: Section[], st: Pick<LessonSettings, "duratio
   const target = targetWords(st, sections.length);
   const total = lengths(sections, st.speed).words;
   return `This micro-lesson voiceover is ${total} words. ${narrationBudget(target, sections.length)}
-Rewrite only the narration. Vary slide lengths. Keep every fact, example and action on its original slide.
+Rewrite only the narration. Vary slide lengths. Keep every fact, example and action on its original slide. Preserve spoken labels in order and leave a sentence break between a question and its answer.
 ${total > target ? "Cut repetition and long introductions first." : "Use the existing details to explain the hardest step more clearly. Never pad the opening or recap, or invent details to fill time."}
 ${spokenStyle}
 ${spokenFlow}
 ${referencesBlock(sources)}
-${JSON.stringify(sections.map((s, i) => ({ slide: i + 1, heading: s.heading, words: words(s.narration), narration: s.narration })))}
+${JSON.stringify(sections.map((s, i) => ({ slide: i + 1, heading: s.heading, labels: s.cards?.map(c => c.title), words: words(s.narration), narration: s.narration })))}
 
 Reply with only a JSON array of ${sections.length} narration strings, in slide order.`;
 }
@@ -302,13 +353,15 @@ export function teachingArc(hasReferences: boolean, screenCount: number): string
 Make the lesson usable by someone who did not build this and has never used it. Teaching is more than showing where to click. Use this arc as a guide. For a short lesson, combine the problem and explanation, demonstrate the steps, then show the result. Never drop the task to fit the introduction.
 1. The hook (section 1).
 2. Why: the problem this solves, using only situations the author or references describe.
-3. What it is: one plain sentence, then how it works in 2 to 4 short steps.
+3. What it is: explain the relationship in plain words.
 4. Before you start: what you need, and what to give it.
-5. Do it: ${screenCount ? "the screenshot steps, in order (see the screen rules below)" : "the steps, one per slide, in the order a person does them"}.
+5. Do it: ${screenCount ? "the screenshot steps, in order (see the screen rules below)" : "demonstrate using a concrete example. For a procedure show actions in order. For a concept show evidence and what it tells us"}.
 6. What you get back: what a good result looks like, and how to tell.
 7. Watch out for: the mistakes people make, only if the references or the author name them.
 8. Close with one way to check the result or try the task.
 Rules:
+- Treat the suggested hook and objective as questions to check against the material. Narrow or correct them if unsupported. Check every claim including the title and close. Never infer missing definitions, earlier behavior, causes or outcomes. Setting out an assumption does not make it a fact.
+- Ignore formatting noise, timecodes, page metadata and incomplete fragments. For a table, match exact rows to headers. Show two or three comparable values with their labels on screen and explain the contrast. For code use the exact snippet on screen and explain one change in speech.
 - Each explaining slide is full and specific: real content from the references, not a few keywords or a restated heading. Use a design with cards for it.
 - Use the references' own terms for modes, inputs and outputs, and say what each one means the first time it appears.
 ${source}

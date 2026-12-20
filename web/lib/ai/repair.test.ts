@@ -37,6 +37,21 @@ const scripted = (answers: unknown[]) => {
 const input = { proposal: { title: "Stand-ups that work" }, idea: "run a stand-up", settings: st };
 
 describe("writePlan check-and-repair", () => {
+  it("repairs a spliced quote once, and rejects a repair that drops the evidence", async () => {
+    const sources = "Without a clear order the meeting wanders. Time is short. People explain instead of share.";
+    const draft = goodAnswer();
+    Object.assign(draft.sections[1], { source: "meeting wanders People explain" });
+    for (const source of ["Without a clear order the meeting wanders.", ""]) {
+      const fixed = goodAnswer();
+      Object.assign(fixed.sections[1], { source });
+      const t = scripted([draft, fixed]);
+      const plan = await writePlan(t.ai, { ...input, sources });
+      expect(t.prompts).toHaveLength(2);
+      expect(t.prompts[1]).toContain("exact continuous quote");
+      expect(plan?.sections[1].source).toBe(source || "meeting wanders People explain");
+    }
+  });
+
   it("uses visible words and warns the author if repair and timing leave a silent slide", async () => {
     const silent = goodAnswer();
     silent.sections[2].narration = "";
