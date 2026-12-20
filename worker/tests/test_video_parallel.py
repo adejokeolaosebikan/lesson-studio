@@ -143,3 +143,28 @@ def test_mux_keeps_final_picture_when_audio_ends_between_aac_packets(tmp_path, m
     subprocess.run([FF, "-loglevel", "error", "-f", "lavfi", "-i", "sine=d=0.3", speech], check=True)
     mix_audio(video, [speech], [1.2], 1234 / FPS, str(tmp_path), output, music_on=music)
     assert len(decode_small(output)) == 1234
+
+
+@pytest.mark.parametrize("recovers", [True, False])
+def test_short_audio_is_retried_once_before_replacing_the_export(tmp_path, monkeypatch, recovers):
+    from render import video
+
+    previous = tmp_path / "lesson.mp4"
+    previous.write_bytes(b"previous")
+    attempts = []
+
+    def interrupted_mix(picture, recordings, starts, total, folder, path, *args):
+        length = total if attempts and recovers else 1.2
+        attempts.append(length)
+        subprocess.run([FF, "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"sine=d={length}",
+                        "-c:a", "aac", path], check=True)
+
+    monkeypatch.setattr(video, "_mix_once", interrupted_mix)
+    if recovers:
+        video.mix_audio("video", [], [], 4, str(tmp_path), str(previous))
+        assert previous.read_bytes() != b"previous"
+    else:
+        with pytest.raises(RuntimeError, match="audio duration"):
+            video.mix_audio("video", [], [], 4, str(tmp_path), str(previous))
+        assert previous.read_bytes() == b"previous"
+    assert len(attempts) == 2

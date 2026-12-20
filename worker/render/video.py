@@ -11,6 +11,7 @@ import multiprocessing
 import os
 import shutil
 import subprocess
+import tempfile
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor, wait
 from dataclasses import dataclass
@@ -322,9 +323,38 @@ def draw_video(
     return len(jobs)
 
 
+def _decoded_seconds(path: str) -> float:
+    """Count decoded samples, ignoring any misleading container duration."""
+    result = subprocess.run(
+        [FFMPEG, "-nostdin", "-loglevel", "error", "-xerror", "-i", path, "-map", "0:a:0",
+         "-af", "asetpts=N/SR/TB", "-progress", "pipe:1", "-f", "null", "-"],
+        check=True, capture_output=True, text=True,
+    )
+    for line in reversed(result.stdout.splitlines()):
+        if line.startswith("out_time_us="):
+            return int(line.split("=", 1)[1]) / 1_000_000
+    raise RuntimeError("Could not measure the exported audio duration")
+
+
 def mix_audio(video_only: str, recordings: list[str], voice_starts: list[float], total: float, out_dir: str, out_path: str, tempo: float = 1.0, music_on: bool = True,
               music_level: float = MUSIC_VOLUME, cues: list[tuple[float, str]] | None = None) -> None:
     """Each slide's voice at its start time, the music underneath (quieter while someone speaks), joined onto the video."""
+    # A successful encoder exit can still leave only the opening silence
+    # and music. Do not replace a good export until the new audio decodes.
+    expected = int(total * FPS) / FPS
+    with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(out_path))) as scratch:
+        candidate = os.path.join(scratch, "lesson.mp4")
+        for _ in range(2):
+            _mix_once(video_only, recordings, voice_starts, total, out_dir, candidate,
+                      tempo, music_on, music_level, cues)
+            actual = _decoded_seconds(candidate)
+            if abs(actual - expected) <= .05:
+                os.replace(candidate, out_path)
+                return
+    raise RuntimeError(f"Exported audio duration {actual:.3f}s does not match {expected:.3f}s of video")
+
+
+def _mix_once(video_only, recordings, voice_starts, total, out_dir, out_path, tempo, music_on, music_level, cues):
     # Match draw_video's complete frames. With stream-copy and -shortest,
     # AAC packet boundaries can drop the final reordered video packets.
     picture_duration = int(total * FPS) / FPS
@@ -342,14 +372,14 @@ def mix_audio(video_only: str, recordings: list[str], voice_starts: list[float],
         chains.append(f"sine=f={hz}:d={length},afade=t=out:d={length},adelay={int(when*1000)}:all=1[c{j}]")
         mix += f"[c{j}]"
     subprocess.run(
-        [FFMPEG, "-y", "-loglevel", "error", *inputs, "-filter_complex",
+        [FFMPEG, "-nostdin", "-y", "-loglevel", "error", *inputs, "-filter_complex",
          ";".join(chains) + f";{mix}amix=inputs={len(recordings)+len(cues or [])}:normalize=0,apad=whole_dur={picture_duration:.8f},atrim=duration={picture_duration:.8f}[a]",
          "-map", "[a]", "-ac", "2", "-ar", "48000", voices],
         check=True,
     )
     if not music_on:
         subprocess.run(
-            [FFMPEG, "-y", "-loglevel", "error", "-i", video_only, "-i", voices, "-map", "0:v", "-map", "1:a",
+            [FFMPEG, "-nostdin", "-y", "-loglevel", "error", "-i", video_only, "-i", voices, "-map", "0:v", "-map", "1:a",
              "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out_path],
             check=True,
         )
@@ -357,7 +387,7 @@ def mix_audio(video_only: str, recordings: list[str], voice_starts: list[float],
     music = os.path.join(out_dir, "music.wav")
     write_wav(total, music)
     subprocess.run(
-        [FFMPEG, "-y", "-loglevel", "error", "-i", video_only, "-i", voices, "-i", music, "-filter_complex",
+        [FFMPEG, "-nostdin", "-y", "-loglevel", "error", "-i", video_only, "-i", voices, "-i", music, "-filter_complex",
          f"[2:a]volume={music_level}[m];[1:a]asplit[v][sc];[m][sc]sidechaincompress=threshold=0.03:ratio=4:attack=30:release=500[md];"
          "[v][md]amix=inputs=2:duration=first:normalize=0[a]",
          "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out_path],
