@@ -130,3 +130,35 @@ def test_repeated_phrases_need_a_unique_passage_or_distinct_opening_statements()
     assert passage_cues("compare", sides, spoken, 6) == [0, 3 * .4]
     for line in ["North or south? North. South.", "South. North.", "North and south. South."]:
         assert passage_cues("compare", sides, marks(line), 6) is None
+
+
+def test_walkthrough_uses_measured_anchors_and_independent_lengths():
+    scene = {"tour": {"steps": [{"action":"type"}, {"action":"click"}, {"action":"show"}]},
+             "treatment": "walkthrough", "travel": 1.2}
+    state = State(scene, None, True, 2, kind="walkthrough", anchors=["", "go", "result"],
+                  steps=[["empty", "typed"], ["aim", "click"], ["in", "out"]])
+    a = schedule(scene, SimpleNamespace(start=0, voice_start=.35), [state],
+                 [{"w":"Go!", "t":5}, {"w":"Result.", "t":5.6}], 8, False)
+    assert a.durations[0] == 4.5
+    assert .59 < a.durations[1] < .61 and a.durations[2] == 1.2
+    assert all(t+d <= u for t,d,u in zip(a.starts, a.durations, a.starts[1:]+[8.35]))
+    assert a.pose(8) == "out" and a.pose(.35) == "empty" and a.pose(8) == "out"
+
+
+def test_walkthrough_refuses_ambiguous_or_invalid_timing():
+    import pytest
+    state = State({}, None, True, 3, kind="walkthrough", anchors=["", "Save"], steps=[["1"], ["2"]])
+    slide = SimpleNamespace(start=1, voice_start=1.35)
+    for words,estimated in [([],False), ([{"w":"Save","t":1}],True),
+                            ([{"w":"Save","t":.1}],False), ([{"w":"Save","t":2}]*2,False)]:
+        assert schedule({},slide,[state],words,4,estimated).kind == "classic"
+        with pytest.raises(ValueError, match="Slide 3"):
+            schedule({"treatment":"walkthrough"},slide,[state],words,4,estimated)
+
+
+def test_walkthrough_keeps_one_state_for_a_reframed_card_scene():
+    from render.states import build_states
+    states, entries, outro = build_states([{"design":"cover"},
+        {"design":"cards", "cards":[{},{}], "treatment":"walkthrough"}], "Lesson")
+    assert entries[1].states == [1]
+    assert states[outro].content["walkthroughEnd"]

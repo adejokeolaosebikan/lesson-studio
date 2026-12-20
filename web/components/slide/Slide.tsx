@@ -1,6 +1,8 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Check, Zap } from "lucide-react";
 import { isStory } from "@/lib/story";
+import { Walkthrough } from "./Walkthrough";
+import { tourFor } from "@/lib/walkthrough";
 import { StoryBody } from "./Story";
 import { MotionBody } from "./Motion";
 import { motionFor, type Motion } from "@/lib/motion";
@@ -106,7 +108,10 @@ export default function Slide({ content, beat, reveal = Infinity, showNote = tru
   let body: ReactNode;
   let footer = true;
   const kind = beat == null ? "classic" : motionFor(content);
-  if (beat != null && isStory(kind)) body = <StoryBody kind={kind} scene={content} beat={beat}/>;
+  if (beat != null && kind === "walkthrough") {
+    body = <Walkthrough scene={content} tour={tourFor(content)!} beat={beat} page={page} theme={theme}/>;
+    footer = false;
+  } else if (beat != null && isStory(kind)) body = <StoryBody kind={kind} scene={content} beat={beat}/>;
   else if (beat != null && (kind === "map" || kind === "rewrite")) body = <MotionBody scene={content} beat={beat}/>;
   else switch (content.design) {
     case "cover": body = <Cover c={content} theme={theme} />; footer = false; break;
@@ -117,6 +122,15 @@ export default function Slide({ content, beat, reveal = Infinity, showNote = tru
     case "numbered-list": body = <NumberedList c={content} cards={cards} reveal={reveal} />; break;
     default: body = <Bullets c={content} />;
   }
+  if ("walkthroughEnd" in content && content.walkthroughEnd) {
+    return <div data-motion="classic" style={{containerType:"inline-size"}}>
+      <div style={{...themeVars(theme), aspectRatio:"16/9", display:"grid", placeContent:"center",
+        background:"#0d1520", textAlign:"center", color:"#f7fbff"}}>
+        <div style={{font:"700 5cqw/1.3 var(--t-head)"}}>{content.heading}</div>
+        <div style={{font:"500 2cqw/1.8 var(--t-body)",color:"#69f3ce"}}>{content.subtitle}</div>
+      </div>
+    </div>;
+  }
   return (
     <div data-motion={kind} style={{ containerType: "inline-size" }} className={className}>
       <div
@@ -124,7 +138,7 @@ export default function Slide({ content, beat, reveal = Infinity, showNote = tru
       >
         {body}
         {footer && <Footer page={page} theme={theme} />}
-        <Extras c={content} progress={kind === "guide" ? beat : undefined} />
+        {kind !== "walkthrough" && <Extras c={content} progress={kind === "guide" ? beat : undefined} />}
       </div>
     </div>
   );

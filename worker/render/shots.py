@@ -6,6 +6,7 @@ picture at a time, and takes a screenshot at twice the video's size.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 from collections.abc import Callable
@@ -62,7 +63,7 @@ def take_shots(
                 page.evaluate("document.fonts.ready.then(() => true)")
                 page.eval_on_selector_all("#slide-root img", "images => Promise.all(images.map(image => image.decode()))")
                 page.screenshot(path=paths[n], clip={"x": 0, "y": 0, "width": W, "height": H})
-                if state.page > 1 and state.content.get("design") != "cover":
+                if state.content.get("treatment") == "walkthrough" or (state.page > 1 and state.content.get("design") != "cover"):
                     _poses(page, state, paths[n])
                 if on_progress:
                     on_progress("shots", (n + 1) / len(states), f"Photographed picture {n + 1} of {len(states)}")
@@ -78,6 +79,8 @@ def take_shots(
     # A single bad pose disqualifies the entire scene.
     failed = {s.page: s.reason for s in states if s.reason}
     for state in states:
+        if state.content.get("treatment") == "walkthrough" and (state.page in failed or state.kind != "walkthrough"):
+            raise ValueError(f"Slide {state.page} cannot show the walkthrough. Check picture targets and shorten labels.")
         if state.content.get("treatment") == "table" and (state.page in failed or state.kind != "table"):
             raise RuntimeError(f"Slide {state.page} cannot show the complete table. Check its headers, row labels and values.")
         if state.page in failed:
@@ -93,12 +96,34 @@ def _poses(page, state: State, path: str):
     draw(state.reveal or 0)
     page.evaluate("document.fonts.ready.then(() => true)")
     state.kind = page.locator("#slide-root [data-motion]").first.get_attribute("data-motion") or "classic"
+    if state.kind == "walkthrough":
+        state.anchors = json.loads(page.locator("#slide-root [data-tour]").get_attribute("data-tour"))
+        # Check all text at the settled pose. The first pose hides pending panels.
+        draw(len(state.anchors))
+        page.evaluate("document.fonts.ready.then(() => true)")
     if state.kind == "classic":
         return
     # Check actual font metrics and line wrapping, including invisible rows, after layout.
     if page.evaluate("""() => [...document.querySelectorAll('#slide-root [data-fit]')].some(e =>
         e.scrollHeight > e.clientHeight + 4 || e.scrollWidth > e.clientWidth + 1)"""):
         state.reason = "Text would overflow the animated layout"
+        return
+    if state.kind == "walkthrough":
+        # Every step owns its own pose sequence, including repeated interactions
+        # with the same screenshot. Never resend the inlined media on each tick.
+        count = round(state.content.get("travel", 1.) * FPS)
+        page.evaluate("(r) => { window.tourRequest = r }", request)
+        for k in range(len(state.anchors)):
+            frames = []
+            for i in range(count + 1):
+                p = i / count
+                if state.content.get("ease") != "linear":
+                    p = p*p*(3-2*p)
+                page.evaluate("(beat) => window.__renderSlide({...window.tourRequest,beat})", k+p)
+                frame = f"{path}.{k}.{i}.jpg"
+                page.screenshot(path=frame, scale="css", type="jpeg", quality=94)
+                frames.append(frame)
+            state.steps.append(frames)
         return
     if state.kind == "guide" and not page.evaluate("""() => {
         const image = document.querySelector('#slide-root [data-el][role=img], #slide-root img[data-el]');

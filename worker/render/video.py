@@ -24,7 +24,7 @@ try:
 except ImportError:
     lesson_frames = None
 
-from .config import CAPTION_HILITE, CRF, FADE, FPS, H, INK, MUSIC_VOLUME, REVEAL, W, ZOOM, caption_font_path
+from .config import CAPTION_HILITE, CRF, FADE, PAUSE, FPS, H, INK, MUSIC_VOLUME, REVEAL, W, ZOOM, caption_font_path
 from .music import write_wav
 from .timeline import Caption, Timeline
 
@@ -44,10 +44,10 @@ class CaptionPainter:
 
     def __init__(self) -> None:
         self.font = ImageFont.truetype(caption_font_path(), 44)
-        self.cache: dict[tuple[int, int], Image.Image] = {}
+        self.cache: dict[tuple[int, int, bool], Image.Image] = {}
 
-    def image(self, chunk: list[dict], current: int) -> Image.Image:
-        key = (id(chunk), current)
+    def image(self, chunk: list[dict], current: int, dark: bool = False) -> Image.Image:
+        key = (id(chunk), current, dark)
         if key in self.cache:
             return self.cache[key]
         texts = [w["w"] for w in chunk]
@@ -60,7 +60,8 @@ class CaptionPainter:
         d.rounded_rectangle((0, 0, img.width - 1, h - 1), radius=18, fill=INK + (215,))
         x = pad_x
         for i, (t, wd) in enumerate(zip(texts, widths)):
-            d.text((x, pad_y - 4), t, font=self.font, fill=CAPTION_HILITE if i == current else (255, 255, 255))
+            highlight = (105, 243, 206) if dark else CAPTION_HILITE
+            d.text((x, pad_y - 4), t, font=self.font, fill=highlight if i == current else (255, 255, 255))
             x += wd + space
         if img.width > W - 80:
             img = img.resize((W - 80, round(h * (W - 80) / img.width)), Image.LANCZOS)
@@ -209,9 +210,32 @@ def render_frame(t: float, pictures: list[Picture], tl: Timeline, painter: Capti
     if idx > 0 and t - pictures[idx].start < FADE:  # crossfade from the previous slide
         img = Image.blend(pictures[idx - 1].frame(t, size), img, ease((t - pictures[idx].start) / FADE))
     if painter:
-        canvas = white.copy()
+        # Extend the stage behind word captions instead of surrounding dark footage with white.
+        def backdrop(i):
+            motion = getattr(pictures[i], "animation", None)
+            if i == len(pictures)-1 and i > 0 and getattr(tl, "walkthrough_end", False):
+                motion = pictures[i-1].animation
+            return (13, 21, 32) if motion and motion.kind == "walkthrough" else (255, 255, 255)
+        color = backdrop(idx)
+        if idx > 0 and t - pictures[idx].start < FADE:
+            alpha = ease((t - pictures[idx].start) / FADE)
+            color = tuple(round(a+(b-a)*alpha) for a,b in zip(backdrop(idx-1),color))
+        canvas = Image.new("RGB", (W,H), color)
         canvas.paste(img, ((W - img.width) // 2, 0))
         img = canvas
+    # A timed recording trace, kept clear of both the lesson and the subtitles.
+    wave = getattr(tl.slides[idx], "waveform", None) if idx < len(getattr(tl,"slides",())) else None
+    if wave:
+        slide = tl.slides[idx]
+        pos = min(1., max(0., (t-slide.voice_start)/max(.01, slide.end-PAUSE-slide.voice_start)))
+        draw = ImageDraw.Draw(img)
+        y = round(size[1]*.951)
+        for j, peak in enumerate(wave):
+            x = round(W/2 + size[0]*.9*(j/len(wave)-.5))
+            amp = max(1, round(peak**.5 * 1.8))
+            draw.line((x,y-amp,x,y+amp), (105,243,206) if j/len(wave)<=pos else (58,86,99), width=3)
+        x = round(W/2 + size[0]*.9*(pos-.5))
+        draw.line((x,y-19,x,y+19), "white", width=3)
     if t < 0.6:
         img = Image.blend(white, img, ease(t / 0.6))
     if t > tl.total - 0.8:
@@ -220,7 +244,7 @@ def render_frame(t: float, pictures: list[Picture], tl: Timeline, painter: Capti
         cap = next((c for c in tl.captions if c.start <= t < c.end), None)
         if cap:
             cur = max([j for j, w in enumerate(cap.words) if cap.base + w["t"] <= t] or [0])
-            ci = painter.image(cap.words, cur)
+            ci = painter.image(cap.words, cur, bool(wave))
             img.paste(ci, ((W - ci.width) // 2, H - ci.height - 20), ci)
     return img
 

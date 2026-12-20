@@ -68,6 +68,7 @@ class SlideTiming:
     focusX: float | None = None
     focusY: float | None = None
     animation: Animation | None = None
+    waveform: list[int] | None = None
 
 
 @dataclass
@@ -85,6 +86,7 @@ class Timeline:
     outro_start: float
     total: float
     captions: list[Caption]
+    walkthrough_end: bool = False
 
 
 def build_timeline(entries: list[Entry], durations: list[float], timings: list[list[dict]]) -> Timeline:

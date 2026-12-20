@@ -131,10 +131,13 @@ def make_video(
         durations = [d / tempo for d in durations]
         timings = [[{**word, "t": word["t"] / tempo, "d": word["d"] / tempo} for word in slide] for slide in timings]
     tl = build_timeline(entries, durations, timings)
+    tl.walkthrough_end = bool(states[outro_state].content.get("walkthroughEnd"))
 
     sounds = []
     for i, (section, slide) in enumerate(zip(sections, tl.slides, strict=True)):
         slide.animation = schedule(section, slide, [states[j] for j in entries[i].states], timings[i], durations[i], i in estimated)
+        if slide.animation.kind == "walkthrough":
+            slide.waveform = tracks.peaks(recordings[i])
         if section.get("cue") in ("click", "chime"):
             sounds.append((slide.start + .15, section["cue"]))
         if section.get("beatSound") in ("click", "chime"):
@@ -174,7 +177,7 @@ def make_video(
         chapters.append(dict(animation=dict(kind=motion.kind, starts=motion.starts, durations=motion.durations,
                                             reason=motion.reason), start=round(slide.start, 3), end=round(slide.end, 3), voice=voices[i],
                              speech=round(slide.voice_start, 3), stop=round(end, 3),
-                             peaks=tracks.peaks(recordings[i]), words=words, estimated=i in estimated))
+                             peaks=slide.waveform or tracks.peaks(recordings[i]), words=words, estimated=i in estimated))
     clean_up(out_dir)
 
     return {

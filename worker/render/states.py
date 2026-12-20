@@ -42,6 +42,9 @@ class State:
     reason: str = ""
     poses: list[str] = field(default_factory=list)
 
+    steps: list[list[str]] = field(default_factory=list)
+    anchors: list[str] = field(default_factory=list)
+
     def request(self) -> dict:
         """What the web page's window.__renderSlide expects."""
         req: dict = {"content": self.content, "showNote": self.show_note, "page": self.page}
@@ -71,7 +74,7 @@ def build_states(sections: list[dict], title: str) -> tuple[list[State], list[En
         design = sec.get("design")
         cards = sec.get("cards") or []
 
-        if i > 0 and design in CARD_DESIGNS and cards:
+        if i > 0 and design in CARD_DESIGNS and cards and sec.get("treatment") != "walkthrough":
             note = (sec.get("note") or "").strip()
             has_note = design in NOTE_DESIGNS and bool(note)
             steps = list(range(0, len(cards) + 1)) + ([len(cards) + 1] if has_note else [])
@@ -92,5 +95,7 @@ def build_states(sections: list[dict], title: str) -> tuple[list[State], list[En
         entries.append(entry)
 
     outro = {"design": "cover", "heading": "Thanks for watching", "subtitle": title or "", "points": [], "narration": ""}
+    if sections and sections[-1].get("treatment") == "walkthrough":
+        outro["walkthroughEnd"] = True
     states.append(State(content=outro, reveal=None, show_note=True, page=len(sections) + 1))
     return states, entries, len(states) - 1

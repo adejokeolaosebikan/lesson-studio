@@ -7,6 +7,8 @@ import { imageExtra, MAX_EXTRAS, type Extra } from "@/lib/extras";
 import { usePictureUpload } from "../usePictureUpload";
 import { movePicture, motionFor, treatments, type Treatment } from "@/lib/motion";
 import { isStory, stories, isChart } from "@/lib/story";
+import { TourEditor } from "./TourEditor";
+import { pictures, newStep, tourFor } from "@/lib/walkthrough";
 import { Slider } from "./VoicePanel";
 
 export const tabs = ["Voice", "Tweaks", "Mix", "Theme", "Media"] as const;
@@ -37,7 +39,7 @@ function Pictures({ lesson, scene, patch, lock }: Props) {
   });
   return <fieldset className="stack" disabled={uploading}>
     <button onClick={() => file.current?.click()}>{uploading ? "Adding…" : "Add picture"}</button>
-    <input hidden ref={file} type="file" accept="image/png,image/jpeg,image/webp" onChange={e => {
+    <input hidden multiple ref={file} type="file" accept="image/png,image/jpeg,image/webp" onChange={e => {
       void upload(Array.from(e.target.files ?? [])); e.target.value = "";
     }}/>
     {error && <p role="alert">{error}</p>}
@@ -49,7 +51,8 @@ function Pictures({ lesson, scene, patch, lock }: Props) {
         <Slider label="Top" min={-200} max={540} step={1} value={pic.y} suffix="" change={y => set({ y })}/>
         <Slider label="Width" min={40} max={Math.max(40, Math.min(960, Math.floor(540 * pic.w / pic.h)))} step={1}
           value={pic.w} suffix="" change={w => set({ w, h: w * pic.h / pic.w })}/>
-        <button onClick={() => patch({ extras: extras.filter(e => e !== pic) })}>Remove picture</button>
+        <button disabled={scene.tour?.steps.some(s=>s.picture===pic.id)} onClick={() => patch({ extras: extras.filter(e => e !== pic) })}>Remove picture</button>
+        {scene.tour?.steps.some(s=>s.picture===pic.id) && <p>Choose Animated walkthrough in Tweaks and remove this picture from its steps first.</p>}
       </div>;
     })}
   </fieldset>;
@@ -92,9 +95,15 @@ export default function Inspector(props: Props) {
     <label>Scene title<input value={scene.heading} maxLength={500} onChange={e => patch({ heading: e.target.value })}/></label>
     <strong>Animation</strong>
     {props.last?.reason && <p>Last export · {props.last.reason}</p>}
-    <label>Scene style<select value={scene.treatment ?? "auto"} onChange={e => patch({ treatment: e.target.value as Treatment })}>
-      {Object.entries(treatments).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+    <label>Scene style<select value={scene.treatment ?? "auto"} onChange={e => {
+      const treatment = e.target.value as Treatment;
+      const image = pictures(scene)[0];
+      const tour = scene.tour ?? tourFor(scene) ?? (image ? {steps:[newStep(image)]} : undefined);
+      patch({ treatment, tour: treatment === "walkthrough" ? tour : scene.tour });
+    }}>
+      {Object.entries(treatments).map(([value,label]) => <option key={value} value={value} disabled={value==="walkthrough" && !pictures(scene).length}>{label}</option>)}
     </select></label>
+    {(kind==="walkthrough" || style==="walkthrough") && <TourEditor scene={scene} patch={patch}/>}
     {hint && <p>{hint}</p>}
     <p role="status">{treatments[kind]} · {kind === "classic"
       ? style === "classic" ? "Standard reveals." : hint
@@ -102,9 +111,9 @@ export default function Inspector(props: Props) {
         : "Use plain cards for branches, two versions for a rewrite, or one marked screenshot for a pointer."
       : "Scrub the draft to preview. Export checks fit and speech timing."}</p>
     {kind !== "classic" && <>
-      <Slider label="Travel" value={scene.travel ?? .6} min={.3} max={1.2} step={.05} suffix="s" change={travel => patch({ travel })}/>
+      <Slider label="Travel" value={scene.travel ?? (kind === "walkthrough" ? 1 : .6)} min={.3} max={1.2} step={.05} suffix="s" change={travel => patch({ travel })}/>
       <Slider label="Cue offset" value={scene.offset ?? 0} min={-.6} max={.6} step={.05} suffix="s" change={offset => patch({ offset })}/>
-      <Slider label={kind === "guide" ? "Pointer entry" : "Row position"} value={scene.placement ?? 0} min={-30} max={30} step={1} suffix=" pt" change={placement => patch({ placement })}/>
+      {kind!=="walkthrough" && <Slider label={kind === "guide" ? "Pointer entry" : "Row position"} value={scene.placement ?? 0} min={-30} max={30} step={1} suffix=" pt" change={placement => patch({ placement })}/>}
       <label>On each reveal<select value={scene.beatSound ?? "none"} onChange={e => patch({ beatSound: e.target.value as Scene["beatSound"] })}>
         <option value="none">None</option><option value="click">Click</option><option value="chime">Chime</option>
       </select></label>
