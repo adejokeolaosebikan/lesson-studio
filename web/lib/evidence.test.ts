@@ -1,3 +1,4 @@
+import { clampPlan } from "./ai/validate";
 import { expect, it } from "vitest";
 import type { Section } from "./ai/prompts";
 import { bindTables, indexEvidence, locateQuote, tableMatches, tableProblems, visualProblems } from "./evidence";
@@ -76,4 +77,24 @@ it("distinguishes a true fact from a field the learner can actually see", () => 
   hidden.narration = visible.narration = "For 1884 the value is 7. For 1885 the value is 12.";
   expect(visualProblems([hidden],data)[0]).toContain("hidden field");
   expect(visualProblems([visible],data)).toEqual([]);
+});
+
+it("preserves numbered and long keys, composite headers and literal cells through the final clamp", () => {
+  const data = 'survey site with a long group name,original reading from the first inspection\n1. North, 7 \n2. South next to the old observatory building,9';
+  const slide = table("table:1:2:1,2");
+  bindTables([slide], data);
+  const [final] = clampPlan({title:"Study",objective:"Compare",sections:[slide]}).sections;
+  expect(final.cards).toEqual(slide.cards);
+  expect(final.subtitle).toBe(slide.subtitle);
+  expect(tableProblems([final], data)).toEqual([]);
+});
+
+it("shows the identifying column when the narration uses its literal cell to locate a row", () => {
+  const data = "row,time,value\n25,1884,7\n26,1885,12";
+  const slide = table("table:1:3:1,2");
+  slide.narration = "The time 1884 row holds 7. The time 1885 row holds 12.";
+  bindTables([slide],data);
+  expect(slide.subtitle).toBe("row / time | value");
+  expect(slide.cards?.[1]).toEqual({title:"26 / 1885",body:"12"});
+  expect(visualProblems([slide], data)).toEqual([]);
 });

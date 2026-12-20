@@ -95,6 +95,13 @@ Use a single worked example. Stay inside one contiguous passage or ordered group
   return instructions.join("\n");
 }
 
+function namesCell(speech: string, field: string, cell: string) {
+  const clean = (s: string) => s.toLowerCase().replace(/[_\s]+/g," ").trim();
+  if (!cell.trim() || !field.trim()) return false;
+  const words = " " + clean(speech).replace(/[.,!?;:](?= |$)/g," ") + " ";
+  return words.includes(` ${clean(field)} ${clean(cell)} `);
+}
+
 export function bindTables(sections: Section[], source: string) {
   if (!sections.some(s=>s.treatment==="table")) return;
   const {tables} = indexEvidence(source);
@@ -115,10 +122,14 @@ export function bindTables(sections: Section[], source: string) {
       cards: rows.map(row => ({title:keyOf(row,qualifier),body:row.cells[c-1]})),
     });
     const selected = { tables:[table], passages:[] };
-    let cells = project(k);
+    const named = table.header.cells.flatMap((field,j) =>
+      j > 0 && j !== c-1 && rows.every(row => row.cells[j].trim()) &&
+        rows.some(row => namesCell(s.narration, field, row.cells[j])) ? [j+1] : []);
+    const qualifier = k ?? (named.length === 1 ? named[0] : undefined);
+    let cells = project(qualifier);
     // If one shared condition uniquely identifies both selected records,
     // keep it on screen. Never guess among several possible conditions.
-    if (!k && !tableMatches(cells, selected)) {
+    if (!qualifier && !tableMatches(cells, selected)) {
       const choices = table.header.cells.flatMap((_,j) => {
         if (!j || j === c-1 || !rows[0].cells[j].trim() || rows[0].cells[j] !== rows[1].cells[j]) return [];
         const choice = project(j+1);
@@ -218,11 +229,12 @@ export function visualProblems(sections: Section[], source: string) {
       // on an omitted field. Check explicit references to that field.
       const table = index?.tables.find(t => tableMatches(s,{tables:[t],passages:[]}));
       const visible = s.subtitle?.split(/ \| | \/ /) ?? [];
-      for (const field of table?.header.cells ?? []) {
+      if (table) for (const [col,field] of table.header.cells.entries()) {
         if (visible.includes(field) || field.length < 2 || !/^[\p{L}\p{N}_. -]+$/u.test(field)) continue;
         const label = field.toLowerCase().replace(/[_.]/g, " ");
         const spoken = " " + narration.toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ") + " ";
-        if ([" column", " field", " is ", " of ", " equals ", " reads "].some(suffix => spoken.includes(" "+label+suffix)))
+        if ([" column", " field", " is ", " of ", " equals ", " reads "].some(suffix => spoken.includes(" "+label+suffix)) ||
+            table.rows.some(row => namesCell(narration, field, row.cells[col])))
           say(`uses the hidden field “${field}”. Include it as a row qualifier or teach just the shown columns.`);
       }
       const values = s.cards?.map(c => c.body) ?? [];
