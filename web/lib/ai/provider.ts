@@ -4,6 +4,7 @@ import { anthropicProvider } from "@/lib/ai/anthropic";
 import { AIUserError } from "@/lib/ai/errors";
 import { openAICompatibleProvider } from "@/lib/ai/openai-compatible";
 import { isStory, supportsStory } from "../story";
+import { checkGrounding, quoteFound } from "../grounding";
 import { motionFor } from "../motion";
 import { clampPlan, copiedDirection, ideaProblems, planProblems, planScore, repairPrompt } from "@/lib/ai/validate";
 import type { DesignKind } from "@/lib/designs";
@@ -197,13 +198,25 @@ export async function writePlan(ai: AIProvider, input: PlanPromptInput, trace?: 
   let plan = normalizePlan(raw, title);
   const screens = input.screens ?? [];
   const checkScreens = (candidate: Plan) => screenProblems(candidate.sections, screens.length, input.keepOrder);
+  // Give invented or spliced citations the same bounded repair as malformed
+  // layouts. Never trade a valid layout for a better quote. Missing citations
+  // still surface in review even when the writer cannot provide one.
+  const badQuotes = (candidate: Plan) => candidate.sections.flatMap((s, i) =>
+    input.sources && s.source && !s.screen && i > 0 && i < candidate.sections.length - 1 &&
+      !quoteFound(s.source, input.sources)
+      ? [`Slide ${i+1} combines or invents source text. Use one exact continuous quote and narrow the explanation to what it supports.`] : []);
   const score = (candidate: Plan) => planScore(candidate, input.settings) + checkScreens(candidate).length * MAX_SLIDES;
-  const problems = plan ? [...checkScreens(plan), ...planProblems(plan, input.settings)] : ["Your answer was not the lesson JSON in the expected shape."];
+  const problems = plan ? [...checkScreens(plan), ...planProblems(plan, input.settings), ...badQuotes(plan)] : ["Your answer was not the lesson JSON in the expected shape."];
   if (trace) trace.firstProblems = problems;
   if (problems.length) {
     if (trace) trace.repaired = true;
     const fixed = normalizePlan(await ask(repairPrompt(prompt, raw, problems)), title);
-    if (fixed && (!plan || score(fixed) < score(plan))) plan = fixed; // only if it really is better
+    if (fixed) {
+      const betterEvidence = plan && input.sources && badQuotes(plan).length > 0 &&
+        checkGrounding(fixed.sections, input.sources).notes.length < checkGrounding(plan.sections, input.sources).notes.length;
+      const improved = plan ? score(plan) - score(fixed) : 1;
+      if (improved > 0 || (improved === 0 && betterEvidence)) plan = fixed;
+    }
   }
   if (!plan || plan.sections.length < 2) return null;
   if (checkScreens(plan).length) {

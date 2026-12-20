@@ -13,6 +13,12 @@ describe("verifyPrompt", () => {
     expect(p).toContain("NONE of the sources says");
     expect(p).toContain('{"problems"');
   });
+  it("distinguishes the visible chart from the full reference", () => {
+    const p = verifyPrompt({ slides: [{ heading: "Totals", treatment: "bars", cards: [{ title: "A", body: "3" }], narration: "Look at the cost." }], references: "name,total,cost\nA,3,2" });
+    expect(p).toContain("Layout: bars");
+    expect(p).toContain("A - 3");
+    expect(p).toContain("chart shows another column");
+  });
   it("says so when there are no sources", () => {
     expect(verifyPrompt({ slides: [{ heading: "x" }] })).toContain("(none)");
   });

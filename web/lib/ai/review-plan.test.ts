@@ -1,8 +1,9 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { submittedScreens, reviewPlan } from "./review-plan";
+import { submittedScreens, reviewPlan, correctClaims, directCases } from "./review-plan";
 import { completeScreenPlan, screenProblems } from "./screen-plan";
 import { normalizePlan, type Section } from "./prompts";
-import { getProvider, imageProvider } from "./provider";
+import { getProvider, imageProvider, type AIProvider } from "./provider";
+import { targetWords } from "../timing";
 
 const row = { owner_id: "11111111-1111-4111-8111-111111111111", id: "22222222-2222-4222-8222-222222222222" };
 const screen = { src: `/api/slide-image/${row.owner_id}/${row.id}/abcd1234.webp`, ok: true, note: "Open the draft", w: 640, h: 400 };
@@ -71,4 +72,47 @@ it("replaces invented capture targets but keeps source-backed controls", async (
   expect(reviewed.assumptions?.join(" ")).toContain("Upload skill");
   const sourced = await reviewPlan(draft, { sources: "Skills page and Upload skill" }, [], "", false);
   expect(sourced.sections[1].shot).toEqual(shot);
+});
+
+it("checks a correction separately and keeps it only when it reduces unsupported claims", async () => {
+  const settings = { durationSec: 36, speed: "normal" as const };
+  const line = Array(Math.round(targetWords(settings) / 3)).fill("place").join(" ");
+  const sections = [section(), section(), section()].map((s,i) => ({
+    ...s, design: i === 0 ? "cover" as const : "bullets" as const, narration: line,
+    source: i === 1 ? "the current place" : undefined,
+  }));
+  const draft = { title: "Home", objective: "Print a path", sections };
+  const claims = [{ slide: 1, claim: "always home", why: "only an example" }];
+  const fixed = { ...draft, title: "Current folder" };
+  const writer: AIProvider = { name: "writer", json: vi.fn(async () => fixed) };
+  const verifier: AIProvider = { name: "verifier", json: vi.fn(async () => []) };
+  const retry = () => correctClaims(draft, claims, "the current place", "Show where", verifier, { writer, settings });
+  expect((await retry())?.draft.title).toBe("Current folder");
+  expect(writer.json).toHaveBeenCalledOnce();
+  expect(verifier.json).toHaveBeenCalledWith(expect.objectContaining({ kind: "verify" }));
+  verifier.json = async () => claims;
+  expect(await retry()).toBeUndefined();
+  writer.json = async () => ({ ...fixed, sections: sections.slice(0, 2) });
+  expect(await retry()).toBeUndefined();
+  const shorter = structuredClone(fixed);
+  shorter.sections[1].narration = "Here.";
+  writer.json = async () => shorter;
+  verifier.json = vi.fn(async () => []);
+  expect(await retry()).toBeUndefined();
+  const withMedia = structuredClone(fixed);
+  withMedia.sections[1].screen = 1;
+  writer.json = async () => withMedia;
+  expect(await retry()).toBeUndefined();
+  expect(verifier.json).not.toHaveBeenCalled();
+  expect(draft.title).toBe("Home");
+});
+
+it("directs complete numbered conditions and leaves steps and explicit layouts alone", () => {
+  const cases: Section = { ...section(), design: "numbered-list", cards: [
+    { title: "x < 0", body: "Below" }, { title: "x == 0", body: "Equal" }, { title: "else", body: "Above" },
+  ] };
+  expect(directCases(cases).treatment).toBe("decision");
+  expect(directCases({ ...cases, treatment: "classic" }).treatment).toBe("classic");
+  expect(directCases({ ...cases, cards: cases.cards?.slice(0, 2) }).treatment).toBeUndefined();
+  expect(directCases({ ...cases, note: "Keep this" }).treatment).toBeUndefined();
 });

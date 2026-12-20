@@ -15,7 +15,7 @@ import imageio_ffmpeg
 from . import model
 
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
-ENGINE = "kokoro-v1.0-int8-duration-v1.1"
+ENGINE = "kokoro-v1.0-int8-duration-v1.1-phrasing2"
 
 
 class NarrationError(RuntimeError):
@@ -39,14 +39,31 @@ def narrator():
 def pronunciations(tokenizer, words: list[str], language: str) -> list[str]:
     # Keep context for homographs. When eSpeak joins words or expands numbers,
     # recover their boundaries before synthesis so later captions cannot drift.
-    parts = tokenizer.phonemize(" ".join(words), lang=language).split()
-    if len(parts) == len(words) and not any(c.isdigit() for word in words for c in word):
-        return parts
-
     from phonemizer import phonemize
 
-    parts = phonemize(words, language, preserve_punctuation=True, with_stress=True, strip=True)
-    return [" ".join(tokenizer.known(part).split()) for part in parts]
+    # Group adjacent prose between numbers. A date on the slide should not
+    # turn "we record" and "the record" into the same pronunciation.
+    parts = [""] * len(words)
+    fallback = []
+    start = 0
+    for end in range(len(words) + 1):
+        if end < len(words) and not any(c.isdigit() for c in words[end]):
+            continue
+        if end > start:
+            phrase = tokenizer.phonemize(" ".join(words[start:end]), lang=language).split()
+            if len(phrase) == end - start:
+                parts[start:end] = phrase
+            else:
+                fallback.extend(range(start, end))
+        if end < len(words):
+            fallback.append(end)
+        start = end + 1
+    if fallback:
+        isolated = phonemize([words[i] for i in fallback], language, preserve_punctuation=True,
+                             with_stress=True, strip=True)
+        for index, part in zip(fallback, isolated, strict=True):
+            parts[index] = " ".join(tokenizer.known(part).split())
+    return parts
 
 
 def word_times(words: list[str], parts: list[str], timings) -> list[dict]:
@@ -75,7 +92,16 @@ def record(text: str, voice: str, speed: float, path: Path) -> list[dict]:
     parts = pronunciations(engine.tokenizer, words, "en-gb" if voice.startswith("b") else "en-us")
     samples, rate, timings = engine.create_timed(
         " ".join(parts), voice, speed=speed, is_phonemes=True,
+        sentence_pause=.34, clause_pause=.13,
     )
+    if any("?" in part for part in parts[:-1]):
+        # Give the listener time to predict the answer. Use Kokoro's silence
+        # detection so we never cut into a voiced consonant or shift only audio.
+        from kokoro_onnx.pauses import Timing, insert
+
+        marks = [Timing("?" if t.phoneme == "?" else " ", t.start, t.end) for t in timings]
+        samples, moved = insert(samples, marks, rate, sentence=.60, clause=0)
+        timings = [Timing(t.phoneme, m.start, m.end) for t, m in zip(timings, moved, strict=True)]
     result = word_times(words, parts, timings)
     with wave.open(str(path), "wb") as wav:
         wav.setparams((1, 2, rate, 0, "NONE", "uncompressed"))
