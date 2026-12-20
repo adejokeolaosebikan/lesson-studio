@@ -127,11 +127,11 @@ export function bindTables(sections: Section[], source: string) {
         rows.some(row => namesCell(s.narration, field, row.cells[j])) ? [j+1] : []);
     const qualifier = k ?? (named.length === 1 ? named[0] : undefined);
     let cells = project(qualifier);
-    // If one shared condition uniquely identifies both selected records,
+    // If a single qualifier uniquely identifies both selected records,
     // keep it on screen. Never guess among several possible conditions.
     if (!qualifier && !tableMatches(cells, selected)) {
       const choices = table.header.cells.flatMap((_,j) => {
-        if (!j || j === c-1 || !rows[0].cells[j].trim() || rows[0].cells[j] !== rows[1].cells[j]) return [];
+        if (!j || j === c-1 || rows.some(row => !row.cells[j].trim())) return [];
         const choice = project(j+1);
         return tableMatches(choice, selected) ? [choice] : [];
       });

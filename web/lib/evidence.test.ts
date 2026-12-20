@@ -137,3 +137,15 @@ it("flags a recall prompt that prints the answer as soon as the question appears
   s.cards![0].body = "What should you put below the sheet?";
   expect(visualProblems([s],"")).toEqual([]);
 });
+
+it("uses the only distinguishing field for two records with the same key", () => {
+  const slide = table("table:1:3:1,2");
+  const data = "site,day,mm\nWest,Monday,7\nWest,Tuesday,9";
+  bindTables([slide],data);
+  expect(slide.subtitle).toBe("site / day | mm");
+  expect(slide.cards?.map(c=>c.title)).toEqual(["West / Monday","West / Tuesday"]);
+  const ambiguous = table("table:1:3:1,2");
+  const source = "site,day,mm,shift\nWest,Monday,7,am\nWest,Tuesday,9,pm";
+  bindTables([ambiguous],source);
+  expect(tableProblems([ambiguous],source)).toHaveLength(1);
+});
