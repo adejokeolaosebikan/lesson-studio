@@ -1,3 +1,4 @@
+import { tableProblems } from "../evidence";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { mkdirSync, readFileSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
@@ -363,6 +364,8 @@ export class Studio {
         return videoRequestMessage({ message: `daily_limit:${account.daily_render_limit}` });
       const draft = edit && this.videoDraft(lesson, edit.video);
       if (edit && (!draft || draft.revision !== edit.revision)) return "The video draft changed. Refresh before exporting.";
+      const problem = tableProblems(draft?.cut.sections ?? row.plan.sections, row.idea?.sources ?? "")[0];
+      if (problem) return problem;
       this.add("job", lesson, { cut: draft?.cut, state: "queued", message: "Waiting for the video maker", progress: 0 });
       return null;
     });

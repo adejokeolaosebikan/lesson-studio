@@ -9,6 +9,7 @@ import { DEFAULTS } from "./timing";
 
 type Pair = [string,string];
 const samples: Record<Story, Pair[]> = {
+  table: [["North","23"],["South","12"]],
   bars: [["East","−3 °C"],["West","0 °C"],["South","4.5 °C"]],
   trend: [["Mon"," 0 "],["Tue","0"],["Wed","-7"]],
   share: [["Coast","33.3%"],["Valley","66.7%"]],
@@ -33,8 +34,8 @@ function section(treatment: string | undefined, pairs: Pair[]) {
     cards:pairs.map(([title,body])=>({title,body}))});
 }
 
-it("keeps twenty styles independent of automatic and original layout choices", () => {
-  expect(Object.keys(treatments).filter(k => !["auto","classic"].includes(k))).toHaveLength(20);
+it("keeps twenty-one styles independent of automatic and original layout choices", () => {
+  expect(Object.keys(treatments).filter(k => !["auto","classic"].includes(k))).toHaveLength(21);
 });
 
 for (const [name, pairs] of Object.entries(samples)) {

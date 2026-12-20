@@ -1,3 +1,4 @@
+import { bindTables, visualProblems } from "../evidence";
 import { motionFor } from "../motion";
 import { roomForShot } from "@/lib/shots";
 import { checkGrounding, quoteFound, supportsSlide } from "@/lib/grounding";
@@ -49,7 +50,7 @@ export function recoverEvidence(draft: Plan, sources: string, claims: Claim[], e
   if (!Array.isArray(evidence)) return draft;
   const body = sources.replace(/^\[(?:File|Note|Skill): .*?\]$/gm, "");
   const sections = draft.sections.map((s, i) => {
-    if (!i || i === draft.sections.length - 1 || s.screen || claims.some(c => c.slide === i+1)) return s;
+    if (!i || s.treatment === "table" || i === draft.sections.length - 1 || s.screen || claims.some(c => c.slide === i+1)) return s;
     if (quoteFound(s.source, sources) && supportsSlide(s, sources)) return s;
     const matches = evidence.filter(e => e?.slide === i+1);
     if (matches.length !== 1) return s;
@@ -66,10 +67,11 @@ export async function correctClaims(draft: Plan, claims: Claim[],
   sources: string, author: string, verifier: AIProvider, { writer, settings }: FirstDraft, narrow = false) {
   if (!sources.trim() || draft.sections.some(hasMedia)) return;
   const original = checkGrounding(draft.sections, sources);
-  if (!claims.length && !original.notes.length) return;
+  const visible = visualProblems(draft.sections, sources);
+  if (!claims.length && !original.notes.length && !visible.length) return;
   const prompt = planPrompt({ idea: author, proposal: { title: draft.title }, settings, sources });
   const feedback = claims.map(c => `Slide ${c.slide}: ${c.claim} — ${c.why}`);
-  feedback.push(...original.notes);
+  feedback.push(...original.notes, ...visible);
   feedback.push("Fix the cited passages and claims. Preserve the slide count, length and unaffected material. Each teaching slide needs a contiguous excerpt containing the key terms actually used. Retain qualifications in every paraphrase and answer.");
   feedback.push("The previous draft is not evidence. Remove unsupported details even from the title. Keep the same teaching goal and use a narrower example if needed. Include exact source quotes. Make the visible cards demonstrate the specific example being narrated. If the evidence is missing from a chart, change the chart or teach only the displayed values.");
   // Repeating the rejected script can anchor the next attempt to an
@@ -84,7 +86,9 @@ Rebuild from evidence. The title suggests a topic only. It may contain a false p
   const raw = await writer.json({ kind: "plan", settings, title: draft.title, prompt: instruction });
   const candidate = normalizePlan(raw, draft.title);
   if (!candidate || candidate.sections.length !== draft.sections.length || candidate.sections.some(hasMedia)) return;
+  bindTables(candidate.sections, sources);
   const fixed = clampPlan(candidate);
+  if (visualProblems(fixed.sections, sources).length) return;
   if (planProblems(fixed, settings).length || !scriptFits(fixed.sections, settings)) return;
   // Rechecking the same assertion can produce a different verdict. Keep
   // the previous warning if the writer left the flagged slide unchanged.
@@ -99,7 +103,7 @@ Rebuild from evidence. The title suggests a topic only. It may contain a false p
   if (narrow && (remaining.length || grounded.notes.length)) return;
   if (grounded.notes.length > original.notes.length) return;
   if (remaining.length < claims.length ||
-      (!remaining.length && grounded.notes.length < original.notes.length)) {
+      (!remaining.length && (visible.length || grounded.notes.length < original.notes.length))) {
     return { draft: supported, claims: remaining };
   }
 }
@@ -121,7 +125,7 @@ export async function reviewPlan(draft: Plan, idea: Partial<IdeaState>, screens:
         // A failed provider call stops retries and retains the last checked draft.
         const initial = draft;
         for (const narrow of [false, true]) {
-          if (!claims.length && !grounded.notes.length) break;
+          if (!claims.length && !grounded.notes.length && !visualProblems(draft.sections, idea.sources).length) break;
           try {
             const result = await correctClaims(draft, claims, idea.sources, author, verifier, first, narrow);
             if (!result) continue;
@@ -139,6 +143,7 @@ export async function reviewPlan(draft: Plan, idea: Partial<IdeaState>, screens:
       warnings.push("I couldn't double-check this script against your sources just now. Read every slide against them before you approve.");
     }
   }
+  if (idea.sources && !screens.length) warnings.push(...visualProblems(grounded.sections,idea.sources));
   const assumptions = [...(draft.assumptions ?? []).filter(a => !a.startsWith(REORDER_PREFIX)), ...grounded.notes, ...warnings];
 
   const known = [screensCorpus(screens), idea.sources, author].join(" ");

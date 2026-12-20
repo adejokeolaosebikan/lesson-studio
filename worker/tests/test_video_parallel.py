@@ -129,3 +129,42 @@ def test_a_failing_chunk_reports_an_error_and_cleans_up(tmp_path):
     with pytest.raises(Exception):
         draw_video(paths, state_index, outro, tl, str(out), False, workers=3)
     assert not (tmp_path / "x.mp4.parts").exists()
+
+
+@pytest.mark.parametrize("music", [False, True])
+def test_mux_keeps_final_picture_when_audio_ends_between_aac_packets(tmp_path, music):
+    from render.video import mix_audio
+
+    video = str(tmp_path / "picture.mp4")
+    speech = str(tmp_path / "source.wav")
+    output = str(tmp_path / "lesson.mp4")
+    subprocess.run([FF, "-loglevel", "error", "-f", "lavfi", "-i", f"color=white:size=96x54:rate={FPS}",
+                    "-frames:v", "1234", "-c:v", "libx264", video], check=True)
+    subprocess.run([FF, "-loglevel", "error", "-f", "lavfi", "-i", "sine=d=0.3", speech], check=True)
+    mix_audio(video, [speech], [1.2], 1234 / FPS, str(tmp_path), output, music_on=music)
+    assert len(decode_small(output)) == 1234
+
+
+@pytest.mark.parametrize("recovers", [True, False])
+def test_short_audio_is_retried_once_before_replacing_the_export(tmp_path, monkeypatch, recovers):
+    from render import video
+
+    previous = tmp_path / "lesson.mp4"
+    previous.write_bytes(b"previous")
+    attempts = []
+
+    def interrupted_mix(picture, recordings, starts, total, folder, path, *args):
+        length = total if attempts and recovers else 1.2
+        attempts.append(length)
+        subprocess.run([FF, "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"sine=d={length}",
+                        "-c:a", "aac", path], check=True)
+
+    monkeypatch.setattr(video, "_mix_once", interrupted_mix)
+    if recovers:
+        video.mix_audio("video", [], [], 4, str(tmp_path), str(previous))
+        assert previous.read_bytes() != b"previous"
+    else:
+        with pytest.raises(RuntimeError, match="audio duration"):
+            video.mix_audio("video", [], [], 4, str(tmp_path), str(previous))
+        assert previous.read_bytes() == b"previous"
+    assert len(attempts) == 2

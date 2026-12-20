@@ -179,6 +179,9 @@ export function clampPlan(plan: Plan): Plan {
       }
       const spec = limits(s.design);
       if (!spec) return { ...s, heading: clampWords(s.heading, 8), points: s.points.map((p) => clampWords(p, 12)) };
+      // Source keys, headers and cells are literal. Number stripping or
+      // shortening one would change its identity. Measure the full table.
+      if (s.treatment === "table") return { ...s, heading: clampWords(s.heading, spec.headingMaxWords + 1) };
       const r = spec.roles;
       return {
         ...s,

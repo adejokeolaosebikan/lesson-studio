@@ -35,6 +35,37 @@ def anchor(label: str, words: list[dict]) -> float | None:
     return hits[0] if len(hits) == 1 else None
 
 
+def row_anchor(label, words, *, explicit=False):
+    """Row two is a key. The value two in the preceding row is not."""
+    if not re.fullmatch(r"0|[1-9]\d*", label):
+        return anchor(label, words)
+    small = "zero one two three four five six seven eight nine ten eleven twelve".split()
+    forms = {label}
+    if label in {str(i) for i in range(len(small))}:
+        forms.add(small[int(label)])
+    tokens = [re.sub(r"['’]s$", "", w["w"].casefold().strip(".,!?;:")) for w in words]
+    hits = [w["t"] for i, w in enumerate(words) if tokens[i] in forms and
+            (tokens[max(0,i-1):i] in (["row"], ["rowname"], ["rownames"]) or tokens[max(0,i-2):i] == ["row", "label"])]
+    if hits:
+        return hits[0] if len(hits) == 1 else None
+    if explicit:
+        return None
+    exact = [w["t"] for w, token in zip(words, tokens) if token == label]
+    return exact[0] if len(exact) == 1 else None
+
+
+def table_anchors(labels, words):
+    """Use the row number of a qualified label only if it identifies one row."""
+    keys = [label.partition(" / ")[0] for label in labels]
+    hits = []
+    for key, label in zip(keys, labels):
+        if key != label and key.isdecimal() and keys.count(key) == 1:
+            hits.append(row_anchor(key, words, explicit=True))
+        else:
+            hits.append(row_anchor(label, words))
+    return hits
+
+
 def phrase_cues(cards, words, hits, speech):
     """Recover paraphrased labels from distinctive words on their own card."""
     def terms(text):
@@ -117,6 +148,36 @@ def passage_cues(kind, cards, words, speech):
         return cues
 
 
+def terminal_cues(cards, words, speech):
+    """An opening explanation may already be about the second line of code."""
+    if len(cards) != 2:
+        return None
+
+    def terms(text):
+        return {t for t in re.findall(r"[a-z]{3,}", text.casefold())
+                if t not in {"the", "this", "with", "for", "from", "and", "that", "you", "your"}}
+
+    first, second = [terms(c.get("body") or "") for c in cards]
+    specific = second - first
+    if len(specific) < 2:
+        return None
+    heard = set()
+    onset = None
+    for word in words:
+        tokens = terms(word["w"])
+        if tokens & (first - second):
+            return None
+        if tokens & specific:
+            if onset is None:
+                onset = word["t"]
+            heard.update(tokens & specific)
+            if len(heard) >= 2 and onset < speech/2:
+                return [0., max(.6, onset)] if speech >= 1.5 else None
+        if word["w"].endswith((".", "!", "?")):
+            break
+    return None
+
+
 def schedule(section, slide, states, words, speech, estimated):
     kind = states[0].kind
     if kind == "classic":
@@ -130,7 +191,12 @@ def schedule(section, slide, states, words, speech, estimated):
         return Animation("classic", [], [], [], "Too little speech for distinct entrances")
     cards = section.get("cards") or []
     labels = [section.get("targetLabel", "")] if guide else [c.get("title", "") for c in cards]
-    hits = [None if estimated else anchor(label or "", words) for label in labels]
+    if estimated:
+        hits = [None] * len(labels)
+    elif kind == "table":
+        hits = table_anchors([label or "" for label in labels], words)
+    else:
+        hits = [anchor(label or "", words) for label in labels]
     answer_onset = False
     # The speaker rarely says the labels "Question" and "Answer". Use the
     # measured answer onset instead of revealing the solution mid-question.
@@ -147,13 +213,18 @@ def schedule(section, slide, states, words, speech, estimated):
     reason = "" if precise else "Even spacing · no unique ordered speech anchors"
     cues = hits if precise else [speech * i / n for i in range(n)]
     if not precise and not estimated and kind in {
-        "terminal", "process", "checklist", "equation", "spotlight", "compare", "bars", "map", "stack"
+        "terminal", "process", "checklist", "equation", "spotlight", "compare", "bars", "map", "stack", "table"
     }:
         # For one sentence per item, prefer the recorded phrase boundaries
         # over a clock division. Never override a conflicting timed label.
         boundaries = [0.0] + [b["t"] for a, b in zip(words, words[1:]) if a["w"].endswith((".", "?", "!"))]
         ends = boundaries[1:] + [speech]
-        if len(boundaries) == n == len(hits) and all(
+        if kind == "terminal" and all(t is None for t in hits) and (
+            opening := terminal_cues(cards, words, speech)
+        ):
+            cues = opening
+            reason = "Opening phrase names the second command"
+        elif len(boundaries) == n == len(hits) and all(
             end - start >= .55 and (hit is None or start <= hit < end)
             for start, end, hit in zip(boundaries, ends, hits)
         ):

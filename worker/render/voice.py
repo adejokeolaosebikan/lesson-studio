@@ -12,10 +12,10 @@ from pathlib import Path
 
 import imageio_ffmpeg
 
-from . import model
+from . import direction, model
 
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
-ENGINE = "kokoro-v1.0-int8-duration-v1.1-phrasing3"
+ENGINE = "kokoro-v1.0-int8-duration-v1.1-direction3"
 
 
 class NarrationError(RuntimeError):
@@ -109,21 +109,25 @@ def word_times(words: list[str], parts: list[str], timings) -> list[dict]:
 
 def record(text: str, voice: str, speed: float, path: Path) -> list[dict]:
     engine = narrator()
-    words = text.split()
-    parts = pronunciations(engine.tokenizer, words, "en-gb" if voice.startswith("b") else "en-us")
-    samples, rate, timings = engine.create_timed(
-        " ".join(parts), voice, speed=speed, is_phonemes=True,
-        sentence_pause=.34, clause_pause=.13,
-    )
-    if any("?" in part for part in parts[:-1]):
-        # Give the listener time to predict the answer. Use Kokoro's silence
-        # detection so we never cut into a voiced consonant or shift only audio.
-        from kokoro_onnx.pauses import Timing, insert
+    language = "en-gb" if voice.startswith("b") else "en-us"
 
-        marks = [Timing("?" if t.phoneme == "?" else " ", t.start, t.end) for t in timings]
-        samples, moved = insert(samples, marks, rate, sentence=.60, clause=0)
-        timings = [Timing(t.phoneme, m.start, m.end) for t, m in zip(timings, moved, strict=True)]
-    result = word_times(words, parts, timings)
+    def synthesize(words, pace):
+        parts = pronunciations(engine.tokenizer, words, language)
+        for i, token in enumerate(words):
+            spoken = direction.spoken_form(token)
+            if spoken != token:
+                parts[i] = engine.tokenizer.phonemize(spoken, lang=language)
+            if not parts[i].strip() and any(c.isascii() and c.isalnum() for c in token):
+                raise NarrationError("Missing pronunciation in local speech")
+        samples, rate, timings = engine.create_timed(
+            " ".join(parts), voice, speed=pace, is_phonemes=True,
+            sentence_pause=.34, clause_pause=.14,
+        )
+        marks = word_times(words, parts, timings)
+        return direction.inspect_take(samples, rate, marks, pace, speed)
+
+    samples, rate, result, report = direction.direct(direction.sentences(text.split()), synthesize, speed)
+    path.with_suffix(".direction.json").write_text(json.dumps(report), encoding="utf-8")
     with wave.open(str(path), "wb") as wav:
         wav.setparams((1, 2, rate, 0, "NONE", "uncompressed"))
         wav.writeframes((samples.clip(-1, 1) * 32767).astype("<i2").tobytes())

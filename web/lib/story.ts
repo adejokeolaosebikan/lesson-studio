@@ -2,6 +2,7 @@ import type { Card } from "./designs";
 
 // One vocabulary for the outline writer, Tweaks, preview and exported scene metadata.
 export const stories = {
+  table: ["Data table", "Trace two or three rows in one field. Put the two exact headers in subtitle separated by |. Use row keys as titles and literal cells as bodies."],
   bars: ["Bar comparison", "Compare quantities in one unit."],
   trend: ["Trend line", "Trace values at equally spaced times in source order."],
   share: ["Parts of a whole", "Show positive percentages of one whole totaling 100%."],
@@ -60,6 +61,7 @@ export function supportsStory(kind: Story, cards: Card[]) {
   if (labels.some(t => !t)) return false;
   if (isChart(kind)) return new Set(labels).size === cards.length && !!series(kind, cards);
   switch (kind) {
+    case "table": return cards.length <= 3 && new Set(labels).size === cards.length;
     case "compare": case "recall": return cards.length === 2;
     case "dialogue": return labels[0] !== labels[1] && labels.every((t,i) => t === labels[i%2]);
     case "decision": return new Set(labels).size === cards.length;
