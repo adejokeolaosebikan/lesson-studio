@@ -73,3 +73,17 @@ def test_early_terminal_detail_needs_two_distinct_terms_from_same_sentence():
     assert cue("Use the Age column and call mean.") == [0., 1.]
     assert cue("Read the file and then compute mean age.") is None
     assert cue("Choose Age. Then call mean.") is None
+
+
+def test_composite_keys_only_use_explicit_distinct_row_references():
+    from render.motion import table_anchors
+
+    def cues(labels, text):
+        return table_anchors(labels, [{"w": w, "t": i*.5} for i, w in enumerate(text.split())])
+
+    keys = ["1 / A", "2 / A"]
+    assert cues(keys, "Rownames 1 gives ten. Rownames 2 gives seven.") == [.5, 2.5]
+    assert cues(keys, "Row one has 2. Row two has 1.") == [.5, 2.5]
+    assert cues(keys, "First 1 then 2.") == [None, None]
+    assert cues(["1 / A", "1 / B"], "Row one is something.") == [None, None]
+    assert cues(keys, "Row 1 then row 2 then row 2.") == [.5, None]
