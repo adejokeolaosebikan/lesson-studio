@@ -5,6 +5,7 @@ import { DEFAULT_THEME, type Theme } from "./theme";
 import { VOICES } from "./voices";
 import { normalizeExtras, type Extra } from "./extras";
 
+import { readTour } from "./walkthrough";
 import { treatments } from "./motion";
 
 export type Chapter = {
@@ -108,7 +109,9 @@ export function buildCut(source: Cut, input: Cut, owns: (r: Recording) => boolea
     const { treatment, travel, offset, focusX, focusY, placement, beatSound } = scene;
     const extras = normalizeExtras(scene.extras);
     if (extras?.some((e: Extra) => e.type === "image" && (!e.src || (!source.sections[i].extras?.some(x => x.src === e.src) && !ownsImage(e.src))))) return null;
-    sections.push({ ...source.sections[i], heading, extras, narration: narration.trim(), speaker, pace, gain, pitch, denoise,
+    const tour = readTour(scene.tour, {...source.sections[i], extras});
+    if (scene.tour !== undefined && !tour || treatment === "walkthrough" && !tour) return null;
+    sections.push({ ...source.sections[i], heading, extras, tour, narration: narration.trim(), speaker, pace, gain, pitch, denoise,
       treatment, travel, offset, focusX, focusY, placement, beatSound,
       push, shake, ease, cue, tones: scene.tones?.map(({ first, end, pitch, gain }) => ({ first, end, pitch, gain })),
       recording: normalizeRecording(scene.recording), reference: normalizeRecording(scene.reference) });

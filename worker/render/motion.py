@@ -178,8 +178,50 @@ def terminal_cues(cards, words, speech):
     return None
 
 
+def walkthrough(section, slide, state, words, speech, estimated):
+    """Pin explicit actions to unique phrases. Distribute untimed actions between those pins."""
+    n = len(state.steps)
+    if not n or speech < .55*n:
+        return Animation("classic", [], [], [], "Too little speech for walkthrough")
+    pins = {0: 0., n: speech}
+    for i, label in enumerate(state.anchors):
+        if not label:
+            continue
+        hit = None if estimated else anchor(label, words)
+        if hit is None:
+            return Animation("classic", [], [], [], "Walkthrough cue missing or repeated")
+        pins[i] = hit
+    cues = []
+    travel = section.get("travel", 1.)
+    for i, j in zip(sorted(pins), sorted(pins)[1:]):
+        interval = (pins[j] - pins[i]) / (j-i)
+        if interval < .35:
+            return Animation("classic", [], [], [], "Walkthrough cues too close or out of order")
+        cues.extend(pins[i] + k*interval for k in range(j-i))
+    # A quick click must not accelerate a slower action elsewhere in the scene.
+    # Keep every pose inside the interval before the next action.
+    actions = (section.get("tour") or {}).get("steps", [])
+    starts, lengths = [], []
+    for i, cue in enumerate(cues):
+        available = (cues[i+1] if i+1<n else speech) - cue
+        typing = i < len(actions) and actions[i].get("action") == "type"
+        length = min(available, min(5., available*.90) if typing else travel)
+        lead = min(.42*travel, .32) if not typing else 0
+        earliest = starts[-1] + lengths[-1] if starts else slide.start
+        start = slide.voice_start + cue + section.get("offset", 0) - lead
+        latest = slide.voice_start + cue + available - length
+        starts.append(max(earliest, min(latest, start)))
+        lengths.append(length)
+    return Animation("walkthrough", starts, lengths, state.steps)
+
+
 def schedule(section, slide, states, words, speech, estimated):
     kind = states[0].kind
+    if kind == "walkthrough":
+        animation = walkthrough(section, slide, states[0], words, speech, estimated)
+        if animation.reason and section.get("treatment") == "walkthrough":
+            raise ValueError(f"Slide {states[0].page}: {animation.reason}. Check spoken cues or leave them blank.")
+        return animation
     if kind == "classic":
         requested = section.get("treatment") not in (None, "auto", "classic")
         reason = states[0].reason or ("Required content or target missing" if requested else "")

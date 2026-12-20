@@ -34,8 +34,8 @@ function section(treatment: string | undefined, pairs: Pair[]) {
     cards:pairs.map(([title,body])=>({title,body}))});
 }
 
-it("keeps twenty-one styles independent of automatic and original layout choices", () => {
-  expect(Object.keys(treatments).filter(k => !["auto","classic"].includes(k))).toHaveLength(21);
+it("keeps twenty-two styles independent of automatic and original layout choices", () => {
+  expect(Object.keys(treatments).filter(k => !["auto","classic"].includes(k))).toHaveLength(22);
 });
 
 for (const [name, pairs] of Object.entries(samples)) {

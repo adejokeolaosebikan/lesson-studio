@@ -1,3 +1,4 @@
+import { tourFor, type Tour } from "./walkthrough";
 import type { Chapter, Scene } from "./cut";
 import type { SlideContent } from "./designs";
 import { stories, type Story, inferStory, isStory, supportsStory } from "./story";
@@ -6,10 +7,11 @@ const names = Object.fromEntries(Object.entries(stories).map(([id, [name]]) => [
 
 export const treatments = {
   auto: "Automatic", map: "Branch diagram", rewrite: "Before and after",
-  guide: "Guided pointer", ...names, classic: "Original slide",
+  walkthrough: "Animated walkthrough", guide: "Guided pointer", ...names, classic: "Original slide",
 };
 export type Treatment = keyof typeof treatments;
 export type Motion = {
+  tour?: Tour;
   treatment?: Treatment;
   travel?: number;
   offset?: number;
@@ -21,6 +23,7 @@ export type Motion = {
 
 export function motionFor(s: SlideContent & Motion): Treatment {
   const mode = s.treatment ?? "auto";
+  if ((mode === "auto" || mode === "walkthrough") && tourFor(s)) return "walkthrough";
   if (mode === "classic" || s.design === "cover" || Object.keys(s.overrides ?? {}).length) return "classic";
   const extras = s.extras ?? [];
   if (extras.length) {
@@ -78,7 +81,7 @@ export function changedWords(a: string, b: string) {
 // The last export only establishes a fallback for the layout and speech it measured.
 function fallbackInputs(s: Scene) {
   return JSON.stringify([s.treatment, s.design, s.heading, s.subtitle, s.cards, s.extras, s.placement,
-    s.targetLabel, s.narration, s.pace, s.speaker, s.recording, s.reference]);
+    s.tour, s.targetLabel, s.narration, s.pace, s.speaker, s.recording, s.reference]);
 }
 
 // Use the last export's voice anchors for scrubbing. Before the first animated
@@ -88,11 +91,20 @@ export function draftBeat(scene: Scene, chapter: Chapter, time: number, source: 
   const a = chapter.animation;
   if (kind === "classic") return undefined;
   if (a?.kind === "classic" && a.reason && !speechChanged && fallbackInputs(source) === fallbackInputs(scene)) return undefined;
-  const n = kind === "guide" ? 1 : scene.cards!.length;
+  const tour = kind === "walkthrough" ? tourFor(scene) : undefined;
+  const n = tour?.steps.length ?? (kind === "guide" ? 1 : scene.cards!.length);
   const speech = chapter.speech ?? chapter.start;
   const span = Math.max(.01, (chapter.stop ?? chapter.end ?? speech + 1) - speech);
-  let duration = Math.min(scene.travel ?? .6, span / n * .85);
-  const useAnchors = a?.kind === kind && a.starts.length === n;
+  let duration = Math.min(scene.travel ?? (tour ? 1 : .6), span / n * .85);
+  const useAnchors = a?.kind === kind && a.starts.length === n &&
+    (!tour || (!speechChanged && scene.narration === source.narration &&
+      JSON.stringify(tour) === JSON.stringify(tourFor(source))));
+  if (tour && useAnchors && scene.travel===source.travel && scene.offset===source.offset) {
+    return a.starts.reduce((sum, start, i) => {
+      const p = Math.min(1,Math.max(0,(time-start)/a.durations[i]));
+      return sum + (scene.ease==="linear" ? p : p*p*(3-2*p));
+    },0);
+  }
   // The worker shortens both entrances to fit a brief answer. Reuse its
   // measured duration and apply no anticipation to the spoken response.
   let answer: number | undefined;

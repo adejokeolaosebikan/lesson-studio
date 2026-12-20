@@ -125,10 +125,18 @@ Download the how-to guide from **Slides → Export**. After approving a render o
 
 ### Narration-driven animation
 
-Generate a lesson normally, then open **Review → Edit video → Tweaks**. Choose from 20 scene styles. Automatic can turn steps into a process, comparable quantities into bars, years into milestones and Question and Answer into a reveal. It also handles branches, Before and After revisions and marked screenshots. The writer can suggest the layout. For walkthroughs, capture the relevant tab or add a screenshot in the existing workflow, then confirm the target. The worker never operates your live account.
+Generate a lesson normally, then open **Review → Edit video → Tweaks**. Choose from 22 scene styles. Automatic can turn steps into a process, comparable quantities into bars, years into milestones and Question and Answer into a reveal. It also handles branches, Before and After revisions and marked screenshots. The writer can suggest the layout. For walkthroughs, capture the relevant tab or add a screenshot in the existing workflow, then confirm the target. The worker never operates your live account.
 
 - Switch **Scene style** to **Original slide** to retain the standard reveals. Custom styling, unsuitable layouts and missing targets also use the original. A named control with missing or ambiguous word timing keeps its static mark.
 - Adjust travel time, cue offset, row position or pointer entry, easing, camera focus and sounds. The draft preview uses the original soundtrack and last known timings. Export a new version to hear changes, regenerate cues and check captions. The previous video remains available.
 - Check the narration and the correctness of each target. A geometrically valid marker can still identify the wrong button. The editor reports when the last export fell back or used even timing.
+
+#### Animated walkthroughs
+
+In **Media**, add screenshots of the steps you took, including the result. In **Tweaks → Scene style → Animated walkthrough**, choose a picture for each of up to eight steps per scene. Reuse a picture to move the camera or point to another control. Click a target or drag across the preview to mark a selection, arrow path or single line of text on a solid background. **Type** reveals existing text in that rectangle. Match **Field color** to its background. Check the framing at the chosen zoom. The walkthrough uses the selected pictures and step labels in place of the slide layout.
+
+For example, show a blank form, reveal the completed field, click **Save**, then show the confirmation. Give each step a unique spoken phrase in narration order, or leave its cue blank to share the time between nearby cues. The draft estimates timing until export. If export flags a cue, make it more specific, move the steps apart or clear the cue. Use uncropped pictures without blur masks and remove private content before uploading.
+
+**Automatic** can sequence plain screenshot collections or focus on a confirmed arrow target in a simple screenshot lesson. It keeps the original layout if the animation cannot fit or the voice cue cannot be located. Studio animates supplied captures and never clicks through the live product for you.
 
 See [the 20 scene styles and sample lessons](docs/research/motion-library.md) for input formats, examples, checks and limits.
