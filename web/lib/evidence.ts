@@ -106,7 +106,7 @@ export function bindTables(sections: Section[], source: string) {
   if (!sections.some(s=>s.treatment==="table")) return;
   const {tables} = indexEvidence(source);
   for (const s of sections) {
-    if (s.treatment !== "table" || s.screen || s.shot) continue;
+    if (s.treatment !== "table" || s.screen) continue;
     const m = /^table:(\d+):(\d+):(\d+),(\d+)(?::(\d+))?$/.exec(s.source ?? "");
     if (!m) continue;
     const [,t,c,a,b] = m.map(Number);
@@ -137,6 +137,9 @@ export function bindTables(sections: Section[], source: string) {
       });
       if (choices.length === 1) cells = choices[0];
     }
+    // Only new writer drafts reach this compiler. A resolved selector
+    // supplies the graphic itself, superseding a proposed screen capture.
+    if (s.shot && tableMatches(cells, selected)) delete s.shot;
     s.subtitle = cells.subtitle;
     s.cards = cells.cards;
     s.source = rows.map(r=>r.text).join("\n");
@@ -224,19 +227,27 @@ export function visualProblems(sections: Section[], source: string) {
       if (count === 3) say("reads the same long version a third time. Keep the exact identifier on screen and refer to its role.");
     }
     const kind = motionFor(s);
-    if (s.treatment === "table") {
-      // The selected records may be correct, yet the voice can still rely
-      // on an omitted field. Check explicit references to that field.
-      const table = index?.tables.find(t => tableMatches(s,{tables:[t],passages:[]}));
-      const visible = s.subtitle?.split(/ \| | \/ /) ?? [];
+    if (s.cards?.length && !s.extras?.length &&
+        /\b(?:(?:watch|see|follow|look at) (?:the |this |that )?(?:arrow|vector)s?\b|(?:one|an?|the) arrow (?:sits|moves|points)\b)/i.test(narration))
+      say("promises a drawing on text cards. Show the actual diagram or explain the example in words.");
+    // Include the immediately following recall. Its prompt can ask for a
+    // source-backed value that was never present in the demonstration.
+    const example = s.treatment === "table" ? s : (s.treatment === "recall" || kind === "recall") ? sections[i-1] : undefined;
+    if (example?.treatment === "table") {
+      const table = index?.tables.find(t => tableMatches(example,{tables:[t],passages:[]}));
+      const visible = example.subtitle?.split(/ \| | \/ /) ?? [];
+      const description = example === s ? narration :
+        [narration,s.heading,s.subtitle,...(s.cards ?? []).flatMap(c=>[c.title,c.body])].join(" ");
+      const spoken = " " + description.toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ") + " ";
       if (table) for (const [col,field] of table.header.cells.entries()) {
         if (visible.includes(field) || field.length < 2 || !/^[\p{L}\p{N}_. -]+$/u.test(field)) continue;
         const label = field.toLowerCase().replace(/[_.]/g, " ");
-        const spoken = " " + narration.toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ") + " ";
         if ([" column", " field", " is ", " of ", " equals ", " reads "].some(suffix => spoken.includes(" "+label+suffix)) ||
-            table.rows.some(row => namesCell(narration, field, row.cells[col])))
+            table.rows.some(row => namesCell(description, field, row.cells[col])))
           say(`uses the hidden field “${field}”. Include it as a row qualifier or teach just the shown columns.`);
       }
+    }
+    if (s.treatment === "table") {
       const values = s.cards?.map(c => c.body) ?? [];
       const numbers = narration.match(/-?\d+(?:\.\d+)?/g) ?? [];
       if (values.every(v => v && /^-?\d+(?:\.\d+)?$/.test(v)) &&
@@ -255,6 +266,14 @@ export function visualProblems(sections: Section[], source: string) {
     if (kind === "stack" && /\b(?:side by side|columns? next to)\b/i.test(narration))
       say("describes a side-by-side comparison while showing a vertical stack.");
     if (kind === "recall") {
+      const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu)?.join(" ") ?? "";
+      const afterQuestion = narration.match(/\?\s*([^.!?]+)/)?.[1];
+      if (afterQuestion) {
+        const answer = words(afterQuestion);
+        const prompt = words(s.cards?.[0]?.body ?? "");
+        if (answer.split(" ").length >= 4 && (` ${prompt} `).includes(` ${answer} `))
+          say("prints the spoken answer on the question card. Move it to the reveal.");
+      }
       const solution = s.cards?.[1]?.body?.trim().toLowerCase();
       if (solution && solution.length >= 4 && [s.heading,s.subtitle,s.cards?.[0]?.body].some(v=>v?.toLowerCase().includes(solution)))
         say("reveals the full solution before the answer card.");

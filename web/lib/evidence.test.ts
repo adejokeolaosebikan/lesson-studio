@@ -98,3 +98,42 @@ it("shows the identifying column when the narration uses its literal cell to loc
   expect(slide.cards?.[1]).toEqual({title:"26 / 1885",body:"12"});
   expect(visualProblems([slide], data)).toEqual([]);
 });
+
+it("catches a quiz relying on a field omitted from the preceding table", () => {
+  const data = "row,weight,group\n1,4.17,ctrl\n2,5.58,trt";
+  const slide = table("table:1:2:1,2");
+  slide.narration = "The weights are 4.17 and 5.58.";
+  bindTables([slide],data);
+  const quiz: Section = {points:[],heading:"Find the group",design:"cards",treatment:"recall",narration:"What group is row one in?", cards:[{body:"Read the group column."},{body:"ctrl"}]};
+  expect(visualProblems([slide,quiz],data)[0]).toContain("hidden field");
+  const both = {...slide,source:"table:1:2:1,2:3"};
+  bindTables([both],data);
+  expect(visualProblems([both,quiz],data)).toEqual([]);
+});
+
+it("flags a promised vector drawing on text cards while allowing a supplied picture", () => {
+  const s: Section = {points:[],heading:"Scale",design:"cards", treatment:"process", narration:"Watch the arrow move to the right.",cards:[{body:"Scale b1"},{body:"Add them"}]};
+  expect(visualProblems([s],"")[0]).toContain("drawing");
+  expect(visualProblems([{...s,screen:1}],"")).toEqual([]);
+});
+
+it("prefers a resolved source selector over a generated screenshot suggestion", () => {
+  const shot = {capture:"Find this spreadsheet",point:"weight"};
+  const slide = {...table("table:1:2:1,2"),shot};
+  const invalid = {...table("table:1:2:1,8"),shot};
+  const uploaded = {...slide,screen:1};
+  bindTables([slide,invalid,uploaded],"row,weight\n1,42\n12,205");
+  expect(slide.shot).toBeUndefined();
+  expect(slide.cards?.[1]).toEqual({title:"12",body:"205"});
+  expect(invalid.shot).toEqual(shot);
+  expect(uploaded).toMatchObject({shot,screen:1});
+});
+
+it("flags a recall prompt that prints the answer as soon as the question appears", () => {
+  const s: Section = {points:[],heading:"Check the stack",design:"cards",treatment:"recall",
+    narration:"What goes below? A lot of paper, or some other thick material. That keeps it from tearing.",
+    cards:[{title:"What goes below?",body:"A lot of paper or some other thick material."},{title:"Why?",body:"So the paper tears less."}]};
+  expect(visualProblems([s],"")[0]).toContain("spoken answer");
+  s.cards![0].body = "What should you put below the sheet?";
+  expect(visualProblems([s],"")).toEqual([]);
+});
