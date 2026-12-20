@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from ipaddress import ip_address
 from dataclasses import dataclass
 
 import numpy as np
@@ -21,6 +22,25 @@ def sentences(words):
 
 
 def spoken_form(token):
+    version = re.fullmatch(r"IPv([46])(Address|Network|Interface)?([,.?!:;]?)", token)
+    if version:
+        number, kind, end = version.groups()
+        label = "four" if number == "4" else "six"
+        return "I P version " + label + (" " + kind.lower() if kind else "") + end
+
+    # Keep the caption as a single token. A missing colon changes the example.
+    literal = re.fullmatch(r"""['"‘“`]?([0-9A-Fa-f:.]+?)['"’”`]?([,.?!;]?)""", token)
+    if literal and (token.count(".") >= 3 or token.count(":") >= 2):
+        address, end = literal.groups()
+        try:
+            ip_address(address)
+        except ValueError:
+            return token
+        digits = "zero one two three four five six seven eight nine".split()
+        separators = {".": "dot", ":": "colon", "::": "double colon"}
+        pieces = re.findall(r"::|.", address)
+        return " ".join(digits[int(c)] if c.isdigit() else separators.get(c, c.upper())
+                        for c in pieces) + end
     # Split technical identifiers without spelling punctuation in ordinary prose.
     if re.fullmatch(r"&[a-zA-Z_]\w*[,.;:?!]?", token):
         return "ampersand " + token[1:]

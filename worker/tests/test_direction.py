@@ -87,3 +87,13 @@ def test_composite_keys_only_use_explicit_distinct_row_references():
     assert cues(keys, "First 1 then 2.") == [None, None]
     assert cues(["1 / A", "1 / B"], "Row one is something.") == [None, None]
     assert cues(keys, "Row 1 then row 2 then row 2.") == [.5, None]
+
+
+def test_ip_speech_preserves_version_and_address_separators():
+    assert spoken_form("IPv4Address,") == "I P version four address,"
+    assert spoken_form("IPv6") == "I P version six"
+    assert spoken_form("'2001:DB8::1'") == "two zero zero one colon D B eight double colon one"
+    assert spoken_form("192.0.2.1.") == "one nine two dot zero dot two dot one."
+    assert spoken_form("3.14159") == "3.14159"
+    assert spoken_form("12:35") == "12:35"
+    assert spoken_form("v1.2.3.4") == "v1.2.3.4"
