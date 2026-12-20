@@ -207,3 +207,14 @@ it("redirects incomplete terminal branches to a condition and result layout", ()
   cards[1].body = "    print(x)";
   expect(planProblems(plan, st)).toEqual([]);
 });
+
+it("distinguishes a spoken table recital from a single numerical comparison", () => {
+  const plan = good();
+  const check = (narration: string) => {
+    plan.sections[1].narration = narration;
+    return planProblems(plan, st).join(" ").includes("list of numbers");
+  };
+  expect(check("First: 335, 80. Second: 337, 45.")).toBe(true);
+  expect(check("The readings are close: 335 and 337.")).toBe(false);
+  expect(check("Add 1 and 2 to get 3 then add 4.")).toBe(false);
+});
