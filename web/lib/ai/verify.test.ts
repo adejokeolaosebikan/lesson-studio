@@ -19,6 +19,16 @@ describe("verifyPrompt", () => {
     expect(p).toContain("A - 3");
     expect(p).toContain("chart shows another column");
   });
+  it("checks recall against the evidence available before the reveal", () => {
+    const quiz = { treatment: "recall", cards: [
+      { title: "Question", body: "What was the second reading?" },
+      { title: "Answer", body: "12" },
+    ] };
+    const prompt = verifyPrompt({ slides: [{ heading: "First reading, 10" }, quiz], references: "First 10, second 12" });
+    expect(prompt).toContain("what the viewer knows BEFORE the answer");
+    expect(prompt).toContain("earlier slides, the question card and speech through the question mark");
+    expect(verifyPrompt({ slides: [{ ...quiz, treatment: "compare" }] })).not.toContain("BEFORE the answer");
+  });
   it("says so when there are no sources", () => {
     expect(verifyPrompt({ slides: [{ heading: "x" }] })).toContain("(none)");
   });

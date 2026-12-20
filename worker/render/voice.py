@@ -15,7 +15,7 @@ import imageio_ffmpeg
 from . import model
 
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
-ENGINE = "kokoro-v1.0-int8-duration-v1.1-phrasing2"
+ENGINE = "kokoro-v1.0-int8-duration-v1.1-phrasing3"
 
 
 class NarrationError(RuntimeError):
@@ -34,6 +34,27 @@ def narrator():
     options.add_session_config_entry("session.intra_op.allow_spinning", "0")
     session = rt.InferenceSession(str(root / model.MODEL), options, providers=["CPUExecutionProvider"])
     return Kokoro.from_session(session, str(root / model.VOICES))
+
+
+def spoken_token(words: list[str], i: int) -> str:
+    """Expand clear measurement ranges inside a single caption token."""
+    token = words[i]
+    # A hyphen alone is ambiguous (a score, date, identifier or subtraction).
+    # Require a following unit or an explicit range label.
+    match = re.fullmatch(r"(\d+(?:\.\d+)?)[-–](\d+(?:\.\d+)?)(%?)([.,;:?!]?)", token)
+    if not match:
+        return token
+    low, high, percent, stop = match.groups()
+    unit = words[i+1].rstrip(".,;:?!").casefold() if i+1 < len(words) else ""
+    if not percent and not re.fullmatch(
+        r"seconds?|minutes?|hours?|days?|weeks?|months?|years?|times|degrees?|percent|"
+        r"centimeters?|met(?:er|re)s?|kilometers?|miles?|inches|feet|grams?|kilograms?|"
+        r"band|range|interval|characters?|pages?|items?|mm|cm|km|kg|mg|mph|ms|hz", unit
+    ):
+        return token
+    if float(low) >= float(high) or stop and not percent:
+        return token
+    return f"{low} to {high}{percent}{stop}"
 
 
 def pronunciations(tokenizer, words: list[str], language: str) -> list[str]:
@@ -59,7 +80,7 @@ def pronunciations(tokenizer, words: list[str], language: str) -> list[str]:
             fallback.append(end)
         start = end + 1
     if fallback:
-        isolated = phonemize([words[i] for i in fallback], language, preserve_punctuation=True,
+        isolated = phonemize([spoken_token(words, i) for i in fallback], language, preserve_punctuation=True,
                              with_stress=True, strip=True)
         for index, part in zip(fallback, isolated, strict=True):
             parts[index] = " ".join(tokenizer.known(part).split())

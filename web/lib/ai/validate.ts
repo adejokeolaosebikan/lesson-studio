@@ -56,6 +56,11 @@ export function copiedDirection(s: Section) {
   return fields.some(field => field && directions.some(rule => field.includes(rule)));
 }
 
+export function emptyBulletSlide(s: Section) {
+  return s.design === "bullets" && !s.points.some(p => p.trim()) &&
+    !s.screen && !s.shot && !s.extras?.length && !s.overrides;
+}
+
 /** What is wrong with a written lesson, in words the model can act on. Empty when it is fine. */
 export function planProblems(plan: Plan, st: Settings): string[] {
   const out: string[] = [];
@@ -71,6 +76,8 @@ export function planProblems(plan: Plan, st: Settings): string[] {
     if (copiedDirection(s)) add(`Slide ${k} repeats layout instructions. Use only the lesson material.`);
     if (!s.screen && isStory(s.treatment) && motionFor(s) === "classic")
       add(`Slide ${k} cannot use ${s.treatment}. ${stories[s.treatment][1]} Use plain cards or omit the treatment.`);
+    if (i && emptyBulletSlide(s))
+      add(`Slide ${k} has no visible example. Use the cards design with at least two cards or supply points for the bullet list.`);
     if (!s.heading.trim()) add(`Slide ${k} has no heading.`);
     const w = wc(s.narration);
     if (!w) add(`Slide ${k} has no voiceover.`);
@@ -89,6 +96,8 @@ export function planProblems(plan: Plan, st: Settings): string[] {
       add(`Slide ${k} reads raw fields or slash dates aloud. Keep the exact row on screen. Say the field in ordinary words and use a spoken date only if its meaning is clear.`);
     if ((s.narration.match(/\b\d+\.\d+\b/g)?.length ?? 0) >= 3)
       add(`Slide ${k} speaks three or more decimal values. Leave the exact values on screen and describe the relationship in words.`);
+    else if ((s.narration.match(/\b\d+(?:,\d{3})*(?:\.\d+)?\b/g)?.length ?? 0) >= 4 && /[,:]/.test(s.narration))
+      add(`Slide ${k} reads a list of numbers aloud. Keep the figures on screen. Name the rows, then explain the difference using only one or two spoken values.`);
     if (s.treatment === "recall" && !/^[^?]+\?[^?]*[\p{L}\p{N}][^?]*$/u.test(s.narration))
       add(`Slide ${k} needs one spoken question ending in ? followed by its answer so the reveal can be timed.`);
 

@@ -6,7 +6,7 @@ import { openAICompatibleProvider } from "@/lib/ai/openai-compatible";
 import { isStory, supportsStory } from "../story";
 import { checkGrounding, quoteFound } from "../grounding";
 import { motionFor } from "../motion";
-import { clampPlan, copiedDirection, ideaProblems, planProblems, planScore, repairPrompt } from "@/lib/ai/validate";
+import { clampPlan, copiedDirection, emptyBulletSlide, ideaProblems, planProblems, planScore, repairPrompt } from "@/lib/ai/validate";
 import type { DesignKind } from "@/lib/designs";
 import { parseTarget, type Box } from "@/lib/placement";
 import { parseClaims, verifyPrompt, type Claim, type VerifyInput } from "@/lib/ai/verify";
@@ -255,6 +255,17 @@ export async function writePlan(ai: AIProvider, input: PlanPromptInput, trace?: 
     s.subtitle = s.subtitle || group.title;
     s.cards = items.map(body => ({body}));
   }
+  // If repair still leaves a title alone, reuse only complete short
+  // statements. Never truncate a qualification or expose a quiz answer.
+  for (const [i, s] of plan.sections.entries()) {
+    if (!i || !emptyBulletSlide(s)) continue;
+    const lines = s.narration.trim().split(/(?<=[.!])\s+/u);
+    const fits = lines.length <= 3 && lines.every(line =>
+      !line.includes("?") && /[.!]$/.test(line) && words(line) <= 12);
+    if (fits) s.points = lines;
+    const reason = fits ? "Used the voiceover for an empty list." : "The writer left the list empty.";
+    plan.assumptions = [`Check slides ${i + 1}. ${reason}`, ...(plan.assumptions ?? [])];
+  }
   const lines = new Set(countLines(input.sources?.trim() || input.idea));
   const empty: number[] = [], restored: number[] = [];
   plan.sections.forEach((s, i) => {
@@ -324,7 +335,14 @@ export async function locateTarget(ai: AIProvider, shot: { capture: string; poin
 
 /** A second, separate look at a finished lesson: every specific claim that none of the author's sources says. Throws if the AI can't be reached. */
 export async function checkClaims(ai: AIProvider, input: VerifyInput): Promise<Claim[]> {
-  return parseClaims(await ai.json({ kind: "verify", prompt: verifyPrompt(input) }), input.slides.length);
+  return (await verifyLesson(ai, input)).claims;
+}
+
+export async function verifyLesson(ai: AIProvider, input: VerifyInput) {
+  const raw = await ai.json({ kind: "verify", prompt: verifyPrompt(input) });
+  const claims = parseClaims(raw, input.slides.length);
+  const evidence = raw && typeof raw === "object" && "evidence" in raw ? raw.evidence : undefined;
+  return { claims, evidence };
 }
 
 /** What one screenshot shows and what to click on it, read by the AI. Always returns something, even if it saw little. */

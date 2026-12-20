@@ -244,3 +244,19 @@ it("preserves leading spaces, tabs and long code through terminal script repair"
   const plan = await writePlan(scripted([draft,draft,[]]).ai, input);
   expect(plan?.sections[1].cards?.map(c=>c.body)).toEqual(lines);
 });
+
+it("repairs a heading-only slide but respects space for screenshots", async () => {
+  const a = goodAnswer();
+  a.sections[1] = { design: "bullets", heading: "Loop", points: [], narration: say(budget) };
+  const t = scripted([a, goodAnswer()]);
+  const plan = await writePlan(t.ai, input);
+  expect(t.prompts[1]).toContain("no visible example");
+  expect(plan?.sections[1].cards).toHaveLength(3);
+  expect(planProblems({ ...plan!, sections: plan!.sections.map(s => ({
+    ...s, design: "bullets" as const, screen: 1, points: [],
+  })) }, st).join()).not.toContain("no visible example");
+  a.sections[1].narration = "Use a wildcard. Read the matching files.";
+  const retry = await writePlan(scripted([a,a,[]]).ai, input);
+  expect(retry?.sections[1].points).toEqual(["Use a wildcard.", "Read the matching files."]);
+  expect(retry?.assumptions?.join()).toContain("empty list");
+});

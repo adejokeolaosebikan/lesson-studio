@@ -35,6 +35,88 @@ def anchor(label: str, words: list[dict]) -> float | None:
     return hits[0] if len(hits) == 1 else None
 
 
+def phrase_cues(cards, words, hits, speech):
+    """Recover paraphrased labels from distinctive words on their own card."""
+    def terms(text):
+        return {t for t in re.findall(r"\w+", text.casefold()) if len(t) >= 4 and t not in {
+            "this", "that", "what", "which", "your", "with", "from", "then", "each",
+            "have", "when", "than", "they", "there", "here", "into", "will", "only",
+        }}
+
+    if len(cards) != len(hits) or len(cards) < 2:
+        return None
+    vocab = [terms(" ".join([c.get("title") or "", c.get("body") or "", *(c.get("items") or [])]))
+             for c in cards]
+    boundaries = [0.]
+    for i in range(1, len(cards)):
+        if hits[i] is not None:
+            boundaries.append(hits[i])
+            continue
+        unique = vocab[i].difference(*vocab[:i], *vocab[i+1:])
+        # Require two distinct clues in one sentence, or an unambiguous
+        # title term. A repeated mention in different sentences is unsafe.
+        matches = []
+        start, seen = 0., set()
+        title = terms(cards[i].get("title") or "")
+        for j, word in enumerate(words):
+            seen.update(terms(word["w"]) & unique)
+            if j+1 == len(words) or word["w"].endswith((".", "?", "!")):
+                if len(seen) >= 2 or title & seen:
+                    matches.append(start)
+                start, seen = (words[j+1]["t"] if j+1 < len(words) else speech), set()
+        if len(matches) != 1:
+            return None
+        boundaries.append(matches[0])
+    if hits[0] is not None and hits[0] >= boundaries[1]:
+        return None
+    if all(b - a >= .65 for a, b in zip(boundaries, boundaries[1:] + [speech])):
+        return boundaries
+
+
+def passage_cues(kind, cards, words, speech):
+    """Repeated words can still form one unambiguous passage."""
+    if kind == "spotlight":
+        # Locate all quoted lines together. Matching each separately can
+        # jump to a later repetition elsewhere in the narration.
+        lines = [re.findall(r"\w+", (c.get("body") or "").casefold()) for c in cards]
+        if not all(len(line) >= 2 for line in lines):
+            return None
+        passage = [token for line in lines for token in line]
+        stream = [(token, w["t"]) for w in words for token in re.findall(r"\w+", w["w"].casefold())]
+        tokens = [token for token, _ in stream]
+        starts = [i for i in range(len(tokens) - len(passage) + 1) if tokens[i:i+len(passage)] == passage]
+        if len(starts) != 1:
+            return None
+        index = starts[0]
+        cues = []
+        for line in lines:
+            cues.append(stream[index][1])
+            index += len(line)
+    elif kind == "compare" and len(cards) == 2:
+        # A later recap may repeat both labels. Only use the opening pair
+        # if each statement names its own side and omits the opposite one.
+        labels = [(c.get("title") or "").casefold() for c in cards]
+        if not all(label.isalpha() and len(label) >= 4 for label in labels):
+            return None
+        start, cues = 0, []
+        for i, word in enumerate(words):
+            if "?" in word["w"]:
+                return None
+            if word["w"].endswith((".", "!")) or i == len(words)-1:
+                tokens = re.findall(r"\w+", " ".join(w["w"] for w in words[start:i+1]).casefold())
+                label = labels[len(cues)]
+                if tokens.count(label) != 1 or label not in tokens[:3] or labels[1-len(cues)] in tokens:
+                    return None
+                cues.append(words[start]["t"])
+                if len(cues) == 2:
+                    break
+                start = i+1
+    else:
+        return None
+    if len(cues) == len(cards) and all(b-a >= .65 for a, b in zip(cues, cues[1:] + [speech])):
+        return cues
+
+
 def schedule(section, slide, states, words, speech, estimated):
     kind = states[0].kind
     if kind == "classic":
@@ -64,7 +146,9 @@ def schedule(section, slide, states, words, speech, estimated):
         return Animation("classic", [], [], [], "No unique timed mention of the marked control")
     reason = "" if precise else "Even spacing · no unique ordered speech anchors"
     cues = hits if precise else [speech * i / n for i in range(n)]
-    if not precise and not estimated and kind in {"terminal", "process", "checklist", "equation", "spotlight"}:
+    if not precise and not estimated and kind in {
+        "terminal", "process", "checklist", "equation", "spotlight", "compare", "bars", "map", "stack"
+    }:
         # For one sentence per item, prefer the recorded phrase boundaries
         # over a clock division. Never override a conflicting timed label.
         boundaries = [0.0] + [b["t"] for a, b in zip(words, words[1:]) if a["w"].endswith((".", "?", "!"))]
@@ -75,6 +159,14 @@ def schedule(section, slide, states, words, speech, estimated):
         ):
             cues = boundaries
             reason = "Timed sentence boundaries"
+        elif len(hits) == n and all(t is None for t in hits) and (
+            passage := passage_cues(kind, cards, words, speech)
+        ):
+            cues = passage
+            reason = "Matched passage in measured speech"
+        elif len(hits) == n and None in hits[1:] and (phrases := phrase_cues(cards, words, hits, speech)):
+            cues = phrases
+            reason = "Distinctive card terms in measured sentences"
         elif len(hits) == n and any(t is not None for t in hits[1:]):
             # Use a measured interior cue even when the surrounding labels
             # are paraphrased. Leave room for every intervening entrance.
@@ -95,6 +187,10 @@ def schedule(section, slide, states, words, speech, estimated):
         cues = [0.0, *cues[1:]]
         reason = "Opening comparison with spoken context"
     length = min(section.get("travel", .6), speech / n * .85)
+    # A one-word answer can be shorter than the transition. Fit the
+    # animation into its recorded interval, without revealing it in advance.
+    if answer_onset and precise and 0 < cues[1] < speech:
+        length = min(length, cues[1], speech - cues[1])
     starts = []
     for i, cue in enumerate(cues):
         earliest = starts[-1] + length if starts else slide.start

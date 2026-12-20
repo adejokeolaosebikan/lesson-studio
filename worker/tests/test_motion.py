@@ -88,3 +88,45 @@ def test_comparison_establishes_context_without_preempting_a_question():
         question = schedule(section, slide, states, [{"w": "Which?", "t": 0}, *words[1:]], 10, False)
         assert question.starts[0] > 5
         assert question.starts[1] == context.starts[1]
+
+
+def test_distinctive_terms_can_anchor_a_paraphrase_but_repetition_cannot():
+    section = {"cards": [{"title": "Input", "body": "Enter a command"},
+                         {"title": "Output", "body": "A folder path"}]}
+    slide = SimpleNamespace(start=0, voice_start=.3)
+    states = [State(section, i, False, 2, kind="terminal", poses=[str(i)]) for i in range(3)]
+    words = [{"w": "Type.", "t": 0}, {"w": "Wait.", "t": 1.0}, {"w": "Folder", "t": 4.5},
+             {"w": "path.", "t": 5.0}]
+    a = schedule(section, slide, states, words, 6, False)
+    assert a.reason.startswith("Distinctive")
+    assert abs(a.starts[1] - (4.8 - .6 * .42)) < 1e-6
+    assert "Even" in schedule(section, slide, states, words, 6, True).reason
+    repeated = words + [{"w": "Folder", "t": 5.4}, {"w": "path.", "t": 5.7}]
+    assert "Even" in schedule(section, slide, states, repeated, 6, False).reason
+
+
+def test_short_answer_does_not_move_reveal_into_question():
+    slide = SimpleNamespace(start=0, voice_start=.4)
+    section = {"cards": [{"title": "Question"}, {"title": "Answer"}]}
+    states = [State(section, i, False, 2, kind="recall", poses=[str(i)]) for i in range(3)]
+    words = [{"w": "True?", "t": .1}, {"w": "No.", "t": 2.8}]
+    a = schedule(section, slide, states, words, 3, False)
+    assert abs(a.starts[1] - 3.2) < .001
+    assert abs(a.starts[1] + a.durations[1] - 3.4) < .001
+
+
+def test_repeated_phrases_need_a_unique_passage_or_distinct_opening_statements():
+    from render.motion import passage_cues
+
+    def marks(line):
+        return [{"w": w, "t": i*.4} for i, w in enumerate(line.split())]
+
+    cards = [{"body": "From here"}, {"body": "to there"}]
+    run = marks("From here, to there. Back to there.")
+    assert passage_cues("spotlight", cards, run, 6) == [0, .8]
+    assert passage_cues("spotlight", cards, run * 2, 6) is None
+    sides = [{"title": "North"}, {"title": "South"}]
+    spoken = marks("The north side. The south side. North then south.")
+    assert passage_cues("compare", sides, spoken, 6) == [0, 3 * .4]
+    for line in ["North or south? North. South.", "South. North.", "North and south. South."]:
+        assert passage_cues("compare", sides, marks(line), 6) is None

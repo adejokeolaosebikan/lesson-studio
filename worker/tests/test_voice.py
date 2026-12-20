@@ -109,3 +109,19 @@ def test_number_preserves_context_and_question_timing(tmp_path):
         duration = wav.getnframes() / wav.getframerate()
     assert words[-1]["t"] + words[-1]["d"] <= duration + .001
     assert all(a["t"] + a["d"] <= b["t"] + 1e-6 for a, b in zip(words, words[1:]))
+
+
+def test_speak_only_clear_ranges_and_keep_original_caption_tokens():
+    for original, expected in [("1-2 band", "1 to 2"), ("5–10 minutes", "5 to 10"),
+                               ("3.5-4.5%", "3.5 to 4.5%"), ("3-1 score", "3-1"),
+                               ("2026-03-11", "2026-03-11"), ("4-3", "4-3"), ("1-2", "1-2")]:
+        assert voice.spoken_token(original.split(), 0) == expected
+
+
+@pytest.mark.skipif(not (model.directory() / model.MODEL).exists(), reason="local model unavailable")
+def test_range_caption_survives_real_synthesis(tmp_path):
+    path = tmp_path / "range.wav"
+    text = "Wait 10–20 minutes. Then check the result."
+    marks = voice.record(text, "af_heart", .9, path)
+    assert [m["w"] for m in marks] == text.split()
+    assert all(a["t"] + a["d"] <= b["t"] + .001 for a, b in zip(marks, marks[1:]))

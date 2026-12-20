@@ -91,12 +91,28 @@ export function draftBeat(scene: Scene, chapter: Chapter, time: number, source: 
   const n = kind === "guide" ? 1 : scene.cards!.length;
   const speech = chapter.speech ?? chapter.start;
   const span = Math.max(.01, (chapter.stop ?? chapter.end ?? speech + 1) - speech);
-  const duration = Math.min(scene.travel ?? .6, span / n * .85);
+  let duration = Math.min(scene.travel ?? .6, span / n * .85);
   const useAnchors = a?.kind === kind && a.starts.length === n;
+  // The worker shortens both entrances to fit a brief answer. Reuse its
+  // measured duration and apply no anticipation to the spoken response.
+  let answer: number | undefined;
+  if (useAnchors && kind === "recall" && n === 2) {
+    const words = chapter.words ?? [];
+    const questions = words.flatMap((w, i) => w.text.includes("?") ? [i] : []);
+    const onset = questions.length === 1 ? words[questions[0] + 1]?.start : undefined;
+    if ((scene.travel !== source.travel || scene.offset !== source.offset) &&
+        !chapter.estimated && !a.reason && onset !== undefined && onset > speech && onset < speech + span) {
+      answer = onset;
+      duration = Math.min(duration, onset - speech, speech + span - onset);
+    }
+    if (scene.travel === source.travel && a.durations[1] > 0) duration = a.durations[1];
+  }
   let beat = 0, previous = chapter.start - duration;
   for (let i = 0; i < n; i++) {
-    const cue = useAnchors ? a.starts[i] - (source.offset ?? 0) + a.durations[i] * .42 : speech + span * i / n;
-    const start = Math.max(previous + duration, Math.min(speech + span - (n-i)*duration, cue + (scene.offset ?? 0) - duration * .42));
+    const lead = i === 1 && answer !== undefined ? 0 : .42;
+    const cue = answer !== undefined ? (i === 1 ? answer : speech)
+      : useAnchors ? a.starts[i] - (source.offset ?? 0) + a.durations[i] * lead : speech + span * i / n;
+    const start = Math.max(previous + duration, Math.min(speech + span - (n-i)*duration, cue + (scene.offset ?? 0) - duration * lead));
     const p = Math.min(1, Math.max(0, (time - start) / duration));
     beat += scene.ease === "linear" ? p : p*p*(3-2*p);
     previous = start;
