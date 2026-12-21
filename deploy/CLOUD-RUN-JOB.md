@@ -65,8 +65,7 @@ gcloud run jobs deploy lesson-worker --source lesson-studio/worker --region us-c
   --quiet
 ```
 
-The image also carries the free Kokoro voice (Heart, the default): PyTorch and the voice model, about 1.5 GB more than before, so the first
-build takes longer. The model is downloaded during the build, never during a video. If it can't run, videos use the Microsoft backup voice.
+The image carries Kokoro and eight voices. The build downloads and verifies the model. Generation uses the local files in `/opt/kokoro`. Verify a sample render before resuming jobs. See [local narration and optional music](FIREBASE.md#local-narration-and-optional-music).
 
 Why these numbers: 4 CPUs because frame drawing is CPU-bound and `RENDER_WORKERS=4` uses them all; 8 GiB because Chromium plus
 four drawing processes need room (the real peak has not been measured, so it can probably be lowered); 30 minutes as a safety

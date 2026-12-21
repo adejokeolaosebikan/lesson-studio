@@ -15,7 +15,7 @@ def preview(data, directory, fetch):
     sections = [data["scene"]]
     paths = [str(Path(directory) / "preview.mp3")]
     own = own_voice.prepare(sections, fetch, paths)
-    _, _, _, recordings, _ = record_tracks(sections, data["speaker"], data["speed"], paths, own, fetch, lambda *_: None)
+    _, _, _, recordings, _ = record_tracks(sections, data["speaker"], data["speed"], paths, own, lambda *_: None)
     return Path(recordings[0]).read_bytes()
 
 

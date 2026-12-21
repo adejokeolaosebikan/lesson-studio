@@ -24,7 +24,7 @@ export default function PrivacyPage() {
       <ul>
         <li>Sign you in and show you your own lessons.</li>
         <li>Write and illustrate your lessons. The text of your lesson is sent to an AI provider (Anthropic, the maker of Claude) so it can draft the outline, script and slides.</li>
-        <li>Turn the script into a spoken voice-over. The video worker can speak text itself or send the script to Google Cloud Text-to-Speech or a previously selected speech service. Where available, personal voice synthesis uses a recording you uploaded and agreed to use. People with access to a shared lesson can access its media and exported edits.</li>
+        <li>Generate narration locally on the video worker using Kokoro. If you record a slide, the worker uses that recording directly. People with access to a shared lesson can access its media and exported edits.</li>
         <li>Keep the service running and safe.</li>
       </ul>
       <p>We do not sell your data and we do not use it for advertising.</p>

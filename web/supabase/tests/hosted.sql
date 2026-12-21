@@ -125,8 +125,10 @@ alter table storage.objects add column owner_id text;
 \ir ../migrations/0013_lesson_members.sql
 \ir ../migrations/0014_video_edits.sql
 \ir ../migrations/0015_webcam.sql
+\ir ../migrations/0016_kokoro_default.sql
 \ir ../migrations/0014_video_edits.sql
 \ir ../migrations/0015_webcam.sql
+\ir ../migrations/0016_kokoro_default.sql
 update public.jobs set state='done';
 insert into public.lesson_members(lesson_id,user_id,role,invited_by) values
  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','22222222-2222-2222-2222-222222222222','editor','11111111-1111-1111-1111-111111111111'),
@@ -166,4 +168,9 @@ do $$ begin
   assert (select not public and file_size_limit = 8388608
     and allowed_mime_types @> array['video/webm', 'video/mp4', 'audio/webm']
     from storage.buckets where id='slide-voice');
+end $$;
+
+do $$ begin
+  assert (select column_default like '%kokoro:af_heart%' from information_schema.columns
+    where table_schema = 'public' and table_name = 'lessons' and column_name = 'settings');
 end $$;

@@ -22,16 +22,10 @@ RUN apt-get update \
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install -r requirements.txt
-# The Kokoro voice (free, runs here). CPU-only PyTorch keeps the image about 1 GB smaller than the default build. The voice model
-# is downloaded while the image is built and kept in /opt/hf, so a video never waits for a download (and offline mode makes sure
-# it never tries).
-COPY requirements-kokoro.txt .
-RUN pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-kokoro.txt \
- && python -m spacy download en_core_web_sm
-ENV HF_HOME=/opt/hf
-RUN python -c "from kokoro import KPipeline; p = KPipeline(lang_code='a', repo_id='hexgrad/Kokoro-82M'); print(sum(1 for _ in p('Hello there.', voice='af_heart')), 'piece(s) made')" \
- && chmod -R a+rX /opt/hf
-ENV HF_HUB_OFFLINE=1
+# Bake the verified Kokoro graph and all voice presets into both worker images.
+ENV KOKORO_MODEL_DIR=/opt/kokoro
+COPY render/model.py ./render/model.py
+RUN python -m render.model && chmod -R a+rX /opt/kokoro
 # The system libraries Chromium needs. libatomic1 is for Playwright's bundled driver, which the slim image lacks.
 RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
  && playwright install-deps chromium \

@@ -2,7 +2,7 @@
 // The slide-design rules come from the static table in lib/designs.ts.
 import { evidenceGuide } from "../evidence";
 import { stories, isStory } from "../story";
-import { isKnownVoice } from "@/lib/voices";
+import { isKnownVoice, storedVoice } from "@/lib/voices";
 import { DESIGN_IDS, DESIGNS, type Card, type SlideContent } from "@/lib/designs";
 import { normalizeOverrides } from "@/lib/element-style";
 import { normalizeExtras } from "@/lib/extras";
@@ -225,7 +225,7 @@ export function normalizeSection(s: Record<string, unknown>): Section {
   const known = design === "cover" || (DESIGN_IDS as string[]).includes(design);
   const base: Omit<Section, "design"> = {
     ...(isStory(s.treatment) || s.treatment === "map" || s.treatment === "rewrite" || s.treatment === "classic" ? { treatment: s.treatment } : {}),
-    ...(typeof s.speaker === "string" && isKnownVoice(s.speaker) ? { speaker: s.speaker } : {}),
+    ...(typeof s.speaker === "string" && isKnownVoice(storedVoice(s.speaker)) ? { speaker: storedVoice(s.speaker) } : {}),
     heading: String(s.heading ?? ""),
     points: (Array.isArray(s.points) ? (s.points as unknown[]) : []).map(String).slice(0, 5),
     narration: String(s.narration ?? ""),

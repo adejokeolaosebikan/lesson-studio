@@ -77,7 +77,7 @@ def fake_render(plan, out_dir, app_url, token, on_progress=None, **_):
     open(os.path.join(out_dir, "lesson.mp4"), "wb").write(b"x")
     if on_progress:
         on_progress("video", 0.5, "Drawing the video")
-    return {"mp4": os.path.join(out_dir, "lesson.mp4"), "seconds": 95.6, "bytes": 10_400_000, "voice": "en-US-JennyNeural", "captions": True, "took": 120}
+    return {"mp4": os.path.join(out_dir, "lesson.mp4"), "seconds": 95.6, "bytes": 10_400_000, "voice": "kokoro:af_heart", "captions": True, "took": 120}
 
 
 def run(store, render=fake_render, tmp="."):
@@ -127,7 +127,7 @@ def test_an_empty_value_in_a_file_does_not_wipe_a_good_one(tmp_path, monkeypatch
 @pytest.mark.parametrize("error,expected", [
     (ValueError("Slide 2 has no voiceover."), "Slide 2 has no voiceover."),
     (RuntimeError("The app's slide page answered 404. Is the app running"), "couldn't reach the app"),
-    (RuntimeError("No voice worked for the whole video: x"), "voice service didn't respond"),
+    (RuntimeError("Kokoro failed: x"), "Local Kokoro"),
     (RuntimeError("The slide fonts didn't load (montserrat)."), "fonts didn't load"),
     (StoreError("Couldn't reach Supabase: x"), "couldn't reach Supabase"),
     (RuntimeError("something odd and technical: /usr/lib/x.so"), "Something went wrong"),
@@ -169,7 +169,7 @@ def test_a_successful_job_stores_the_video_before_moving_the_lesson_on_and_ends_
     assert names.index("upload_video") < names.index("insert_video") < names.index("set_stage")  # stage moves only once the video is safe
     assert ("set_stage", "review") in store.calls
     assert ("upload_video", "U1/L1/J1.mp4") in store.calls
-    assert ("insert_video", "U1/L1/J1.mp4", 95.6, "en-US-JennyNeural", True) in store.calls
+    assert ("insert_video", "U1/L1/J1.mp4", 95.6, "kokoro:af_heart", True) in store.calls
     final = [c for c in store.calls if c[0] == "update_job"][-1]
     assert final[1] == "done" and final[3] == 1 and "95.6 s" in final[2]
     assert [c for c in store.calls if c[0] == "update_event"][-1][1] == "done"
@@ -205,14 +205,14 @@ def test_the_renderer_is_given_a_way_to_fetch_a_persons_own_slide_recordings(tmp
 
 def test_a_failed_render_marks_the_job_failed_with_a_readable_message_and_does_not_move_the_lesson(tmp_path):
     def broken(*a, **k):
-        raise RuntimeError("No voice worked for the whole video: boom")
+        raise RuntimeError("Kokoro failed: boom")
 
     store = FakeStore(LESSON)
     ok, logs = run(store, render=broken, tmp=tmp_path)
     assert ok is False
     assert "set_stage" not in store.names() and "insert_video" not in store.names()
     last_job = [c for c in store.calls if c[0] == "update_job"][-1]
-    assert last_job[1] == "error" and "voice service" in last_job[2]
+    assert last_job[1] == "error" and "Local Kokoro" in last_job[2]
     assert [c for c in store.calls if c[0] == "update_event"][-1][1] == "error"
     assert any("boom" in line for line in logs)  # the technical detail goes to the worker window
 

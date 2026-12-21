@@ -158,6 +158,17 @@
 }
 .cut .scroll:focus-visible { outline-offset: -2px; }
 .cut .strip { position: relative; height: 168px; }
+.cut .lanes[data-music=true] .strip { height: 204px; }
+.cut .lanes[data-music=true] .keys { grid-template-rows: 64px 38px 24px 32px; }
+.cut .music-lane {
+  position: absolute;
+  inset: 172px 0 0;
+  padding: 7px 10px;
+  color: #b2f2dd;
+  background: #173b35;
+  border-radius: 5px;
+  font-size: 12px;
+}
 .cut .ruler {
   display: flex;
   height: 34px;

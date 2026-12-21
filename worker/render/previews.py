@@ -7,9 +7,7 @@ from tempfile import TemporaryDirectory
 from .onnx_voice import record
 from .voice import FFMPEG
 
-VOICE_IDS = {
-    "qwen_ryan", "qwen_aiden", "qwen_vivian", "qwen_serena", "qwen_uncle_fu", "qwen_dylan", "qwen_eric", "qwen_ono_anna", "qwen_sohee",
-    "af_heart", "am_michael", "af_bella", "am_fenrir", "af_sarah", "am_puck", "bf_emma", "bm_george"}
+from .config import VOICES as VOICE_IDS
 
 SAMPLE = "Let's review a shared draft. Choose one sentence and suggest a change that makes it clearer."
 ROOT = Path(__file__).resolve().parents[2] / "web/public/voices"
@@ -38,11 +36,7 @@ def main() -> None:
     with TemporaryDirectory() as tmp:
         wav = Path(tmp) / "voice.wav"
         for voice in sorted(VOICE_IDS):
-            if voice.startswith("qwen_"):
-                from .qwen import synthesize
-                synthesize(SAMPLE, voice, wav)
-            else:
-                record(SAMPLE, voice, .9, wav)
+            record(SAMPLE, voice, .9, wav)
             master(wav, voice)
 
 

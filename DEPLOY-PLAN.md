@@ -61,9 +61,7 @@ keeps the database, sign-in and files. Written 2026-12-08. Nothing here has been
 - Rollback: `git checkout` the previous version and run `deploy.sh` again.
 
 ## Risks I can't remove from here
-- **Voice service.** The worker uses `edge-tts`, an unofficial Microsoft service (the worker README itself says it is for private testing).
-  It may refuse requests from a datacenter server. Plan B is Azure Speech, which has a free monthly allowance (verify the current
-  size); that means changing only `_speak` in `worker/render/voice.py`.
+- **Local narration.** Verify the Kokoro bundle in the worker image and test one export before admitting jobs. Missing files stop synthesis.
 - **Video speed.** Two small CPUs will be slower than your PC (95 seconds of video took about 280 s on 8 cores). Untested: could be
   8 to 15 minutes. If so, the next size up costs more.
 - **No automatic backups** on the Supabase free plan. For a test, export anything you care about.

@@ -123,7 +123,7 @@ describe("the video job", () => {
 
     it("a working job and a failed job read the same as before", () => {
       expect(describeLesson({ ...cloud, job: job({ state: "working", progress: 0.4, message: "Drawing", created_at: ago(60), updated_at: ago(3) }) }).now.title).toBe("Making the video…");
-      expect(describeLesson({ ...cloud, job: job({ state: "error", message: "The voice service didn't respond." }) }).now.kind).toBe("error");
+      expect(describeLesson({ ...cloud, job: job({ state: "error", message: "Local Kokoro narration failed." }) }).now.kind).toBe("error");
     });
   });
 
@@ -155,9 +155,9 @@ describe("the video job", () => {
   });
 
   it("a failed job shows why, and where to retry", () => {
-    const r = describeLesson({ ...video, job: job({ state: "error", message: "The voice service didn't respond." }) });
+    const r = describeLesson({ ...video, job: job({ state: "error", message: "Local Kokoro narration failed." }) });
     expect(r.now.kind).toBe("error");
-    expect(r.now.detail).toContain("The voice service didn't respond.");
+    expect(r.now.detail).toContain("Local Kokoro narration failed.");
     expect(r.now.detail).toContain("Video step");
     expect(r.steps.find((s) => s.key === "video")!.status).toBe("Needs a retry");
   });

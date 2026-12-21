@@ -1,56 +1,17 @@
-// Only these two voices are offered on new lessons. Keep existing selections playable and editable.
+// Every offered voice ships in the worker's local Kokoro bundle.
 export const VOICES = [
-  { id: "google:en-US-Neural2-F", name: "Google", note: "Neural2 · paid · default" },
-  { id: "kokoro:af_heart", name: "Kokoro Premium", note: "Heart · runs on the video worker" },
+  { id: "kokoro:af_heart", name: "Heart", note: "US · female" },
+  { id: "kokoro:am_michael", name: "Michael", note: "US · male" },
+  { id: "kokoro:af_bella", name: "Bella", note: "US · female" },
+  { id: "kokoro:am_fenrir", name: "Fenrir", note: "US · male" },
+  { id: "kokoro:af_sarah", name: "Sarah", note: "US · female" },
+  { id: "kokoro:am_puck", name: "Puck", note: "US · male" },
+  { id: "kokoro:bf_emma", name: "Emma", note: "UK · female" },
+  { id: "kokoro:bm_george", name: "George", note: "UK · male" },
 ] as const;
 
-export const LEGACY_VOICES = [
-  { id: "en-US-EmmaMultilingualNeural", name: "Emma", note: "Clear · female" },
-  { id: "en-US-AndrewNeural", name: "Andrew", note: "Warm and confident · male" },
-  { id: "en-US-EricNeural", name: "Eric", note: "Clear and even · male" },
-  { id: "en-US-RogerNeural", name: "Roger", note: "Calm and measured · male" },
-  ...(process.env.NEXT_PUBLIC_QWEN === "1" ? [
-    { id: "qwen_ryan", name: "Ryan", note: "Qwen · Rhythmic" },
-    { id: "qwen_aiden", name: "Aiden", note: "Qwen · Bright" },
-    { id: "qwen_vivian", name: "Vivian", note: "Qwen · Lively" },
-    { id: "qwen_serena", name: "Serena", note: "Qwen · Warm" },
-    { id: "qwen_uncle_fu", name: "Uncle Fu", note: "Qwen · Mellow" },
-    { id: "qwen_dylan", name: "Dylan", note: "Qwen · Youthful" },
-    { id: "qwen_eric", name: "Eric", note: "Qwen · Expressive" },
-    { id: "qwen_ono_anna", name: "Ono Anna", note: "Qwen · Playful" },
-    { id: "qwen_sohee", name: "Sohee", note: "Qwen · Clear" },
-  ] : []),
-  ...(process.env.NEXT_PUBLIC_KOKORO_ONNX === "1" ? [
-    { id: "kokoro:am_michael", name: "Michael", note: "Kokoro · American · male" },
-    { id: "kokoro:af_bella", name: "Bella", note: "Kokoro · American · female" },
-    { id: "kokoro:am_fenrir", name: "Fenrir", note: "Kokoro · American · male" },
-    { id: "kokoro:af_sarah", name: "Sarah", note: "Kokoro · American · female" },
-    { id: "kokoro:am_puck", name: "Puck", note: "Kokoro · American · male" },
-    { id: "kokoro:bf_emma", name: "Emma", note: "Kokoro · British · female" },
-    { id: "kokoro:bm_george", name: "George", note: "Kokoro · British · male" },
-  ] : []),
+export const isKnownVoice = (id: string) => VOICES.some(v => v.id === id);
+export const voiceName = (id: string) => VOICES.find(v => v.id === id)?.name ?? id;
 
-  { id: "en-US-JennyNeural", name: "Jenny", note: "Older voice · female" },
-  { id: "en-US-AvaNeural", name: "Ava", note: "Older voice · female" },
-  { id: "en-US-EmmaNeural", name: "Emma (older)", note: "Older voice · female" },
-  { id: "en-US-AriaNeural", name: "Aria", note: "Older voice · female" },
-  { id: "en-US-BrianNeural", name: "Brian", note: "Older voice · male" },
-  { id: "en-US-GuyNeural", name: "Guy", note: "Older voice · male" },
-  { id: "en-US-ChristopherNeural", name: "Christopher", note: "Older voice · male" },
-] as const;
-
-export type VoiceChoice = { readonly id: string; readonly name: string; readonly note: string };
-
-const ALL: readonly VoiceChoice[] = [...VOICES, ...LEGACY_VOICES];
-
-export const voiceName = (id: string) => ALL.find((v) => v.id === id)?.name ?? id;
-
-/** Whether a voice id may be saved on a lesson: an approved voice, or an older one a lesson may still use. */
-export const isKnownVoice = (id: string) => ALL.some((v) => v.id === id);
-
-/** The voices to show on a lesson: the approved ones, plus the lesson's current voice if it is an older one, so it isn't silently dropped. */
-export function pickerVoices(current: string): readonly VoiceChoice[] {
-  if (VOICES.some((v) => v.id === current)) return VOICES;
-  const legacy = LEGACY_VOICES.find((v) => v.id === current);
-  return [...VOICES, legacy ?? { id: current, name: current, note: "Older voice" }];
-}
+// Only for reading pre-Kokoro settings. New input must pass isKnownVoice.
+export const storedVoice = (id: string) => typeof id === "string" && id && !id.startsWith("kokoro:") ? VOICES[0].id : id;

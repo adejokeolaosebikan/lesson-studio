@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import type { Chapter, Cut, Scene } from "@/lib/cut";
 import { DEFAULT_THEME } from "@/lib/theme";
-import { pickerVoices } from "@/lib/voices";
+import { musicEnabled, musicSettings } from "@/lib/music";
+import { VOICES } from "@/lib/voices";
 import { SPEEDS } from "@/lib/timing";
 import { imageExtra, MAX_EXTRAS, type Extra } from "@/lib/extras";
 import { usePictureUpload } from "../usePictureUpload";
@@ -75,13 +76,22 @@ export default function Inspector(props: Props) {
   if (tab === "Mix") return <div className="stack">
     <strong>Entire video</strong>
     <label>Default voice<select value={settings.voice} onChange={e => mix({ voice: e.target.value })}>
-      {pickerVoices(settings.voice).map(v => <option key={v.id} value={v.id}>{v.name} · {v.note}</option>)}
+      {VOICES.map(v => <option key={v.id} value={v.id}>{v.name} · {v.note}</option>)}
     </select></label>
     <label>Generated speech<select value={settings.speed} onChange={e => mix({ speed: e.target.value as typeof settings.speed })}>
       {SPEEDS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
     </select></label>
     <button onClick={() => update({ ...cut, sections: cut.sections.map(s => ({ ...s, speaker: undefined })) })}>Clear scene voice overrides</button>
     <label><input type="checkbox" checked={settings.captions} onChange={e => mix({ captions: e.target.checked })}/> Word captions</label>
+    {musicEnabled() && <>
+      <strong>Background music</strong>
+      {settings.music ? <>
+        <Slider label="Music level" min={1} max={20} step={1} suffix="%" value={settings.musicLevel ?? 2}
+          change={musicLevel => mix({ musicLevel })}/>
+        <button onClick={() => mix(musicSettings({ music: false }))}>Remove music track</button>
+      </> : <button onClick={() => mix(musicSettings({ music: true, musicTrack: "studio" }))}>Add music track</button>}
+      <p>Playback uses the original audio. Music changes apply to the next export.</p>
+    </>}
   </div>;
   const style = scene.treatment;
   const kind = motionFor(scene);

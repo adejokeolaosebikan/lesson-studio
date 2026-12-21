@@ -1,17 +1,13 @@
 """The preview and export share one signal path. Never apply filters to the cached original."""
 from __future__ import annotations
 
-import json
 import subprocess
-import tempfile
 import wave
 from pathlib import Path
 
 import numpy as np
 
-from . import own_voice, qwen, voice
-from .config import SPEED_RATES
-from .kokoro_voice import speed_of
+from . import voice
 
 
 def peaks(path: str, count=320):
@@ -35,26 +31,6 @@ def process(src: Path, target: str, scene: dict, pace: float):
     filters += [f"volume={float(scene.get('gain', 0))}dB", "alimiter=limit=0.89:level=0:latency=1"]
     subprocess.run([voice.FFMPEG, "-v", "error", "-y", "-i", str(src), "-af", ",".join(filters),
                     "-ar", "24000", "-ac", "1", target], check=True, timeout=60)
-
-
-def prepare_qwen(scene, speaker, speed, target, fetch):
-    text = scene["narration"]
-    raw = Path(target).with_suffix(".raw.wav")
-    reference = scene.get("reference")
-    meta = raw.with_suffix(".wav.json")
-    key = [qwen.MODELS["qwen-base" if reference else "qwen-tts"][1], text, speaker, reference]
-    if not (raw.exists() and meta.exists() and meta.read_text() == json.dumps(key)):
-        meta.unlink(missing_ok=True)
-        with tempfile.TemporaryDirectory() as folder:
-            example = None
-            if reference:
-                example = str(Path(folder) / "example.mp3")
-                own_voice.prepare([dict(recording=reference, narration="Reference")], fetch, [example])
-                if not 3 <= voice.duration(example) <= 90:
-                    raise ValueError("Use a clean 3 to 90 second recording of your own voice as a reference.")
-            qwen.synthesize(text, speaker, raw, example)
-        meta.write_text(json.dumps(key))
-    process(raw, target, scene, scene.get("pace", 1) * speed_of(SPEED_RATES[speed]))
 
 
 def apply_tones(path, words, tones):
@@ -94,14 +70,13 @@ def apply_tones(path, words, tones):
         wav.writeframes(samples.tobytes())
 
 
-def finish(sections, paths, outputs, timings, beats, synthesized):
+def finish(sections, paths, outputs, timings, beats):
     """Apply the same effects and time map to the preview, captions, camera and export."""
     for i, scene in enumerate(sections):
-        if i not in synthesized:
-            process(Path(paths[i]), outputs[i], scene, scene.get("pace", 1))
-            ratio = voice.duration(outputs[i]) / voice.duration(paths[i])
-            timings[i] = [{**w, "t": w["t"] * ratio, "d": w["d"] * ratio} for w in timings[i]]
-            if i in beats:
-                beats[i] = {k: t * ratio for k, t in beats[i].items()}
+        process(Path(paths[i]), outputs[i], scene, scene.get("pace", 1))
+        ratio = voice.duration(outputs[i]) / voice.duration(paths[i])
+        timings[i] = [{**w, "t": w["t"] * ratio, "d": w["d"] * ratio} for w in timings[i]]
+        if i in beats:
+            beats[i] = {k: t * ratio for k, t in beats[i].items()}
         if scene.get("tones"):
             apply_tones(outputs[i], timings[i], scene["tones"])

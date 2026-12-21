@@ -8,10 +8,12 @@ import NarrationEditor, { type EditProps } from "./NarrationEditor";
 import { SPEEDS, type SpeedId } from "@/lib/timing";
 import Link from "next/link";
 import { narratorSummary } from "@/lib/slide-voice";
-import { pickerVoices, voiceName } from "@/lib/voices";
+import { musicEnabled } from "@/lib/music";
+import { VOICES, voiceName } from "@/lib/voices";
 
 /** Voice and captions for the video. Saved as soon as they change. */
-export default function VideoSettings({ slidesHref, lessonId, voice: v0, captions: c0, busy, speed: s0, note, rendering, ...editor }: EditProps & { note?: string; rendering?: string | null; slidesHref: string; speed: SpeedId; lessonId: string; voice: string; captions: boolean; busy: boolean }) {
+export default function VideoSettings({ slidesHref, lessonId, voice: v0, music: m0 = false, captions: c0, busy, speed: s0, note, rendering, ...editor }: EditProps & { note?: string; rendering?: string | null; slidesHref: string; speed: SpeedId; lessonId: string; voice: string; music?: boolean; captions: boolean; busy: boolean }) {
+  const [music, setMusic] = useState(m0);
   const [voice, setVoice] = useState(v0);
   const [captions, setCaptions] = useState(c0);
   const [speed, setSpeed] = useState(s0);
@@ -46,14 +48,21 @@ export default function VideoSettings({ slidesHref, lessonId, voice: v0, caption
     }
   };
 
-  const save = (nextVoice: string, nextCaptions: boolean, nextSpeed = speed) => {
+  const save = (nextVoice: string, nextCaptions: boolean, nextSpeed = speed, nextMusic = music) => {
+    if (nextVoice !== voice) {
+      player.current?.pause();
+      setPlaying(undefined);
+      setPreviewError(false);
+    }
+    setMusic(nextMusic);
     setSpeed(nextSpeed);
     setVoice(nextVoice);
     setCaptions(nextCaptions);
     setStatus("saving");
     start(async () => {
-      const res = await saveVideoSettings(lessonId, nextVoice, nextCaptions, nextSpeed);
+      const res = await saveVideoSettings(lessonId, nextVoice, nextCaptions, nextSpeed, nextMusic);
       if (res.error) {
+        setMusic(music);
         setSpeed(speed);
         setVoice(voice);
         setCaptions(captions);
@@ -75,25 +84,19 @@ export default function VideoSettings({ slidesHref, lessonId, voice: v0, caption
         <h3 id="voice-heading" className="text-base font-bold">Sound and captions</h3>
         <fieldset className="grid min-w-0 gap-2">
           <legend className="mb-2 text-sm font-semibold">Default voice</legend>
-          <span className="text-sm text-muted">Slide recordings and individual voice choices take priority. If Google is unavailable, Studio uses Kokoro for all Google slides.</span>
+          <span className="text-sm text-muted">Kokoro generates speech locally on the video worker. Recordings and slide voices take priority.</span>
           <audio ref={player} onEnded={() => setPlaying(undefined)} />
           {previewError && <p role="alert" className="media-error">Couldn’t play this sample. Try again.</p>}
-          <div className="voice-options">
-            {pickerVoices(v0).map((x) => (
-              <div key={x.id} className="voice-option" data-selected={voice === x.id}>
-                <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-2.5">
-                  <input type="radio" name="voice" value={x.id} disabled={busy || saving} checked={voice === x.id} onChange={() => save(x.id, captions)} className="accent-blue" />
-                  <span className="grid min-w-0 leading-tight [overflow-wrap:anywhere]">
-                    <strong className="text-sm">{x.name}</strong>
-                    <span className="text-xs text-muted">{x.note}</span>
-                  </span>
-                </label>
-                {(x.id.startsWith("kokoro:") || x.id.startsWith("qwen_")) && <button type="button" onClick={() => preview(x.id)} aria-label={`${playing === x.id ? "Stop" : "Play"} ${x.name} sample`}
-                  className="media-button">
-                  {playing === x.id ? <Square size={15} aria-hidden /> : <Play size={15} aria-hidden />}
-                </button>}
-              </div>
-            ))}
+          <div className="flex items-center gap-2">
+            <select aria-label="Default Kokoro voice" className="media-input min-w-0 flex-1" value={voice}
+              disabled={busy || saving} onChange={e => save(e.target.value, captions)}>
+              {VOICES.map(v => <option key={v.id} value={v.id}>{v.name} · {v.note}</option>)}
+            </select>
+            <button type="button" onClick={() => preview(voice)} disabled={saving}
+              aria-label={`${playing ? "Stop" : "Play"} ${voiceName(voice)} sample`} className="media-button">
+              {playing ? <Square size={15} aria-hidden /> : <Play size={15} aria-hidden />}
+              {playing ? "Stop" : "Sample"}
+            </button>
           </div>
         </fieldset>
 
@@ -121,6 +124,12 @@ export default function VideoSettings({ slidesHref, lessonId, voice: v0, caption
             </div>
           </fieldset>
         </div>
+
+        {musicEnabled() && <label className="flex items-center gap-3 min-h-11 text-sm font-semibold">
+          <input type="checkbox" checked={music} disabled={busy || saving} className="accent-blue"
+            onChange={e => save(voice, captions, speed, e.target.checked)} />
+          Add background music
+        </label>}
 
         <p role="status" className={`text-sm ${status !== "saved" && status !== "saving" ? "media-error" : "text-muted"}`}>
           {editing ? "Save or discard your narration edits before rendering." : status === "saving" ? "Saving…" : status === "saved" ? "Your choices are saved." : status}

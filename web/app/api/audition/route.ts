@@ -1,5 +1,5 @@
 import { validScene, voiceKey } from "@/lib/cut";
-import { allowedReferences, signedRequest, workspace } from "@/lib/video-edit";
+import { signedRequest, workspace } from "@/lib/video-edit";
 import { SPEEDS } from "@/lib/timing";
 import { isKnownVoice } from "@/lib/voices";
 
@@ -12,8 +12,7 @@ export async function POST(request: Request) {
   const { lesson, video, scene, speaker, speed } = await request.json().catch(() => null) ?? {};
   const edit = await workspace(lesson,video);
   if (!edit || !isKnownVoice(speaker) || !SPEEDS.some(s => s.id === speed) ||
-      !validScene(scene,r => voiceKey(r).startsWith(edit.folder)) ||
-      !await allowedReferences(edit,[scene])) return fail("Check your voice settings and recording.",403);
+      !validScene(scene,r => voiceKey(r).startsWith(edit.folder))) return fail("Check your voice settings and recording.",403);
   const body = signedRequest("audition", { scene, speaker, speed, folder: edit.folder, issued: Math.floor(Date.now()/1000) });
   if (!body) return fail("The video maker needs a render token.",503);
   try {

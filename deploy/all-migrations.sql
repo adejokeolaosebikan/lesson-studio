@@ -42,7 +42,7 @@ create table if not exists public.lessons (
   owner_id uuid not null default auth.uid() references public.profiles (id) on delete cascade,
   title text not null default 'Untitled lesson',
   stage text not null default 'idea' check (stage in ('idea','outline','slides','video','review','published')),
-  settings jsonb not null default '{"durationSec":90,"voice":"en-US-JennyNeural","speed":"normal","captions":true}',
+  settings jsonb not null default '{"durationSec":90,"voice":"kokoro:af_heart","speed":"normal","captions":true}',
   design jsonb,
   idea jsonb not null default '{}',
   plan jsonb,
@@ -1199,3 +1199,14 @@ grant execute on function public.save_video_edit(uuid,int,jsonb), public.request
   public.owns_voice_upload(text) to authenticated;
 notify pgrst, 'reload schema';
 commit;
+
+-- ===== 0015_webcam.sql =====
+-- Keep the existing size cap and lesson membership policies for presenter takes.
+update storage.buckets
+set allowed_mime_types = array['audio/webm', 'audio/ogg', 'audio/mpeg', 'audio/mp4', 'audio/wav', 'video/webm', 'video/mp4']
+where id = 'slide-voice';
+
+-- ===== 0016_kokoro_default.sql =====
+-- Existing lessons and published audio remain untouched.
+alter table public.lessons alter column settings
+  set default '{"durationSec":90,"voice":"kokoro:af_heart","speed":"normal","captions":true}'::jsonb;

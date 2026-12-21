@@ -453,15 +453,16 @@ def _decoded_seconds(path: str) -> float:
 
 
 def mix_audio(video_only: str, recordings: list[str], voice_starts: list[float], total: float, out_dir: str, out_path: str, tempo: float = 1.0,
-              cues: list[tuple[float, str]] | None = None, cameras: dict[int, tuple[bytes, float]] | None = None) -> None:
-    """Mix speech, explicit sound cues and presenter video."""
+              cues: list[tuple[float, str]] | None = None, cameras: dict[int, tuple[bytes, float]] | None = None,
+              *, music_volume: float = 0.0) -> None:
+    """Mix narration, cues, optional music and any presenter video for the new copy."""
     # A successful encoder exit can still leave only the opening silence. Do not replace a good export until the new audio decodes.
     expected = int(total * FPS) / FPS
     with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(out_path))) as scratch:
         candidate = os.path.join(scratch, "lesson.mp4")
         for _ in range(2):
             _mix_once(video_only, recordings, voice_starts, total, out_dir, candidate,
-                      tempo, cues, cameras)
+                      tempo, cues, cameras, music_volume)
             actual = _decoded_seconds(candidate)
             if abs(actual - expected) <= .05:
                 os.replace(candidate, out_path)
@@ -469,7 +470,7 @@ def mix_audio(video_only: str, recordings: list[str], voice_starts: list[float],
     raise RuntimeError(f"Exported audio duration {actual:.3f}s does not match {expected:.3f}s of video")
 
 
-def _mix_once(video_only, recordings, voice_starts, total, out_dir, out_path, tempo, cues, cameras):
+def _mix_once(video_only, recordings, voice_starts, total, out_dir, out_path, tempo, cues, cameras, music_volume):
     # Match draw_video's complete frames. With stream-copy and -shortest,
     # AAC packet boundaries can drop the final reordered video packets.
     picture_duration = int(total * FPS) / FPS
@@ -512,9 +513,25 @@ def _mix_once(video_only, recordings, voice_starts, total, out_dir, out_path, te
             f"enable='gte(t,{start})*lt(t,{start + length})'[v{j}]"
         )
         video = f"v{j}"
+    audio = "1:a"
+    if music_volume:
+        from .music import write_wav
+        # Append after the camera inputs so their stream indexes never change.
+        track = os.path.join(os.path.dirname(out_path), "music.wav")
+        write_wav(picture_duration, track)
+        args += ["-i", track]
+        filters.append(
+            f"[{2 + len(cameras or {})}:a]volume={music_volume}[music];"
+            "[1:a]asplit[narration][side];"
+            "[music][side]sidechaincompress=threshold=0.03:ratio=4:attack=30:release=500[quiet];"
+            "[narration][quiet]amix=inputs=2:duration=first:normalize=0[mixed]"
+        )
+        audio = "[mixed]"
     if filters:
-        args += ["-filter_complex", ";".join(filters), "-map", f"[{video}]", "-c:v", "libx264", "-crf", str(CRF)]
+        args += ["-filter_complex", ";".join(filters)]
+    if cameras:
+        args += ["-map", f"[{video}]", "-c:v", "libx264", "-crf", str(CRF)]
     else:
         args += ["-map", video, "-c:v", "copy"]
-    subprocess.run([*args, "-map", "1:a", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out_path],
+    subprocess.run([*args, "-map", audio, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out_path],
                    check=True)

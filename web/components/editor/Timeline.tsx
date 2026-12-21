@@ -1,6 +1,7 @@
 import { useRef, useState, type PointerEvent } from "react";
-import { Minus, Plus, AudioLines, Film, Sparkles } from "lucide-react";
+import { Minus, Plus, AudioLines, Film, Sparkles, Music2 } from "lucide-react";
 import type { Chapter, Cut } from "@/lib/cut";
+import { musicSettings } from "@/lib/music";
 import { tc } from "@/lib/timing";
 import { motionFor, treatments } from "@/lib/motion";
 import Slide from "../slide/Slide";
@@ -29,6 +30,7 @@ export default function Timeline({ chapters, cut, index, time, duration, seek, s
   const pct = (t: number) => t * 100 / duration + "%";
   const step = Math.max(1, Math.ceil(duration / (12 * zoom)));
   const ticks = Math.ceil(duration / step);
+  const track = musicSettings(cut.settings);
   const outro = chapters.at(-1)!.end!;
   return <section className="tracks" aria-label="Scene timeline">
     <div className="bar">
@@ -41,8 +43,8 @@ export default function Timeline({ chapters, cut, index, time, duration, seek, s
         <button aria-label="Zoom in" disabled={zoom === 6} onClick={() => setZoom(zoom + 1)}><Plus size={15}/></button>
       </div>
     </div>
-    <div className="lanes">
-      <div className="keys" aria-hidden><Film/><AudioLines/><Sparkles/></div>
+    <div className="lanes" data-music={track.music}>
+      <div className="keys" aria-hidden><Film/><AudioLines/><Sparkles/>{track.music && <Music2/>}</div>
       <div className="scroll" role="region" aria-label="Timeline tracks" tabIndex={0}>
         <div className="strip" style={{ width: 100 * zoom + "%", minWidth: zoom * Math.max(450, chapters.length * 120) }}>
           <div className="ruler">{Array.from({ length: ticks }, (_, i) => <span key={i} style={{ width: pct(step) }}>{tc(i * step)}</span>)}</div>
@@ -81,6 +83,7 @@ export default function Timeline({ chapters, cut, index, time, duration, seek, s
           <div className="fx">{cut.sections.map((s, i) => <span key={i} style={{ left: pct(chapters[i].start), width: pct(chapters[i].end! - chapters[i].start) }}>
             {[motionFor(s) !== "classic" && treatments[motionFor(s)], s.cue && s.cue !== "none" && s.cue,
               s.beatSound && s.beatSound !== "none" && motionFor(s) !== "classic" && "↻ " + s.beatSound].filter(Boolean).join(" · ") || "–"}</span>)}</div>
+          {track.music && <div className="music-lane">Studio music · {track.musicLevel}%</div>}
           <div className="needle" style={{ left: pct(time) }}/>
         </div>
       </div>

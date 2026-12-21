@@ -21,7 +21,7 @@ def narrator():
     import onnxruntime as rt
     from kokoro_onnx import Kokoro
 
-    root = model.prepare()
+    root = model.installed()
     options = rt.SessionOptions()
     options.intra_op_num_threads = min(os.cpu_count() or 2, 6)
     options.add_session_config_entry("session.intra_op.allow_spinning", "0")
@@ -58,7 +58,7 @@ def pronunciations(tokenizer, words: list[str], language: str) -> list[str]:
     # Group adjacent prose between numbers. A date on the slide should not
     # turn "we record" and "the record" into the same pronunciation.
     parts = [""] * len(words)
-    fallback = []
+    isolated_indices = []
     start = 0
     for end in range(len(words) + 1):
         if end < len(words) and not any(c.isdigit() for c in words[end]):
@@ -68,14 +68,14 @@ def pronunciations(tokenizer, words: list[str], language: str) -> list[str]:
             if len(phrase) == end - start:
                 parts[start:end] = phrase
             else:
-                fallback.extend(range(start, end))
+                isolated_indices.extend(range(start, end))
         if end < len(words):
-            fallback.append(end)
+            isolated_indices.append(end)
         start = end + 1
-    if fallback:
-        isolated = phonemize([spoken_token(words, i) for i in fallback], language, preserve_punctuation=True,
+    if isolated_indices:
+        isolated = phonemize([spoken_token(words, i) for i in isolated_indices], language, preserve_punctuation=True,
                              with_stress=True, strip=True)
-        for index, part in zip(fallback, isolated, strict=True):
+        for index, part in zip(isolated_indices, isolated, strict=True):
             parts[index] = " ".join(tokenizer.known(part).split())
     return parts
 

@@ -188,3 +188,21 @@ def test_webcam_inset_only_during_the_take_and_no_music_in_silence(tmp_path):
     samples = np.frombuffer(pcm, "<i2")
     assert not samples[:14000].any() and not samples[34000:].any()
     assert samples[18000:30000].max() > 1000
+
+
+def test_removing_music_restores_the_exact_dry_audio(tmp_path):
+    from render.video import mix_audio
+    video, take, output = [str(tmp_path / f) for f in ("slides.mp4", "voice.wav", "out.mp4")]
+    for source, path in [("color=white:size=64x64:rate=30:d=3", video), ("sine=d=1", take)]:
+        subprocess.run([FF, "-loglevel", "error", "-f", "lavfi", "-i", source, path], check=True)
+    original = (tmp_path / "voice.wav").read_bytes()
+
+    def export(volume):
+        mix_audio(video, [take], [1], 3, str(tmp_path), output, music_volume=volume)
+        return subprocess.check_output([FF, "-loglevel", "error", "-i", output, "-ac", "1", "-ar", "16000", "-f", "s16le", "-"])
+
+    dry = export(0)
+    mixed = export(.02)
+    assert any(mixed[:28000]) and not any(dry[:28000])
+    assert dry == export(0)
+    assert (tmp_path / "voice.wav").read_bytes() == original
