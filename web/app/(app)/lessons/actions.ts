@@ -16,17 +16,12 @@ import { saveRevision, changedScript, submittedRevision, whyNotEditable } from "
 import { advanceStage } from "@/lib/lesson-steps";
 import { defaultTemplateId } from "@/lib/templates";
 import { createClient } from "@/lib/supabase/server";
+import { failed, loadLesson } from "@/lib/lesson-access";
 import { DEFAULTS, MAX_SECONDS, MIN_SECONDS, SPEEDS, withDefaultVoice, words, type LessonSettings, type SpeedId } from "@/lib/timing";
 
 export type FormState = { error?: string } | null;
 
 const MAX_PROMPT = 2000;
-
-async function loadLesson(id: string): Promise<{ row: LessonRow; supabase: Awaited<ReturnType<typeof createClient>> } | null> {
-  const supabase = await createClient();
-  const { data } = await supabase.from("lessons").select("*").eq("id", id).maybeSingle();
-  return data ? { row: data as LessonRow, supabase } : null;
-}
 
 /** Asks the AI for three ideas and saves them on the lesson. Returns an error message, or null on success. */
 async function generateIdeas(row: LessonRow, feedback: string): Promise<string | null> {
@@ -106,8 +101,8 @@ export async function createLesson(_prev: FormState, fd: FormData): Promise<Form
 
 /** "Suggest ideas" / "Suggest new ideas" on the Idea step. */
 export async function suggestIdeas(_prev: FormState, fd: FormData): Promise<FormState> {
-  const found = await loadLesson(String(fd.get("lessonId") ?? ""));
-  if (!found) return { error: "That lesson wasn't found." };
+  const found = await loadLesson(String(fd.get("lessonId") ?? ""), "edit");
+  if (failed(found)) return { error: found.error };
   if (found.row.stage !== "idea") return { error: "This idea is already approved." };
   const feedback = String(fd.get("feedback") ?? "").trim().slice(0, 1000);
   const error = await generateIdeas(found.row, feedback || (found.row.idea?.proposals?.length ? "Try three different angles." : ""));
@@ -121,8 +116,8 @@ export async function suggestIdeas(_prev: FormState, fd: FormData): Promise<Form
  * The new wording is saved, and three new ideas are written from it. Not allowed once an idea is approved.
  */
 export async function updateBrief(_prev: FormState, fd: FormData): Promise<FormState> {
-  const found = await loadLesson(String(fd.get("lessonId") ?? ""));
-  if (!found) return { error: "That lesson wasn't found." };
+  const found = await loadLesson(String(fd.get("lessonId") ?? ""), "edit");
+  if (failed(found)) return { error: found.error };
   const { row, supabase } = found;
   if (row.stage !== "idea") return { error: "This idea is already approved, so the brief can't change." };
   const prompt = String(fd.get("prompt") ?? "").trim().slice(0, MAX_PROMPT);
@@ -137,15 +132,15 @@ export async function updateBrief(_prev: FormState, fd: FormData): Promise<FormS
     console.error(`[updateBrief] ${error ? `${error.code} ${error.message}` : "changed nothing"}`);
     return { error: "Couldn't save your changes. Try again." };
   }
-  const failed = await generateIdeas(saved[0] as LessonRow, "");
+  const problem = await generateIdeas(saved[0] as LessonRow, "");
   revalidatePath(`/lessons/${row.id}`);
-  return failed ? { error: failed } : null;
+  return problem ? { error: problem } : null;
 }
 
 /** "Approve this idea": names the lesson after it and moves on to the Outline step. */
 export async function approveIdea(_prev: FormState, fd: FormData): Promise<FormState> {
-  const found = await loadLesson(String(fd.get("lessonId") ?? ""));
-  if (!found) return { error: "That lesson wasn't found." };
+  const found = await loadLesson(String(fd.get("lessonId") ?? ""), "edit");
+  if (failed(found)) return { error: found.error };
   const { row, supabase } = found;
   if (row.stage !== "idea") return { error: "This idea is already approved." }; // never send a lesson back once it has moved on
 
@@ -202,8 +197,8 @@ function readSettings(fd: FormData, row: LessonRow): LessonSettings | string {
 
 /** Writes (or rewrites) the outline and script with the chosen length and pace. */
 export async function writeOutline(_prev: FormState, fd: FormData): Promise<FormState> {
-  const found = await loadLesson(String(fd.get("lessonId") ?? ""));
-  if (!found) return { error: "That lesson wasn't found." };
+  const found = await loadLesson(String(fd.get("lessonId") ?? ""), "edit");
+  if (failed(found)) return { error: found.error };
   const { row, supabase } = found;
   const blocked = await whyNotEditable(supabase, row, "outline");
   if (blocked) return { error: blocked };
@@ -271,8 +266,8 @@ export async function writeOutline(_prev: FormState, fd: FormData): Promise<Form
 
 /** Autosave while the user edits. Called straight from the editor, not from a form. */
 export async function savePlan(lessonId: string, draft: unknown, revision: number): Promise<{ error?: string; revision?: number }> {
-  const found = await loadLesson(String(lessonId));
-  if (!found) return { error: "That lesson wasn't found." };
+  const found = await loadLesson(String(lessonId), "edit");
+  if (failed(found)) return { error: found.error };
   const { row, supabase } = found;
   if (!row.plan) return { error: "Write the outline first." };
   const blocked = await whyNotEditable(supabase, row, "outline");
@@ -287,8 +282,8 @@ export async function savePlan(lessonId: string, draft: unknown, revision: numbe
 
 /** "Approve and build slides": locks the outline and moves on. */
 export async function approveOutline(_prev: FormState, fd: FormData): Promise<FormState> {
-  const found = await loadLesson(String(fd.get("lessonId") ?? ""));
-  if (!found) return { error: "That lesson wasn't found." };
+  const found = await loadLesson(String(fd.get("lessonId") ?? ""), "edit");
+  if (failed(found)) return { error: found.error };
   const { row, supabase } = found;
   const blocked = await whyNotEditable(supabase, row, "outline");
   if (blocked) return { error: blocked };
