@@ -7,8 +7,8 @@ import { ICON_COMPONENTS } from "@/components/slide/icons";
 import { describeElement, ICON_IDS, SHADOWS, type ElementStyle } from "@/lib/element-style";
 import { DEFAULT_THEME, type Theme } from "@/lib/theme";
 
-const field = "h-9 w-full rounded-xl border border-line bg-[#f4f5f7] px-3 text-sm outline-none focus:border-blue focus:bg-white disabled:opacity-50";
-const iconBtn = "inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-xl border border-line bg-white px-2.5 text-xs font-semibold transition hover:bg-blue-soft disabled:cursor-not-allowed disabled:opacity-45";
+const field = "authoring-input min-h-9 text-sm disabled:opacity-50";
+const iconBtn = "inline-flex min-h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg border border-line bg-[var(--surface)] px-2.5 text-xs font-semibold transition hover:bg-blue-soft disabled:cursor-not-allowed disabled:opacity-45";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -18,10 +18,10 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
     </section>
   );
 }
-function Row({ label, children }: { label: string; children: ReactNode }) {
+function Row({ label, stacked = false, children }: { label: string; stacked?: boolean; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[84px_minmax(0,1fr)] items-center gap-2">
-      <span className="text-sm text-muted">{label}</span>
+    <div className="slide-property-row" data-stacked={stacked}>
+      <span className="text-sm text-muted wrap-anywhere">{label}</span>
       <div className="min-w-0">{children}</div>
     </div>
   );
@@ -49,7 +49,7 @@ function ColorField({ value, label, theme, disabled, onChange, onClear }: { valu
   return (
     <div className="grid gap-2">
       <div className="flex items-center gap-2">
-        <label className="relative h-9 w-9 shrink-0 cursor-pointer overflow-hidden rounded-xl border border-line" style={{ background: value ?? "repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 50% / 12px 12px" }} title={`Pick ${label.toLowerCase()}`}>
+        <label className="slide-color-picker relative shrink-0 cursor-pointer overflow-hidden rounded-lg border border-line" style={{ background: value ?? "repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 50% / 12px 12px" }} title={`Pick ${label.toLowerCase()}`}>
           <input type="color" aria-label={`Pick ${label.toLowerCase()}`} disabled={disabled} value={value ?? "#000000"} onChange={(e) => onChange(e.target.value.toUpperCase())} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
         </label>
         <input
@@ -62,7 +62,7 @@ function ColorField({ value, label, theme, disabled, onChange, onClear }: { valu
       <div className="flex flex-wrap gap-1.5" role="group" aria-label={`${label} swatches`}>
         {swatches.map((c) => (
           <button key={c} type="button" disabled={disabled} onClick={() => onChange(c)} aria-label={`${label} ${c}`} aria-pressed={value === c}
-            className={`h-6 w-6 rounded-full border-2 transition disabled:opacity-45 ${value === c ? "border-blue" : "border-line"}`} style={{ background: c }} />
+            className={`slide-color-swatch rounded-md border-2 transition disabled:opacity-45 ${value === c ? "border-blue" : "border-line"}`} style={{ background: c }} />
         ))}
       </div>
     </div>
@@ -104,7 +104,7 @@ export default function PropertiesPanel({
   const scale = style?.scale ?? 1;
 
   return (
-    <aside aria-label="Properties" className="overflow-hidden rounded-2xl border border-line bg-white">
+    <aside aria-label="Properties" className="overflow-hidden rounded-xl border border-line bg-[var(--surface)]">
       {!info || !selected ? (
         <>
           <Section title="Presentation">
@@ -123,11 +123,9 @@ export default function PropertiesPanel({
             {onTemplate && <p className="text-xs text-muted"><Link href="/templates" className="font-semibold text-blue hover:underline">Make or import a template</Link></p>}
           </Section>
           <Section title="Appearance">
-            <Row label="Background"><ColorField label="Background" value={background} theme={theme} disabled={disabled} onChange={(hex) => onBackground(hex)} onClear={() => onBackground(null)} /></Row>
+            <Row label="Background" stacked><ColorField label="Background" value={background} theme={theme} disabled={disabled} onChange={(hex) => onBackground(hex)} onClear={() => onBackground(null)} /></Row>
           </Section>
-          <Section title="Tips">
-            <p className="text-sm text-muted">Click anything on the slide to select it. Drag to move, use the corner handles to resize, click again to type. Arrow keys nudge, Delete hides.</p>
-          </Section>
+
         </>
       ) : (
         <>
@@ -139,7 +137,7 @@ export default function PropertiesPanel({
           {info.kind === "text" && (
             <Section title="Text">
               <Row label="Size">
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button type="button" className={iconBtn} disabled={disabled || scale <= 0.5} onClick={() => onSize(-1)} aria-label="Smaller text"><Minus size={16} aria-hidden /></button>
                   <span className="w-12 text-center text-sm font-semibold tabular-nums" aria-live="polite">{Math.round(scale * 100)}%</span>
                   <button type="button" className={iconBtn} disabled={disabled || scale >= 3} onClick={() => onSize(1)} aria-label="Larger text"><Plus size={16} aria-hidden /></button>
@@ -148,13 +146,13 @@ export default function PropertiesPanel({
                   <button type="button" className={`${iconBtn} ${style?.underline ? "border-blue bg-blue-soft" : ""}`} disabled={disabled} aria-pressed={Boolean(style?.underline)} onClick={() => onStyle({ underline: style?.underline ? undefined : true })} aria-label="Underline"><Underline size={16} aria-hidden /></button>
                 </div>
               </Row>
-              <Row label="Colour"><ColorField label="Text colour" value={style?.color} theme={theme} disabled={disabled} onChange={(hex) => onStyle({ color: hex })} onClear={() => onStyle({ color: undefined })} /></Row>
+              <Row label="Colour" stacked><ColorField label="Text colour" value={style?.color} theme={theme} disabled={disabled} onChange={(hex) => onStyle({ color: hex })} onClear={() => onStyle({ color: undefined })} /></Row>
             </Section>
           )}
 
           {info.kind === "icon" && (
             <Section title="Icon">
-              <Row label="Badge"><ColorField label="Badge colour" value={style?.color} theme={theme} disabled={disabled} onChange={(hex) => onStyle({ color: hex })} onClear={() => onStyle({ color: undefined })} /></Row>
+              <Row label="Badge" stacked><ColorField label="Badge colour" value={style?.color} theme={theme} disabled={disabled} onChange={(hex) => onStyle({ color: hex })} onClear={() => onStyle({ color: undefined })} /></Row>
               <div className="flex flex-wrap gap-1.5" role="group" aria-label="Choose an icon">
                 {ICON_IDS.map((id) => {
                   const I = ICON_COMPONENTS[id];
@@ -182,15 +180,15 @@ export default function PropertiesPanel({
           {info.kind === "box" && (
             <>
               <Section title="Appearance">
-                <Row label="Fill"><ColorField label="Fill" value={style?.fill} theme={theme} disabled={disabled} onChange={(hex) => onStyle({ fill: hex })} onClear={() => onStyle({ fill: undefined })} /></Row>
+                <Row label="Fill" stacked><ColorField label="Fill" value={style?.fill} theme={theme} disabled={disabled} onChange={(hex) => onStyle({ fill: hex })} onClear={() => onStyle({ fill: undefined })} /></Row>
                 <Row label="Opacity"><div className="flex items-center gap-2"><input type="range" aria-label="Opacity" min={0} max={100} value={Math.round((style?.opacity ?? 1) * 100)} disabled={disabled} onChange={(e) => onStyle({ opacity: Number(e.target.value) / 100 })} className="flex-1 accent-blue" /><span className="w-10 text-right text-sm tabular-nums">{Math.round((style?.opacity ?? 1) * 100)}%</span></div></Row>
                 <Row label="Radius"><Num label="Corner radius" value={style?.radius} min={0} max={200} suffix="pt" disabled={disabled} onChange={(n) => onStyle({ radius: n })} /></Row>
-                <Row label="Border"><ColorField label="Border colour" value={style?.borderColor} theme={theme} disabled={disabled} onChange={(hex) => onStyle({ borderColor: hex })} onClear={() => onStyle({ borderColor: undefined })} /></Row>
+                <Row label="Border" stacked><ColorField label="Border colour" value={style?.borderColor} theme={theme} disabled={disabled} onChange={(hex) => onStyle({ borderColor: hex })} onClear={() => onStyle({ borderColor: undefined })} /></Row>
                 <Row label="Thickness"><Num label="Border thickness" value={style?.borderWidth} min={0} max={20} step={0.5} suffix="pt" disabled={disabled} onChange={(n) => onStyle({ borderWidth: n })} /></Row>
               </Section>
               <Section title="Effects">
                 <Row label="Shadow">
-                  <div className="flex gap-1.5" role="group" aria-label="Shadow">
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Shadow">
                     {SHADOWS.map((sh) => (
                       <button key={sh} type="button" disabled={disabled} aria-pressed={style?.shadow === sh} onClick={() => onStyle({ shadow: sh })} className={`${iconBtn} flex-1 capitalize ${style?.shadow === sh ? "border-blue bg-blue-soft" : ""}`}>{sh}</button>
                     ))}

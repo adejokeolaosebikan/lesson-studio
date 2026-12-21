@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ChevronLeft, ChevronRight, ListChecks } from "lucide-react";
 import { scriptChecks } from "@/lib/script-review";
 
-const button = "inline-flex min-h-10 items-center gap-1 rounded-lg px-2 font-semibold text-blue-deep hover:bg-blue-soft focus-visible:outline-2 disabled:text-muted disabled:opacity-50 disabled:hover:bg-transparent";
+const button = "inline-flex min-h-11 items-center gap-1 rounded-lg px-2 font-semibold text-blue-deep hover:bg-blue-soft focus-visible:outline-2 disabled:text-muted disabled:opacity-50 disabled:hover:bg-transparent";
 
 export default function ScriptReview({ notes }: { notes: string[] }) {
   const [position, setIndex] = useState(0);
@@ -12,14 +12,14 @@ export default function ScriptReview({ notes }: { notes: string[] }) {
   if (!check) return null;
 
   return (
-    <section aria-label="Script review" className="min-w-0 rounded-2xl border border-[#f3d998] bg-[#fff6df] p-4 text-sm">
+    <section aria-label="Script review" className="min-w-0 rounded-xl border border-[#725638] bg-[#352a20] p-4 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h3 className="flex items-center gap-2 text-base font-bold text-[#704500]">
+        <h3 className="flex items-center gap-2 text-base font-bold text-[#ffdda4]">
           <ListChecks size={20} aria-hidden="true" />
           Before you approve
         </h3>
         {checks.length > 1 && (
-          <div className="flex items-center justify-between gap-1 rounded-xl bg-white px-1 max-sm:grow">
+          <div className="flex items-center justify-between gap-1 rounded-xl bg-[var(--surface)] px-1 max-sm:grow">
             <button type="button" className={button} disabled={index === 0} onClick={() => setIndex(index - 1)}>
               <ChevronLeft size={16} aria-hidden="true" /> Previous
             </button>
@@ -34,7 +34,7 @@ export default function ScriptReview({ notes }: { notes: string[] }) {
       <div aria-live="polite" aria-atomic="true" className="mt-3 grid gap-1.5 leading-relaxed wrap-anywhere">
         <span className="sr-only">Check {index + 1} of {checks.length}</span>
         <p className="font-semibold">
-          {check.slide && <span className="mr-2 inline-block rounded-md bg-[#ffebbb] px-2 py-0.5 text-xs font-bold text-[#704500]">Original slide {check.slide}</span>}
+          {check.slide && <span className="mr-2 inline-block rounded-md bg-[#60482d] px-2 py-0.5 text-xs font-bold text-[#ffdda4]">Original slide {check.slide}</span>}
           {check.detail}
         </p>
         {check.reason && <p>{check.reason}</p>}

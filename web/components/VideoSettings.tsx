@@ -1,6 +1,7 @@
 "use client";
 
 import MakeVideoButton from "@/components/MakeVideoButton";
+import { Play, Square } from "lucide-react";
 import { useRef, useState, useTransition } from "react";
 import { saveVideoSettings } from "@/app/(app)/lessons/video-actions";
 import NarrationEditor, { type EditProps } from "./NarrationEditor";
@@ -62,67 +63,70 @@ export default function VideoSettings({ slidesHref, lessonId, voice: v0, caption
   };
 
   return (
-    <div className="grid gap-5">
-      <MakeVideoButton revision={editor.revision} lessonId={lessonId} busy={busy} saved={!saving && !editing} note={note} rendering={rendering} />
+    <div className="media-workspace">
       {ownVoice && (
-        <p role="status" className="rounded-2xl bg-blue-soft px-4 py-3 text-sm">
+        <p role="status" className="rounded-lg border border-line bg-blue-soft px-4 py-3 text-sm">
           <strong>Your own voice.</strong> {ownVoice} <Link href={slidesHref} className="font-semibold text-blue hover:underline">Change recordings</Link>
         </p>
       )}
       {displayed.hasVideos && <NarrationEditor key={displayed.revision} {...displayed} lessonId={lessonId} busy={busy || saving}
         voice={voice} speed={speed} onDirty={dirty => setEditing(dirty ? displayed : null)} />}
-      <fieldset className="grid gap-2">
-        <legend className="mb-1 text-sm font-semibold">Default voice</legend>
-        <span className="text-sm text-muted">Slide recordings and individual voice choices take priority. If Google is unavailable, Studio uses Kokoro for all Google slides.</span>
-        <audio ref={player} onEnded={() => setPlaying(undefined)} />
-        {previewError && <p role="alert">Couldn’t play this sample. Try again.</p>}
-        <div role="radiogroup" className="grid gap-2 sm:grid-cols-2">
-          {pickerVoices(v0).map((x) => (
-            <div key={x.id} className={`flex items-center gap-2 rounded-2xl border pr-3 transition ${voice === x.id ? "border-blue bg-blue-soft" : "border-line hover:border-blue/50"}`}>
-              <label className="flex flex-1 cursor-pointer items-center gap-3 p-3">
-                <input type="radio" name="voice" value={x.id} disabled={busy || saving} checked={voice === x.id} onChange={() => save(x.id, captions)} className="accent-blue" />
-                <span className="grid leading-tight">
-                  <strong className="text-sm">{x.name}</strong>
-                  <span className="text-xs text-muted">{x.note}</span>
-                </span>
-              </label>
-              {(x.id.startsWith("kokoro:") || x.id.startsWith("qwen_")) && <button type="button" onClick={() => preview(x.id)} aria-label={`${playing === x.id ? "Stop" : "Play"} ${x.name} sample`}
-                className="rounded-xl border border-line bg-white px-3 py-2 text-sm font-semibold text-blue hover:border-blue">
-                {playing === x.id ? "Stop" : "Play"}
-              </button>}
+      <section className="media-panel grid gap-4" aria-labelledby="voice-heading">
+        <h3 id="voice-heading" className="text-base font-bold">Sound and captions</h3>
+        <fieldset className="grid min-w-0 gap-2">
+          <legend className="mb-2 text-sm font-semibold">Default voice</legend>
+          <span className="text-sm text-muted">Slide recordings and individual voice choices take priority. If Google is unavailable, Studio uses Kokoro for all Google slides.</span>
+          <audio ref={player} onEnded={() => setPlaying(undefined)} />
+          {previewError && <p role="alert" className="media-error">Couldn’t play this sample. Try again.</p>}
+          <div className="voice-options">
+            {pickerVoices(v0).map((x) => (
+              <div key={x.id} className="voice-option" data-selected={voice === x.id}>
+                <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-3 py-2.5">
+                  <input type="radio" name="voice" value={x.id} disabled={busy || saving} checked={voice === x.id} onChange={() => save(x.id, captions)} className="accent-blue" />
+                  <span className="grid min-w-0 leading-tight [overflow-wrap:anywhere]">
+                    <strong className="text-sm">{x.name}</strong>
+                    <span className="text-xs text-muted">{x.note}</span>
+                  </span>
+                </label>
+                {(x.id.startsWith("kokoro:") || x.id.startsWith("qwen_")) && <button type="button" onClick={() => preview(x.id)} aria-label={`${playing === x.id ? "Stop" : "Play"} ${x.name} sample`}
+                  className="media-button">
+                  {playing === x.id ? <Square size={15} aria-hidden /> : <Play size={15} aria-hidden />}
+                </button>}
+              </div>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="media-controls border-t border-line pt-3">
+          <fieldset disabled={busy || saving} className="grid gap-2">
+            <legend className="mb-1 text-sm font-semibold">Pace</legend>
+            <div className="flex flex-wrap items-center gap-4 text-sm">
+              <label><span className="sr-only">Pace</span><select className="media-input" value={speed}
+                onChange={e => save(voice, captions, e.target.value as SpeedId)}>
+                {SPEEDS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
+              </select></label>
             </div>
-          ))}
+          </fieldset>
+          <fieldset disabled={busy || saving} className="grid gap-2">
+            <legend className="mb-1 text-sm font-semibold">Captions</legend>
+            <div role="group" aria-label="Captions" className="media-toolbar">
+              {([[true, "On screen"], [false, "Off"]] as const).map(([on, label]) => (
+                <button
+                  key={label} type="button" aria-pressed={captions === on} onClick={() => save(voice, on)}
+                  className="media-button" data-primary={captions === on}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </fieldset>
         </div>
-      </fieldset>
 
-      <fieldset disabled={busy || saving} className="grid gap-2">
-        <legend className="mb-1 text-sm font-semibold">Sound</legend>
-        <div className="flex flex-wrap items-center gap-4 text-sm">
-          <label>Pace <select className="rounded-xl border border-line p-2" value={speed}
-            onChange={e => save(voice, captions, e.target.value as SpeedId)}>
-            {SPEEDS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
-          </select></label>
-        </div>
-      </fieldset>
-      <fieldset disabled={busy || saving} className="grid gap-2">
-        <legend className="mb-1 text-sm font-semibold">Captions</legend>
-        <div role="group" aria-label="Captions" className="flex gap-2">
-          {([[true, "On screen"], [false, "Off"]] as const).map(([on, label]) => (
-            <button
-              key={label} type="button" aria-pressed={captions === on} onClick={() => save(voice, on)}
-              className={`rounded-xl border px-4 py-2 text-sm font-semibold transition ${captions === on ? "border-blue bg-blue text-white" : "border-line bg-white hover:bg-blue-soft"}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <span className="text-xs text-muted">Word-by-word subtitles at the bottom, timed to the voice.</span>
-      </fieldset>
-
-      <p role="status" className={`text-sm ${status !== "saved" && status !== "saving" ? "font-semibold text-[#b0281f]" : "text-muted"}`}>
-        {editing ? "Save or discard your narration edits before rendering." : status === "saving" ? "Saving…" : status === "saved" ? "Your choices are saved." : status}
-      </p>
-
+        <p role="status" className={`text-sm ${status !== "saved" && status !== "saving" ? "media-error" : "text-muted"}`}>
+          {editing ? "Save or discard your narration edits before rendering." : status === "saving" ? "Saving…" : status === "saved" ? "Your choices are saved." : status}
+        </p>
+      </section>
+      <MakeVideoButton revision={editor.revision} lessonId={lessonId} busy={busy} saved={!saving && !editing} note={note} rendering={rendering} />
     </div>
   );
 }

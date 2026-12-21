@@ -8,7 +8,7 @@ export default function TourAgainButton() {
   return (
     <button
       type="button" onClick={() => router.push("/?tour=1")}
-      className="w-fit rounded-full border border-line px-4 py-2 text-sm font-semibold transition hover:bg-blue-soft"
+      className="account-button"
     >
       Take the tour again
     </button>

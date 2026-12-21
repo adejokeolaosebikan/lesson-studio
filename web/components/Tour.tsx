@@ -57,7 +57,13 @@ export default function Tour() {
     return () => { cancelAnimationFrame(frame); window.removeEventListener("resize", measure); };
   }, [step]);
 
-  useEffect(() => { if (box) next.current?.focus(); }, [box, index]);
+  const showing = Boolean(box && step);
+  useEffect(() => {
+    if (!showing) return;
+    // Let the native dialog finish its initial focus before selecting Next.
+    const frame = requestAnimationFrame(() => next.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [showing, index]);
 
   if (!step || !box) return null;
 
@@ -70,6 +76,8 @@ export default function Tour() {
   const width = Math.min(320, window.innerWidth - 24);
   const below = box.top + box.height / 2 < window.innerHeight / 2;
   const left = Math.min(Math.max(box.left + box.width / 2 - width / 2, 12), window.innerWidth - width - 12);
+  const offset = below ? box.top + box.height : window.innerHeight - box.top;
+  const inset = Math.max(12, Math.min(offset + pad + 12, window.innerHeight - 244));
   const last = index === steps.length - 1;
 
   return (
@@ -78,29 +86,29 @@ export default function Tour() {
       <div className="absolute inset-0" />
       <div
         aria-hidden
-        className="pointer-events-none absolute rounded-2xl shadow-[0_0_0_9999px_rgba(15,23,42,0.6)] ring-2 ring-white"
+        className="pointer-events-none absolute rounded-lg shadow-[0_0_0_9999px_rgba(15,23,42,0.6)] ring-2 ring-white"
         style={{ top: box.top - pad, left: box.left - pad, width: box.width + pad * 2, height: box.height + pad * 2 }}
       />
       <div
-        className="absolute grid gap-3 rounded-2xl bg-white p-4 text-ink shadow-2xl"
-        style={{ width, left, ...(below ? { top: box.top + box.height + pad + 12 } : { bottom: window.innerHeight - box.top + pad + 12 }) }}
+        className="absolute grid overflow-auto gap-3 rounded-lg bg-[var(--card)] border border-line p-4 text-ink shadow-2xl"
+        style={{ width, left, maxHeight: window.innerHeight - inset - 12, ...(below ? { top: inset } : { bottom: inset }) }}
       >
         <div className="grid gap-1">
           <p className="text-xs font-semibold text-muted">{index + 1} of {steps.length}</p>
-          <h2 className="text-lg font-extrabold">{step.title}</h2>
+          <h2 aria-live="polite" className="text-lg font-extrabold">{step.title}</h2>
           <p className="text-sm text-muted">{step.text}</p>
         </div>
-        <div className="flex items-center justify-between gap-2">
-          <button type="button" onClick={end} className="rounded-full px-3 py-2 text-sm font-medium text-muted hover:text-ink">
+        <div className="flex flex-wrap items-center justify-between gap-1">
+          <button type="button" onClick={end} className="rounded-lg min-h-11 px-2 py-2 text-sm font-medium text-muted hover:text-ink">
             Skip tour
           </button>
           <div className="flex gap-2">
             {index > 0 && (
-              <button type="button" onClick={() => go(-1)} className="rounded-full border border-line px-4 py-2 text-sm font-semibold hover:bg-blue-soft">
+              <button type="button" onClick={() => go(-1)} className="rounded-lg min-h-11 border border-line px-3 py-2 text-sm font-semibold hover:bg-blue-soft">
                 Back
               </button>
             )}
-            <button ref={next} type="button" onClick={() => go(1)} className="rounded-full bg-blue px-4 py-2 text-sm font-semibold text-white hover:bg-blue-deep">
+            <button ref={next} type="button" onClick={() => go(1)} className="rounded-lg min-h-11 bg-blue px-3 py-2 text-sm font-semibold text-[var(--on-blue)] hover:bg-blue-deep">
               {last ? "Done" : "Next"}
             </button>
           </div>

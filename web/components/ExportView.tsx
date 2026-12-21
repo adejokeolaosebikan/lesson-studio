@@ -50,7 +50,7 @@ export default function ExportView({ lessonId, title, sections, theme }: { lesso
   }, []);
 
   return (
-    <div className="relative z-10 min-h-screen bg-[#ececec] px-4 py-6 print:bg-white print:p-0">
+    <div className="relative z-10 min-h-screen bg-[var(--canvas)] px-4 py-6 print:bg-white print:p-0">
       <style>{`
         @page { size: 960px 540px; margin: 0; }
         @media print {
@@ -62,26 +62,26 @@ export default function ExportView({ lessonId, title, sections, theme }: { lesso
         }
       `}</style>
 
-      <header className="mx-auto mb-6 grid max-w-[960px] gap-2 rounded-2xl bg-white p-5 shadow-sm print:hidden">
+      <header className="mx-auto mb-6 grid max-w-[960px] gap-2 rounded-lg bg-[var(--surface)] p-5 shadow-sm print:hidden">
         <h1 className="text-xl font-extrabold">{title}</h1>
         <p className="text-sm text-muted">
           {sections.length} slide{sections.length === 1 ? "" : "s"}, one per page. Press the button, then choose <strong>Save as PDF</strong> as the destination.
           In the print window, leave margins on &ldquo;None&rdquo; and turn on &ldquo;Background graphics&rdquo; so the colours come out.
         </p>
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" onClick={() => window.print()} className="rounded-2xl bg-blue px-5 py-2.5 font-bold text-white transition hover:bg-blue-deep">Save as PDF</button>
-          <button type="button" onClick={() => void downloadPptx()} disabled={busy} className="rounded-2xl border border-line bg-white px-5 py-2.5 font-bold transition hover:bg-blue-soft disabled:cursor-not-allowed disabled:opacity-60">
+          <button type="button" onClick={() => window.print()} className="rounded-lg bg-blue px-5 py-2.5 font-bold text-[var(--on-blue)] transition hover:bg-blue-deep">Save as PDF</button>
+          <button type="button" onClick={() => void downloadPptx()} disabled={busy} className="rounded-lg border border-line bg-[var(--card)] px-5 py-2.5 font-bold transition hover:bg-blue-soft disabled:cursor-not-allowed disabled:opacity-60">
             {busy ? "Making the file…" : "Download PowerPoint (.pptx)"}
           </button>
-          <a href={`/api/handout/${lessonId}`} className="rounded-2xl border border-line px-5 py-2.5 font-bold hover:bg-blue-soft">Download how-to guide</a>
+          <a href={`/api/handout/${lessonId}`} className="rounded-lg border border-line px-5 py-2.5 font-bold hover:bg-blue-soft">Download how-to guide</a>
           <a href={`/lessons/${lessonId}?step=slides`} className="text-sm font-semibold text-blue underline">Back to the slides</a>
         </div>
         <p className="text-sm text-muted">
           The PowerPoint file keeps the text, shapes and pictures editable, with your narration in the speaker notes. It may differ slightly from the slides here.
           <strong> For Google Slides:</strong> upload the file to Google Drive, then right-click it and choose Open with &rarr; Google Slides.
         </p>
-        {problem && <p role="alert" className="rounded-xl bg-[#fde8e6] px-3 py-2 text-sm text-[#b0281f]">{problem}</p>}
-        {warnings.length > 0 && <p role="status" className="rounded-xl bg-[#fff2d6] px-3 py-2 text-sm text-[#8e5b00]">Downloaded, with a note: {warnings.join(" ")}</p>}
+        {problem && <p role="alert" className="rounded-xl bg-[#432627] px-3 py-2 text-sm text-[var(--danger)]">{problem}</p>}
+        {warnings.length > 0 && <p role="status" className="rounded-xl bg-[var(--warning-surface)] px-3 py-2 text-sm text-[var(--warn)]">Downloaded, with a note: {warnings.join(" ")}</p>}
       </header>
 
       <div ref={sheets} className="mx-auto grid max-w-[960px] gap-6 print:block print:max-w-none">

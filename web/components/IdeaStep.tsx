@@ -8,7 +8,7 @@ import SubmitButton from "@/components/SubmitButton";
 import type { Proposal } from "@/lib/ai/prompts";
 import { referenceNames } from "@/lib/references";
 
-const err = (s: FormState) => (s?.error ? <p role="alert" className="rounded-2xl bg-[#fde8e6] px-4 py-3 text-sm text-[#b0281f]">{s.error}</p> : null);
+const err = (s: FormState) => (s?.error ? <p role="alert" className="rounded-xl bg-[#3e252a] px-4 py-3 text-sm text-[#ffc4cd]">{s.error}</p> : null);
 
 /** "Using 3 references: a, b, c". Plain pasted text has no names, so it just says it is being used. */
 function referenceSummary(sources: string): string {
@@ -29,35 +29,9 @@ export default function IdeaStep({ lessonId, prompt, sources, proposals }: { les
   return (
     <div className="grid gap-6">
       <div className="grid gap-1">
-        <p className="text-xs font-semibold uppercase tracking-wider text-muted">Step 1 · Idea</p>
-        <h2 className="text-2xl font-extrabold">{proposals.length ? "Pick the lesson to make" : "Get ideas for this lesson"}</h2>
-        <p className="text-muted">Your brief: {prompt}</p>
+        <h2 className="text-xl font-bold">{proposals.length ? "Choose a lesson idea" : "Generate lesson ideas"}</h2>
+        <p className="max-w-[68ch] wrap-anywhere text-sm text-muted">{prompt}</p>
       </div>
-
-      <details className="grid gap-3 rounded-2xl border border-line p-4">
-        <summary className="cursor-pointer text-sm font-semibold">Edit your brief</summary>
-        <form action={saveBrief} className="mt-3 grid gap-3">
-          <input type="hidden" name="lessonId" value={lessonId} />
-          <label className="grid gap-1.5 text-sm font-semibold">
-            What the lesson should teach
-            <textarea name="prompt" defaultValue={prompt} rows={3} maxLength={2000} required disabled={busy} className="rounded-2xl border border-line p-3 font-normal outline-none focus:border-blue" />
-          </label>
-          <label className="grid gap-1.5 text-sm font-semibold">
-            References (optional)
-            <textarea name="sources" defaultValue={sources} rows={6} disabled={busy} className="rounded-2xl border border-line p-3 font-normal outline-none focus:border-blue" />
-          </label>
-          <p className="text-sm text-muted">Saving writes three new ideas from your new wording. The ideas below will be replaced.</p>
-          {err(briefState)}
-          <div><SubmitButton pending={savingBrief} pendingText="Saving and thinking up ideas…" disabled={busy}>Save and get new ideas</SubmitButton></div>
-        </form>
-      </details>
-
-      {sources && (
-        <details className="rounded-2xl bg-blue-soft px-4 py-3 text-sm">
-          <summary className="cursor-pointer font-semibold">{referenceSummary(sources)}</summary>
-          <p className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">{sources}</p>
-        </details>
-      )}
 
       {!proposals.length && (
         <form action={suggest} className="grid gap-4">
@@ -73,13 +47,13 @@ export default function IdeaStep({ lessonId, prompt, sources, proposals }: { les
             <input type="hidden" name="lessonId" value={lessonId} />
             <div role="radiogroup" aria-label="Lesson ideas" className="grid gap-3">
               {proposals.map((p, i) => (
-                <div key={i} className={`grid gap-3 rounded-3xl border p-5 transition ${chosen === i ? "border-blue bg-blue-soft" : "border-line bg-white hover:border-blue/50"}`}>
+                <div key={i} className={`grid gap-3 rounded-xl border p-4 transition ${chosen === i ? "border-blue bg-blue-soft" : "border-line bg-[var(--card)] hover:border-blue/50"}`}>
                   <label className="grid cursor-pointer grid-cols-[auto_minmax(0,1fr)] gap-3">
                     <input
                       type="radio" name="chosen" value={i} checked={chosen === i} disabled={busy}
-                      onChange={() => setChosen(i)} className="mt-1.5 accent-blue"
+                      onChange={() => setChosen(i)} className="mt-1.5 self-start accent-blue"
                     />
-                    <div className="grid gap-1">
+                    <div className="grid min-w-0 gap-1 wrap-anywhere">
                       <h3 className="text-lg font-bold">{p.title}</h3>
                       <p>&ldquo;{p.hook}&rdquo;</p>
                       <p className="text-sm text-muted">{p.objective}</p>
@@ -87,8 +61,8 @@ export default function IdeaStep({ lessonId, prompt, sources, proposals }: { les
                     </div>
                   </label>
                   {chosen === i && (
-                    <fieldset className="m-0 grid min-w-0 gap-3 rounded-2xl border-0 bg-white p-4" disabled={busy}>
-                      <p className="text-sm font-bold">Change anything before you approve</p>
+                    <fieldset className="m-0 grid min-w-0 gap-3 rounded-lg border-0 bg-[var(--surface)] p-3" disabled={busy}>
+                      <legend className="px-1 text-sm font-semibold">Edit this idea</legend>
                       <label className="grid gap-1 text-sm font-semibold">Title
                         <input name="title" defaultValue={p.title} maxLength={120} className="rounded-xl border border-line px-3 py-2 font-normal outline-none focus:border-blue" />
                       </label>
@@ -112,7 +86,7 @@ export default function IdeaStep({ lessonId, prompt, sources, proposals }: { les
             </div>
           </form>
 
-          <details className="grid gap-3 rounded-2xl border border-line p-4">
+          <details className="grid gap-3 rounded-xl border border-line p-4">
             <summary className="cursor-pointer text-sm font-semibold">None of these? Give feedback and get new ideas</summary>
             <form action={suggest} className="mt-3 grid gap-3">
               <input type="hidden" name="lessonId" value={lessonId} />
@@ -121,7 +95,7 @@ export default function IdeaStep({ lessonId, prompt, sources, proposals }: { les
                 <textarea
                   name="feedback" rows={2} maxLength={1000} disabled={busy}
                   placeholder="Example: Make it more practical, aimed at engineers"
-                  className="rounded-2xl border border-line p-3 font-normal outline-none focus:border-blue"
+                  className="rounded-xl border border-line p-3 font-normal outline-none focus:border-blue"
                 />
               </label>
               {err(suggestState)}
@@ -130,6 +104,31 @@ export default function IdeaStep({ lessonId, prompt, sources, proposals }: { les
           </details>
         </>
       )}
+      <details className="grid gap-3 rounded-xl border border-line p-4">
+        <summary className="cursor-pointer text-sm font-semibold">Edit lesson brief</summary>
+        <form action={saveBrief} className="mt-3 grid gap-3">
+          <input type="hidden" name="lessonId" value={lessonId} />
+          <label className="grid gap-1.5 text-sm font-semibold">
+            What the lesson should teach
+            <textarea name="prompt" defaultValue={prompt} rows={3} maxLength={2000} required disabled={busy} className="rounded-xl border border-line p-3 font-normal outline-none focus:border-blue" />
+          </label>
+          <label className="grid gap-1.5 text-sm font-semibold">
+            References (optional)
+            <textarea name="sources" defaultValue={sources} rows={6} disabled={busy} className="rounded-xl border border-line p-3 font-normal outline-none focus:border-blue" />
+          </label>
+          <p className="text-sm text-muted">Saving writes three new ideas from your new wording. The ideas below will be replaced.</p>
+          {err(briefState)}
+          <div><SubmitButton pending={savingBrief} pendingText="Saving and thinking up ideas…" disabled={busy}>Save and get new ideas</SubmitButton></div>
+        </form>
+      </details>
+
+      {sources && (
+        <details className="rounded-xl bg-blue-soft px-4 py-3 text-sm">
+          <summary className="cursor-pointer font-semibold">{referenceSummary(sources)}</summary>
+          <p className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">{sources}</p>
+        </details>
+      )}
+
     </div>
   );
 }

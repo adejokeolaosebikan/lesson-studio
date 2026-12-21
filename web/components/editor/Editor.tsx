@@ -20,8 +20,37 @@ type Props = {
   revision: number; seconds: number;
 };
 
+function SceneWords({ words, time, locked, editing, pause, select }: {
+  words: NonNullable<Chapter["words"]>; time: number; locked: boolean; editing: boolean;
+  pause: () => void; select: (range: Span) => void;
+}) {
+  const [start, setStart] = useState<number | "pick" | null>(null);
+  return <details className="word-selection" hidden={editing}>
+    <summary>Spoken words</summary>
+    {words.length > 1 && <button type="button" disabled={locked} onClick={() => {
+      if (start === null) pause();
+      setStart(start === null ? "pick" : null);
+    }}>
+      {start === null ? "Select range" : "Cancel range"}
+    </button>}
+    {start !== null && <p role="status">{start === "pick" ? "Choose the first word." : "Choose the other end of the range."}</p>}
+    <div className="words">
+      {words.map((word, i) => <button key={i} type="button" disabled={locked} aria-current={time >= word.start && time < word.end}
+        aria-pressed={start === null ? undefined : i === start} onClick={() => {
+          if (start === "pick") return setStart(i);
+          const first = typeof start === "number" ? Math.min(i, start) : i;
+          const last = typeof start === "number" ? Math.max(i, start) : i;
+          setStart(null);
+          select({ from: words[first].start, to: words[last].end });
+        }}>{word.text}</button>)}
+    </div>
+  </details>;
+}
+
 export default function Editor({ lesson, video, url, audition, initial, source, revision, chapters, seconds }: Props) {
   const player = useRef<HTMLVideoElement>(null);
+  const inspector = useRef<HTMLElement>(null);
+  const rangeTrigger = useRef<HTMLElement | null>(null);
   const [cut, setCut] = useState(initial);
   const [saved, setSaved] = useState({ cut: initial, revision });
   const [past, setPast] = useState<Cut[]>([]);
@@ -83,7 +112,24 @@ export default function Editor({ lesson, video, url, audition, initial, source, 
     setShowDraft(false);
     if (cut.sections[i].narration !== original[i].narration) notify("The draft text has changed. Select words in Narration or export to refresh timing.");
     else if (!passage(original[i].narration, tracks[i], span.from, span.to)) notify("No timed words here. Select a spoken line or edit Narration.");
-    else setRange(span);
+    else {
+      rangeTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setRange(span);
+    }
+  }
+
+  function clearSelection() {
+    if (!range) return;
+    setRange(undefined);
+    requestAnimationFrame(() => {
+      const trigger = rangeTrigger.current;
+      if (trigger && trigger !== document.body && trigger.isConnected) trigger.focus();
+      else {
+        const words = inspector.current?.querySelector<HTMLElement>(".word-selection summary");
+        const narration = inspector.current?.querySelector("textarea");
+        (words ?? narration)?.focus();
+      }
+    });
   }
 
   function update(next: Cut) {
@@ -134,17 +180,25 @@ export default function Editor({ lesson, video, url, audition, initial, source, 
     }
   }}>
     <header>
-      <Link href={review}><ArrowLeft size={16}/> Review</Link>
-      <h1>{cut.title}</h1>
-      <span role="status">{pending ? "Working…" : dirty ? "Unsaved" : saved.revision ? "Draft saved" : "Original"}</span>
-      <div className="history row"><button aria-label="Undo" disabled={frozen || !past.length} onClick={() => {
-        setCut(past.at(-1)!); setPast(past.slice(0,-1)); setFuture([cut, ...future]);
-      }}><Undo2 size={16}/></button>
-      <button aria-label="Redo" disabled={frozen || !future.length} onClick={() => {
-        setCut(future[0]); setPast([...past, cut]); setFuture(future.slice(1));
-      }}><Redo2 size={16}/></button></div>
-      <button disabled={frozen || !dirty} onClick={() => save(false)}>Save draft</button>
-      <button className="primary" disabled={frozen} onClick={() => save(true)}>Export new video</button>
+      <Link href={review} className="back"><ArrowLeft size={16} aria-hidden /> Review</Link>
+      <h1 title={cut.title}>{cut.title}</h1>
+      <span className="status" role="status" data-dirty={dirty}>
+        {pending ? "Working…" : dirty ? "Unsaved" : saved.revision ? "Draft saved" : "Original"}
+      </span>
+      <div className="toolbar-actions">
+        <div className="history row">
+          <button aria-label="Undo" disabled={frozen || !past.length} onClick={() => {
+            setCut(past.at(-1)!); setPast(past.slice(0,-1)); setFuture([cut, ...future]);
+          }}><Undo2 size={16}/></button>
+          <button aria-label="Redo" disabled={frozen || !future.length} onClick={() => {
+            setCut(future[0]); setPast([...past, cut]); setFuture(future.slice(1));
+          }}><Redo2 size={16}/></button>
+        </div>
+        <button disabled={frozen || !dirty} onClick={() => save(false)}>Save draft</button>
+        <button className="primary" aria-label="Export new video" disabled={frozen} onClick={() => save(true)}>
+          <span className="export-full">Export new video</span><span className="export-short">Export</span>
+        </button>
+      </div>
     </header>
     {notice && <p role="alert">{notice}</p>}
     <div className="bench">
@@ -162,32 +216,36 @@ export default function Editor({ lesson, video, url, audition, initial, source, 
           <button aria-label="Previous scene" disabled={frozen || !index} onClick={() => go(index-1)}><SkipBack size={15}/></button>
           <button aria-label={playing ? "Pause" : showDraft ? "Play draft with original sound" : "Play original"} disabled={frozen} onClick={play}>{playing ? <Pause size={18}/> : <Play size={18}/>}</button>
           <button aria-label="Next scene" disabled={frozen || !next} onClick={() => go(index+1)}><SkipForward size={15}/></button>
-          <span>{tc(time)} / {tc(duration)}</span>
+          <span className="timecode">{tc(time)} / {tc(duration)}</span>
           <small className="monitor-label">{closing ? "Closing card" : showDraft ? "Draft · original audio" : "Original video"}</small>
-          <button className="mode" disabled={frozen} onClick={() => { pause(); setShowDraft(!showDraft); }}>{showDraft ? "Show original" : "Show draft slide"}</button>
+          <button className="mode" aria-label={showDraft ? "Show original" : "Show draft slide"} disabled={frozen} onClick={() => { pause(); setShowDraft(!showDraft); }}>
+            <span className="mode-full">{showDraft ? "Show original" : "Show draft slide"}</span>
+            <span className="mode-short">{showDraft ? "Original" : "Draft"}</span>
+          </button>
         </div>
         <Timeline {...{ chapters: tracks, cut, index, time, duration, seek, select, range, locked: frozen }}/>
       </div>
-      <aside>
+      <aside aria-label="Video settings" ref={inspector}>
         <nav aria-label="Scene properties">{tabs.map(t => <button key={t} aria-pressed={t === tab} disabled={frozen} onClick={() => {
           pause(); setTab(t); setShowDraft(["Tweaks","Theme","Media"].includes(t));
         }}>{t}</button>)}</nav>
         <div className="scene">
           <div><small>{closing && !showDraft && "Closing card · Editing "}Scene {index + 1} of {tracks.length}</small><h2>{scene.heading}</h2></div>
-          <button aria-label="Previous" disabled={frozen || !index} onClick={() => go(index-1)}><ChevronLeft size={16}/></button>
-          <button aria-label="Next" disabled={frozen || !next} onClick={() => go(index+1)}><ChevronRight size={16}/></button>
+          <button aria-label="Previous scene settings" disabled={frozen || !index} onClick={() => go(index-1)}><ChevronLeft size={16}/></button>
+          <button aria-label="Next scene settings" disabled={frozen || !next} onClick={() => go(index+1)}><ChevronRight size={16}/></button>
         </div>
         <fieldset disabled={pending} className="panel" key={index}>
           {tab === "Voice" ? <>
             {(!chapter.words || chapter.estimated) && <p>{chapter.words ? "Estimated word times" : "No word data. Edit the whole scene. Older scene times may be estimates."}</p>}
-            {chapter.words && !selection && scene.narration === original[index].narration && <div className="words">
-              {chapter.words.map((w, i) => <button key={i} disabled={locked} aria-current={time >= w.start && time < w.end}
-                onClick={() => select(index, { from: w.start, to: w.end })}>{w.text}</button>)}
-            </div>}
-            <VoicePanel audition={audition} key={range?.from ?? "full"} {...{ lesson, video, scene, patch, lock, pause, selection, settings: cut.settings }} clear={() => setRange(undefined)}/>
+            {chapter.words && scene.narration === original[index].narration &&
+              <SceneWords time={time} locked={locked} editing={!!selection} pause={pause}
+                words={chapter.words} select={span => select(index, span)}/>}
+            <VoicePanel audition={audition} key={range?.from ?? "full"} {...{ lesson, video, scene, patch, lock, pause, selection, settings: cut.settings }} clear={clearSelection}/>
           </> : <Inspector last={chapter.animation} {...{ lesson, cut, scene, tab, patch, lock, update }}/>}
-          <button disabled={frozen} onClick={() => update({ ...cut, sections: cut.sections.map((s,i) => i === index ? original[i] : s) })}>Reset scene</button>
-          <button disabled={frozen} onClick={() => update(source)}>Reset all changes</button>
+          <div className="reset-actions">
+            <button disabled={frozen} onClick={() => update({ ...cut, sections: cut.sections.map((s,i) => i === index ? original[i] : s) })}>Reset scene</button>
+            <button disabled={frozen} onClick={() => update(source)}>Reset all changes</button>
+          </div>
         </fieldset>
       </aside>
     </div>
