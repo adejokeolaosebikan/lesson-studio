@@ -5,7 +5,7 @@
 import type { Overrides } from "@/lib/element-style";
 import type { Extra } from "@/lib/extras";
 
-export type DesignKind = "columns" | "steps" | "cards" | "checklists" | "numbered-list";
+export type DesignKind = "columns" | "steps" | "cards" | "checklists" | "numbered-list" | "flow" | "compare" | "command" | "chat";
 
 export type Card = { title?: string; body?: string; items?: string[]; tag?: string };
 
@@ -68,6 +68,31 @@ export const DESIGNS: Record<DesignKind, DesignSpec> = {
     roles: { title: { maxWords: 4 }, body: { maxWords: 12 }, tag: true, number: true },
     headingMaxWords: 4,
     describe: "up to 5 numbered rows, each with a title, one line of text and an optional tag",
+  },
+  // The "scenes": slides that draw the idea and build up while the narrator talks (see components/slide/Slide.tsx).
+  flow: {
+    kind: "flow", label: "Flow: one input, several results", units: 5,
+    roles: { title: { maxWords: 4 }, body: { maxWords: 12 } },
+    headingMaxWords: 6, subtitleMaxWords: 12,
+    describe: "the FIRST card is the input on the left (what goes in, e.g. a transcript), the other 2 to 4 cards are the results that come out of it on the right, joined to it by drawn lines, one after another",
+  },
+  compare: {
+    kind: "compare", label: "Without / With comparison", units: 8,
+    roles: { title: { maxWords: 14 }, tag: true },
+    headingMaxWords: 6, subtitleMaxWords: 12,
+    describe: "two columns, \"Without\" on the left and \"With\" on the right (tinted); each card is one short line and its tag is exactly \"without\" or \"with\" to pick the column; up to 4 per side; list them in the order the narrator says them",
+  },
+  command: {
+    kind: "command", label: "Command steps", units: 4,
+    roles: { title: { maxWords: 8 }, body: { maxWords: 20 } },
+    headingMaxWords: 6, subtitleMaxWords: 12,
+    describe: "a dark terminal where each card is one exact command typed out: the title is a short caption above it (what it does), the body is the command itself, copied character for character from the references. Use it for install and run steps",
+  },
+  chat: {
+    kind: "chat", label: "Chat example", units: 4,
+    roles: { title: { maxWords: 6 }, body: { maxWords: 30 }, items: { count: 4, maxWords: 12 } },
+    headingMaxWords: 6, subtitleMaxWords: 12,
+    describe: "a chat window: card 1 is what the person types (body only), card 2 is Claude's reply (optional title, body, and up to 4 short items listing what comes back), then more turns if needed. Use it to show an example request and the result",
   },
 };
 

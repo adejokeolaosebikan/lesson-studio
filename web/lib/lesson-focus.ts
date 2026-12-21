@@ -33,6 +33,7 @@ This is a how-to for builders about the ${sub.kind} "${sub.name}". It is not an 
 - Teach exactly what a builder types or clicks, in order, so they can reproduce it: install commands copied character for character from the references, the real skill, command and file names, and an example request to try with what comes back.
 - Show a command as a card item or step on its own, copied exactly from the references (for example the "Install and usage commands copied from the README" block). Never paraphrase a command, shorten a name, or add a flag the references don't have.
 - Slide headings name the step or the thing, never a generic label: "Install ${sub.name}", "Run /<command>", "What ${sub.name} returns", not "What it is" or "Why it helps".
+- Pick the slide design that shows the idea: "command" for install and run steps (one exact command per card), "flow" for what goes in and what comes out, "compare" for without/with, "chat" for an example request and the reply. Use at least one of these when the lesson is about a skill or plugin, and don't use the same design on every slide.
 - Prefer a name from the references over a description ("run /plugin install", not "run the install command").
 - When the facts say a command was "worked out from the file layout", include it but tell the viewer to check it works.
 - If the references give no install or usage command, don't make one up: list that in "assumptions".

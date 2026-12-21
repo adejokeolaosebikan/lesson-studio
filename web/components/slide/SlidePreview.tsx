@@ -64,6 +64,51 @@ const SAMPLES: { id: string; label: string; content: SlideContent }[] = [
       ],
     },
   },
+  {
+    id: "flow", label: DESIGNS.flow.label,
+    content: {
+      design: "flow", heading: "What you get back", subtitle: "One transcript in, three parts out. No rewatching.",
+      cards: [
+        { title: "Meeting transcript", body: "The full text of the call" },
+        { title: "Action items", body: "Each with an owner and a due date" },
+        { title: "Decisions", body: "Only the firm ones" },
+        { title: "Summary", body: "Exactly three sentences" },
+      ],
+    },
+  },
+  {
+    id: "compare", label: DESIGNS.compare.label,
+    content: {
+      design: "compare", heading: "Stop rewatching recordings", subtitle: "Everything you need is in the transcript.",
+      cards: [
+        { title: "Rewatching a full recording to find the next steps", tag: "without" },
+        { title: "Claude reads the whole transcript in full", tag: "with" },
+        { title: "Action items spread across memory and scattered notes", tag: "without" },
+        { title: "Action items, decisions and summary in one place", tag: "with" },
+      ],
+    },
+  },
+  {
+    id: "command", label: DESIGNS.command.label,
+    content: {
+      design: "command", heading: "Install commit-commands", subtitle: "Two commands, typed in Claude Code",
+      cards: [
+        { title: "Add the marketplace", body: "/plugin marketplace add anthropics/claude-plugins-official" },
+        { title: "Install the plugin", body: "/plugin install commit-commands@claude-plugins-official" },
+        { title: "Use it on your changes", body: "/commit" },
+      ],
+    },
+  },
+  {
+    id: "chat", label: DESIGNS.chat.label,
+    content: {
+      design: "chat", heading: "How a debrief gets made", subtitle: "Say it in plain words. Any of these works.",
+      cards: [
+        { body: "Debrief my latest transcript" },
+        { title: "Debriefing Acme quarterly review", body: "Transcript from Oct 12.", items: ["Summary: the pilot starts in November", "Decisions: the pilot starts in November", "Action items: Richard sends the proposal first"] },
+      ],
+    },
+  },
   { id: "bullets", label: "Plain bullets (fallback)", content: { design: "bullets", heading: "Recap", points: ["Lead with the outcome", "Name one behaviour", "Agree the next step", "Try it this week"] } },
 ];
 
@@ -98,8 +143,8 @@ export default function SlidePreview() {
         <div className="grid gap-3 rounded-2xl bg-blue-soft p-4 text-sm">
           <label className="flex items-center gap-3 font-semibold">
             Cards shown
-            <input type="range" min={0} max={total} value={Math.min(reveal, total)} onChange={(e) => setReveal(Number(e.target.value))} className="flex-1 accent-blue" />
-            <span className="w-12 text-right">{Math.min(reveal, total)} / {total}</span>
+            <input type="range" min={0} max={total} step={0.05} value={Math.min(reveal, total)} onChange={(e) => setReveal(Number(e.target.value))} className="flex-1 accent-blue" />
+            <span className="w-12 text-right">{Math.min(reveal, total).toFixed(2).replace(/\.?0+$/, "")} / {total}</span>
           </label>
           {sample.content.note && (
             <label className="flex items-center gap-2 font-semibold">

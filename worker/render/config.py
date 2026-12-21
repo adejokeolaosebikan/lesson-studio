@@ -39,7 +39,7 @@ def voice_chain(voice: str) -> list[str]:
     return chain
 
 
-MUSIC_VOLUME = 0.08
+MUSIC_VOLUME = 0.02
 CRF = 21  # video quality: lower is sharper and bigger. 21 keeps small text crisp at a modest file size.
 
 # Slides are photographed at twice the video size, then cropped and scaled down, so the slow camera push stays sharp.
@@ -60,3 +60,10 @@ def caption_font_path() -> str:
         if c and os.path.exists(c):
             return c
     raise RuntimeError("No caption font found. Set CAPTION_FONT to the path of a .ttf font file.")
+# Scene slides: the camera glides to the card being explained (see video.camera_at).
+FOCUS_ZOOM = 0.06   # how far it pushes in on a card
+FOCUS_MOVE = 0.9    # seconds a glide from one card to the next takes
+FOCUS_HOLD = 2.5    # seconds after the last card before the camera pulls back to the whole slide
+FOCUS_EDGE = 0.05   # the camera never crops more than this much off any edge: the slides keep their text about 6% from the edge
+FOCUS_DIM = 0.6     # how far a card that has been explained fades towards the background while the next one is explained
+FOCUS_CAMERA = False  # off: the owner found the whole picture moving distracting; the spotlight alone shows which card is being explained

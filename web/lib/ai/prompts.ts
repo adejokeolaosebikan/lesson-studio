@@ -9,11 +9,12 @@ import { lengths, MAX_SLIDES, slideCount, targetWords, words, type LessonSetting
 import { normalizeShot, type Shot } from "@/lib/shots";
 import { MAX_SCREENS, screensBlock, type Screen } from "@/lib/screens";
 import { CLAUDE_KNOWLEDGE } from "@/lib/claude-knowledge";
+import { validBeats, type Beat } from "@/lib/beats";
 import { lessonFocusRules, titleRulesForIdeas } from "@/lib/lesson-focus";
 
 export type Proposal = { title: string; hook: string; objective: string; audience: string; angle: string };
 /** `shot` is a request for a screenshot, shown to the author in the editor (never in the video). */
-export type Section = SlideContent & { speaker?: string; narration: string; /** The person's own recording of this slide's voiceover, used instead of the AI voice. */ recording?: Recording; points: string[]; shot?: Shot; /** A word-for-word quote from the references that backs a teaching slide. Checked, then removed. */ source?: string; /** One sentence under a screenshot: what to do here and why. Turned into text on the slide. */ caption?: string; /** Which captured screen (1-based) this slide is built around. Used once, then turned into a picture on the slide. */ screen?: number };
+export type Section = SlideContent & { speaker?: string; narration: string; /** The person's own recording of this slide's voiceover, used instead of the AI voice. */ recording?: Recording; points: string[]; shot?: Shot; /** A word-for-word quote from the references that backs a teaching slide. Checked, then removed. */ source?: string; /** One sentence under a screenshot: what to do here and why. Turned into text on the slide. */ caption?: string; /** Which captured screen (1-based) this slide is built around. Used once, then turned into a picture on the slide. */ screen?: number; /** The voiceover as sentences, each with the card it introduces. Only kept while it still adds up to `narration`. */ beats?: Beat[] };
 export type Plan = {
   title: string;
   objective: string;
@@ -130,6 +131,7 @@ Rules:
 - ${narrationBudget(total, n)}
 ${designRulesText()}
 - narration: only the words to speak on this slide.
+- For "flow", "compare", "command" and "chat" slides also write "beats": [{"say": "one sentence", "show": 1}, ...]. Each card is introduced by exactly one beat, in order, with "show" the card number counted from 1; a beat that introduces nothing leaves "show" out. The beats' sentences joined with spaces must be exactly the narration.
 ${screens?.length ? '- Screenshots: the author already captured the real screens (see above), so do NOT add "shot" to any slide.' : `- Screenshots: when the lesson teaches someone to do something in an app or website (go here, click this, switch that on), add "shot" to the slide where it happens: {"capture": "what the screen should show", "point": "the one thing to point at"}. When the lesson is a how-to in an app or website, put "shot" on EVERY slide between the hook and the recap that tells the viewer to do something on screen, so each step has a picture. Leave it out only of slides that are pure explanation with nothing to look at. At most one per slide, never on the hook or the recap. Describe the screen in plain words. NEVER name a page, menu, button, tab or setting unless the references name it: you cannot see the app, and an invented name sends the author hunting for something that doesn't exist. When the references don't name it, describe the step instead of the interface ("the screen where you add the skill", "the button that confirms it"). Keep "point" short and generic in the same way. For a skill, prefer the actual upload step, its description and a sample result. Copy the skill name, trigger words and purpose from the supplied file. Do not invent commands or capabilities.`}
 
 ${spokenStyle}
@@ -144,6 +146,8 @@ export function normalizeSection(s: Record<string, unknown>): Section {
   const cards: Card[] = rawCards.slice(0, 6).map((c) => ({
     title: String(c?.title ?? ""), body: String(c?.body ?? ""),
     items: (Array.isArray(c?.items) ? (c.items as unknown[]) : []).map(String).slice(0, 6),
+    // A card's tag (a time on a numbered list, "with"/"without" on a comparison) must survive every save and rewrite.
+    ...(typeof c?.tag === "string" && c.tag.trim() ? { tag: c.tag.trim().slice(0, 40) } : {}),
   }));
   const design = String(s.design ?? "");
   const known = design === "cover" || (DESIGN_IDS as string[]).includes(design);
@@ -162,7 +166,8 @@ export function normalizeSection(s: Record<string, unknown>): Section {
   const caption = typeof s.caption === "string" && s.caption.trim() ? s.caption.replace(/\s+/g, " ").trim().slice(0, 160) : undefined;
   const screen = typeof s.screen === "number" && Number.isInteger(s.screen) && s.screen >= 1 && s.screen <= MAX_SCREENS ? s.screen : undefined;
   const recording = normalizeRecording(s.recording);
-  const styled = { ...(recording ? { recording } : {}), ...(overrides ? { overrides } : {}), ...(background ? { background } : {}), ...(extras ? { extras } : {}), ...(shot ? { shot } : {}), ...(screen ? { screen } : {}), ...(caption ? { caption } : {}), ...(source ? { source } : {}) };
+  const beats = validBeats(s.beats, base.narration, design, cards.length);
+  const styled = { ...(beats ? { beats } : {}), ...(recording ? { recording } : {}), ...(overrides ? { overrides } : {}), ...(background ? { background } : {}), ...(extras ? { extras } : {}), ...(shot ? { shot } : {}), ...(screen ? { screen } : {}), ...(caption ? { caption } : {}), ...(source ? { source } : {}) };
   if (!known) return { ...base, ...styled, design: "bullets" };
   return { ...base, ...styled, design: design as Section["design"], subtitle: String(s.subtitle ?? ""), cards, note: String(s.note ?? "") };
 }
@@ -206,7 +211,8 @@ Reply with only a JSON array of ${sections.length} narration strings, in slide o
 export function applyFit(sections: Section[], out: unknown): Section[] {
   if (!Array.isArray(out) || out.length !== sections.length) return sections;
   if (out.some(line => typeof line !== "string" || !line.trim())) return sections;
-  return sections.map((s, i) => ({ ...s, narration: out[i].trim() }));
+  // New wording no longer matches the old beats, so they are dropped and the slide falls back to key-word matching.
+  return sections.map((s, i) => { const { beats: _b, ...rest } = s; void _b; return { ...rest, narration: out[i].trim() }; });
 }
 
 // ---------- changing one slide from a comment ----------
@@ -260,6 +266,8 @@ export function normalizeRevision(raw: unknown, original: Section): Section | nu
     // The AI is not shown the user's styling or recording, so a rewrite must not wipe them out.
     recording: original.recording,
     speaker: original.speaker,
+    // The AI may leave beats out of a rewrite; keep the old ones if the narration they add up to is unchanged.
+    ...(() => { const b = revised.beats ?? validBeats(original.beats, revised.narration.trim() ? revised.narration : original.narration, revised.design, revised.cards?.length ?? 0); return b ? { beats: b } : {}; })(),
     ...(revised.overrides || original.overrides ? { overrides: revised.overrides ?? original.overrides } : {}),
     ...(revised.background || original.background ? { background: revised.background ?? original.background } : {}),
     ...(revised.extras || original.extras ? { extras: revised.extras ?? original.extras } : {}),
