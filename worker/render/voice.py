@@ -1,8 +1,6 @@
 """The narration: one audio file per slide, with the time of every word (needed for captions and for card reveals).
 
-Two engines: voices starting "kokoro:" run locally (kokoro_voice.py); the rest use edge-tts, which talks to Microsoft's free read-aloud service. That is an unofficial service: fine for private testing,
-but not something to build a public product on. Everything that touches it is in this file, so swapping in Azure Speech
-later means rewriting `_speak` only.
+Google Cloud and Kokoro serve new lessons. Older Microsoft selections still use edge-tts.
 """
 from __future__ import annotations
 
@@ -17,7 +15,8 @@ from collections.abc import Callable
 import edge_tts
 import imageio_ffmpeg
 
-from . import kokoro_voice
+from . import google_voice, kokoro_voice
+from .config import DEFAULT_VOICE
 
 
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
@@ -80,8 +79,12 @@ def speak_all(
                 if words:
                     timings.append(words)
                     continue
-                if kokoro_voice.is_kokoro(v):  # runs here, no outside service; if it can't, the next voice takes the whole video
-                    words = kokoro_voice.speak(text, v, rate, path)
+                # A failed rewrite must never leave an old cache key pointing at different audio.
+                if os.path.exists(path + ".json"):
+                    os.remove(path + ".json")
+                if v == DEFAULT_VOICE or kokoro_voice.is_kokoro(v):
+                    words = (google_voice.speak(text, rate, path) if v == DEFAULT_VOICE
+                             else kokoro_voice.speak(text, v, rate, path))
                     timings.append(words)
                     with open(path + ".json", "w", encoding="utf-8") as f:
                         json.dump({"direction": os.getenv("KOKORO_ONNX", "0") + "-v1", "text": text, "voice": v, "rate": rate, "words": words}, f)
@@ -107,6 +110,12 @@ def speak_all(
 
 def duration(path: str) -> float:
     """Length of an audio or video file in seconds, read from ffmpeg's description of it."""
+    if str(path).endswith(".mp3"):
+        # MP3 container durations include encoder padding. FFmpeg strips it
+        # on decode, so summing container durations drifts on every beat.
+        pcm = subprocess.run([FFMPEG, "-v", "error", "-i", path, "-ac", "1", "-ar", "24000",
+                              "-f", "s16le", "-"], check=True, capture_output=True).stdout
+        return len(pcm) / 48000
     out = subprocess.run([FFMPEG, "-i", path], capture_output=True, text=True).stderr
     m = re.search(r"Duration: (\d+):(\d+):([\d.]+)", out)
     if not m:

@@ -65,18 +65,10 @@ def test_a_model_that_fails_becomes_a_plain_error_not_a_crash(monkeypatch, tmp_p
         k.speak("Hi.", "kokoro:af_heart", "+0%", str(tmp_path / "v.mp3"))
 
 
-def test_when_kokoro_is_not_installed_the_video_uses_the_backup_voice(monkeypatch, tmp_path):
+def test_missing_heart_does_not_send_text_to_a_third_provider(monkeypatch, tmp_path):
     monkeypatch.setattr(k, "_pipeline", None)
     import builtins
     real = builtins.__import__
     monkeypatch.setattr(builtins, "__import__", lambda name, *a, **kw: (_ for _ in ()).throw(ImportError()) if name == "kokoro" else real(name, *a, **kw))
-    async def fake_speak(text, voice, rate, path):
-        open(path, "wb").write(b"mp3"); return [{"t": 0, "d": 1, "w": "hi"}]
-    monkeypatch.setattr(v, "_speak", fake_speak)
-    monkeypatch.setattr(v.time, "sleep", lambda s: None)
-    used, timings = v.speak_all(["Hi there."], voice_chain("kokoro:af_heart"), "+0%", [str(tmp_path / "a.mp3")])
-    assert used == "en-US-EmmaMultilingualNeural" and len(timings) == 1
-
-
-def test_heart_falls_back_to_the_steady_microsoft_voice_first():
-    assert voice_chain("kokoro:af_heart")[:2] == ["kokoro:af_heart", "en-US-EmmaMultilingualNeural"]
+    with pytest.raises(RuntimeError, match="No voice worked"):
+        v.speak_all(["Hi there."], voice_chain("kokoro:af_heart"), "+0%", [str(tmp_path / "a.mp3")])

@@ -115,12 +115,12 @@ export default function VoicePanel(props: Props) {
       <Slider label="Pace" value={Math.round((scene.pace ?? 1) * 100)} min={75} max={125} step={1} suffix="%" change={v => patch({ pace: v / 100 })}/>
       <Slider label="Pitch" value={scene.pitch ?? 0} min={-4} max={4} step={.5} suffix=" st" change={pitch => patch({ pitch })}/>
       <Slider label="Level" value={scene.gain ?? 0} min={-24} max={6} step={1} suffix=" dB" change={gain => patch({ gain })}/>
-      <label><input type="checkbox" checked={scene.denoise ?? false} onChange={e => patch({ denoise: e.target.checked })}/> Reduce noise</label>
+      <label><input type="checkbox" checked={scene.denoise ?? own?.denoise ?? false} onChange={e => patch({ denoise: e.target.checked })}/> Reduce noise</label>
       </>}
     </fieldset>
     {!selection && <>
       <VoiceRecorder lessonId={lesson} recording={own} disabled={false} onChange={recording => {
-        patch({ recording, reference: undefined }); setConsent(false);
+        patch({ recording, reference: undefined, denoise: recording?.denoise }); setConsent(false);
       }} onBusy={v => { if (v) props.pause(); setTaking(v); lock(v); }}/>
       {process.env.NEXT_PUBLIC_QWEN === "1" && own && !taking && <details><summary>Use my voice with Qwen</summary>
         <p>Use a clean 3–90 second take as a voice reference on the video worker. Requires Qwen Base. Studio will synthesize this scene from the text.</p>

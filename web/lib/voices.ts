@@ -1,8 +1,10 @@
-// The voice picker offers only the voices the team approved by ear (the others sounded shaky or flat). "kokoro:" voices are
-// Kokoro, a free voice the video maker runs itself; the others are Microsoft's free neural voices (Azure Speech serves the same
-// ids). If a voice can't run, the video maker makes the video with the Microsoft voice of the same gender instead.
+// Only these two voices are offered on new lessons. Keep existing selections playable and editable.
 export const VOICES = [
-  { id: "kokoro:af_heart", name: "Heart", note: "Natural · female · recommended" },
+  { id: "google:en-US-Neural2-F", name: "Google", note: "Neural2 · paid · default" },
+  { id: "kokoro:af_heart", name: "Kokoro Premium", note: "Heart · runs on the video worker" },
+] as const;
+
+export const LEGACY_VOICES = [
   { id: "en-US-EmmaMultilingualNeural", name: "Emma", note: "Clear · female" },
   { id: "en-US-AndrewNeural", name: "Andrew", note: "Warm and confident · male" },
   { id: "en-US-EricNeural", name: "Eric", note: "Clear and even · male" },
@@ -27,11 +29,7 @@ export const VOICES = [
     { id: "kokoro:bf_emma", name: "Emma", note: "Kokoro · British · female" },
     { id: "kokoro:bm_george", name: "George", note: "Kokoro · British · male" },
   ] : []),
-] as const;
 
-// Voices lessons may already be using. They stay valid (so such a lesson still saves and shows a proper name) but are no
-// longer offered as a new choice, because the team found them shaky.
-export const LEGACY_VOICES = [
   { id: "en-US-JennyNeural", name: "Jenny", note: "Older voice · female" },
   { id: "en-US-AvaNeural", name: "Ava", note: "Older voice · female" },
   { id: "en-US-EmmaNeural", name: "Emma (older)", note: "Older voice · female" },

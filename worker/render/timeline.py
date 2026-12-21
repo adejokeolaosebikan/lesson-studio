@@ -109,6 +109,7 @@ class SlideTiming:
     focusY: float | None = None
     animation: Animation | None = None
     waveform: list[int] | None = None
+    presenter: bool = False
 
 
 @dataclass
@@ -130,7 +131,7 @@ class Timeline:
 
 
 def layer_times(cards: int, beat_times: dict[int, float] | None, voice_start: float, voice_len: float) -> list[float]:
-    """When each card of a layered slide starts arriving: its sentence's start plus a short lag. Without beat times (which
+    """When each card of a layered slide starts arriving: just before its sentence starts. Without beat times (which
     can't normally happen for a layered slide) the cards are spread evenly through the voice."""
     out: list[float] = []
     for k in range(cards):
@@ -138,7 +139,7 @@ def layer_times(cards: int, beat_times: dict[int, float] | None, voice_start: fl
         at = min(at, voice_len - 0.4)  # never so late that the card is still arriving as the slide ends
         if out:
             at = max(at, out[-1] - voice_start + 0.05)
-        out.append(voice_start + max(0.0, at))
+        out.append(voice_start + max(-LEAD, at))
     return out
 
 

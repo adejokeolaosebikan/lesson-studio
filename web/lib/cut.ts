@@ -115,7 +115,7 @@ export function buildCut(source: Cut, input: Cut, owns: (r: Recording) => boolea
       push, shake, ease, cue, tones: scene.tones?.map(({ first, end, pitch, gain }) => ({ first, end, pitch, gain })),
       recording: normalizeRecording(scene.recording), reference: normalizeRecording(scene.reference) });
   }
-  const { voice, speed, captions, music, musicLevel } = s;
+  const { voice, speed, captions } = s;
   const theme = source.theme ?? DEFAULT_THEME;
   const colors = { ...theme.colors };
   for (const key of ["primary", "dark", "panel", "text"] as const) {
@@ -123,5 +123,5 @@ export function buildCut(source: Cut, input: Cut, owns: (r: Recording) => boolea
     if (typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color)) return null;
     colors[key] = color;
   }
-  return { ...source, sections, theme: { ...theme, colors }, settings: { ...DEFAULTS, ...source.settings, voice, speed, captions, music, musicLevel } };
+  return { ...source, sections, theme: { ...theme, colors }, settings: { ...DEFAULTS, ...source.settings, voice, speed, captions, music: false } };
 }

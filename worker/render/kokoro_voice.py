@@ -4,7 +4,7 @@ Voice ids look like "kokoro:af_heart" (Heart, an American woman: picked by ear i
 starts and ends, so captions and card animations are exact, like the Microsoft voice.
 
 Why it is loaded lazily: the model needs the `kokoro` package and PyTorch (about 1 GB), which are installed in the cloud image
-but not on every PC. If they are missing, `speak` raises a RuntimeError and the video is made with the backup voice instead.
+but not on every PC. If they are missing, `speak` raises a RuntimeError.
 """
 from __future__ import annotations
 
@@ -20,8 +20,6 @@ FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 
 PREFIX = "kokoro:"
 SAMPLE_RATE = 24000
-# The Kokoro voices offered (id after the prefix). Name -> the Microsoft voice used if Kokoro can't run, same gender.
-VOICES = {"af_heart": "en-US-EmmaMultilingualNeural"}
 
 _pipeline = None
 

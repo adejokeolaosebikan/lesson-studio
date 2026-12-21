@@ -5,7 +5,7 @@ import { MAX_VOICE_BYTES, VOICE_BUCKET, VOICE_TYPES, newVoiceName, sniffVoice, v
 
 const UUID = /^[0-9a-f-]{36}$/;
 
-// Saves a voiceover a person recorded (or uploaded) for one of their slides. Checked here (size, and that it really is audio),
+// Saves a voiceover a person recorded (or uploaded) for one of their slides. Checked here for size and container format,
 // then kept in the lesson owner's private folder. Returns the address the slide keeps.
 export async function POST(request: NextRequest) {
   const supabase = await createClient();
@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
   const ownerId = access.row.owner_id ?? access.userId;
 
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const ext = sniffVoice(bytes);
+  const ext = sniffVoice(bytes, file.type.startsWith("video/"));
   if (!ext) return NextResponse.json({ error: "Use a recording made here, or an audio file (MP3, M4A, WAV, OGG or WebM)." }, { status: 415 });
 
   const name = newVoiceName();

@@ -10,10 +10,9 @@ import { narratorSummary } from "@/lib/slide-voice";
 import { pickerVoices, voiceName } from "@/lib/voices";
 
 /** Voice and captions for the video. Saved as soon as they change. */
-export default function VideoSettings({ slidesHref, lessonId, voice: v0, captions: c0, busy, music: m0, speed: s0, note, rendering, ...editor }: EditProps & { note?: string; rendering?: string | null; slidesHref: string; music: boolean; speed: SpeedId; lessonId: string; voice: string; captions: boolean; busy: boolean }) {
+export default function VideoSettings({ slidesHref, lessonId, voice: v0, captions: c0, busy, speed: s0, note, rendering, ...editor }: EditProps & { note?: string; rendering?: string | null; slidesHref: string; speed: SpeedId; lessonId: string; voice: string; captions: boolean; busy: boolean }) {
   const [voice, setVoice] = useState(v0);
   const [captions, setCaptions] = useState(c0);
-  const [music, setMusic] = useState(m0);
   const [speed, setSpeed] = useState(s0);
   // A refresh in another tab must not replace an unsaved draft or its revision.
   const [editing, setEditing] = useState<EditProps | null>(null);
@@ -46,16 +45,14 @@ export default function VideoSettings({ slidesHref, lessonId, voice: v0, caption
     }
   };
 
-  const save = (nextVoice: string, nextCaptions: boolean, nextMusic = music, nextSpeed = speed) => {
-    setMusic(nextMusic);
+  const save = (nextVoice: string, nextCaptions: boolean, nextSpeed = speed) => {
     setSpeed(nextSpeed);
     setVoice(nextVoice);
     setCaptions(nextCaptions);
     setStatus("saving");
     start(async () => {
-      const res = await saveVideoSettings(lessonId, nextVoice, nextCaptions, nextMusic, nextSpeed);
+      const res = await saveVideoSettings(lessonId, nextVoice, nextCaptions, nextSpeed);
       if (res.error) {
-        setMusic(music);
         setSpeed(speed);
         setVoice(voice);
         setCaptions(captions);
@@ -76,7 +73,7 @@ export default function VideoSettings({ slidesHref, lessonId, voice: v0, caption
         voice={voice} speed={speed} onDirty={dirty => setEditing(dirty ? displayed : null)} />}
       <fieldset className="grid gap-2">
         <legend className="mb-1 text-sm font-semibold">Default voice</legend>
-        <span className="text-sm text-muted">Preview Heart without making a video. Studio uses this voice unless a slide has its own recording or voice selection.</span>
+        <span className="text-sm text-muted">Slide recordings and individual voice choices take priority. If Google is unavailable, Studio uses Kokoro for all Google slides.</span>
         <audio ref={player} onEnded={() => setPlaying(undefined)} />
         {previewError && <p role="alert">Couldn’t play this sample. Try again.</p>}
         <div role="radiogroup" className="grid gap-2 sm:grid-cols-2">
@@ -102,11 +99,9 @@ export default function VideoSettings({ slidesHref, lessonId, voice: v0, caption
         <legend className="mb-1 text-sm font-semibold">Sound</legend>
         <div className="flex flex-wrap items-center gap-4 text-sm">
           <label>Pace <select className="rounded-xl border border-line p-2" value={speed}
-            onChange={e => save(voice, captions, music, e.target.value as SpeedId)}>
+            onChange={e => save(voice, captions, e.target.value as SpeedId)}>
             {SPEEDS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select></label>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={music}
-            onChange={e => save(voice, captions, e.target.checked)} /> Background music</label>
         </div>
       </fieldset>
       <fieldset disabled={busy || saving} className="grid gap-2">

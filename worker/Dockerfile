@@ -24,7 +24,7 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 # The Kokoro voice (free, runs here). CPU-only PyTorch keeps the image about 1 GB smaller than the default build. The voice model
 # is downloaded while the image is built and kept in /opt/hf, so a video never waits for a download (and offline mode makes sure
-# it never tries). If this layer's pins ever stop resolving, the video maker still works: it falls back to the Microsoft voice.
+# it never tries).
 COPY requirements-kokoro.txt .
 RUN pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-kokoro.txt \
  && python -m spacy download en_core_web_sm

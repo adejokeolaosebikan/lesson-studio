@@ -2,7 +2,7 @@
 
 How it works: for every frame (30 a second) we work out which slide picture is showing, crop and scale it a little for
 the slow camera push, blend it with the previous picture while a card is fading in or a slide is changing, lay the caption
-on top, and hand the finished frame to ffmpeg. Then ffmpeg mixes the voice and the music under it.
+on top, and hand the finished frame to ffmpeg. Then ffmpeg adds narration and any presenter recordings.
 """
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import wave
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor, wait
 from dataclasses import dataclass
@@ -24,9 +25,8 @@ try:
 except ImportError:
     lesson_frames = None
 
-from .config import CAPTION_HILITE, CRF, FADE, PAUSE, FOCUS_CAMERA, FOCUS_DIM, FOCUS_EDGE, FOCUS_HOLD, FOCUS_MOVE, FOCUS_ZOOM, FPS, H, INK, MUSIC_VOLUME, REVEAL, W, ZOOM, caption_font_path
+from .config import CAPTION_HILITE, CRF, FADE, PAUSE, FOCUS_CAMERA, FOCUS_DIM, FOCUS_EDGE, FOCUS_HOLD, FOCUS_MOVE, FOCUS_ZOOM, FPS, H, INK, REVEAL, W, ZOOM, caption_font_path
 from .layers import LayerSlide
-from .music import write_wav
 from .timeline import Caption, Timeline
 
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
@@ -321,6 +321,13 @@ def render_frame(t: float, pictures: list, tl: Timeline, painter: CaptionPainter
             draw.line((x,y-amp,x,y+amp), (105,243,206) if j/len(wave)<=pos else (58,86,99), width=3)
         x = round(W/2 + size[0]*.9*(pos-.5))
         draw.line((x,y-19,x,y+19), "white", width=3)
+    if idx < len(getattr(tl, "slides", ())) and getattr(tl.slides[idx], "presenter", False):
+        # Reserve a side column before drawing captions. Never cover a
+        # screenshot, title or other slide content with the presenter.
+        canvas = Image.new("RGB", (W, H), "white")
+        stage = img.crop((0, 0, W, size[1])).resize((W - 352, round(size[1] * (W - 352) / W)))
+        canvas.paste(stage, (0, (size[1] - stage.height) // 2))
+        img = canvas
     if t < 0.6:
         img = Image.blend(white, img, ease(t / 0.6))
     if t > tl.total - 0.8:
@@ -445,17 +452,16 @@ def _decoded_seconds(path: str) -> float:
     raise RuntimeError("Could not measure the exported audio duration")
 
 
-def mix_audio(video_only: str, recordings: list[str], voice_starts: list[float], total: float, out_dir: str, out_path: str, tempo: float = 1.0, music_on: bool = True,
-              music_level: float = MUSIC_VOLUME, cues: list[tuple[float, str]] | None = None) -> None:
-    """Each slide's voice at its start time, the music underneath (quieter while someone speaks), joined onto the video."""
-    # A successful encoder exit can still leave only the opening silence
-    # and music. Do not replace a good export until the new audio decodes.
+def mix_audio(video_only: str, recordings: list[str], voice_starts: list[float], total: float, out_dir: str, out_path: str, tempo: float = 1.0,
+              cues: list[tuple[float, str]] | None = None, cameras: dict[int, tuple[bytes, float]] | None = None) -> None:
+    """Mix speech, explicit sound cues and presenter video."""
+    # A successful encoder exit can still leave only the opening silence. Do not replace a good export until the new audio decodes.
     expected = int(total * FPS) / FPS
     with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(out_path))) as scratch:
         candidate = os.path.join(scratch, "lesson.mp4")
         for _ in range(2):
             _mix_once(video_only, recordings, voice_starts, total, out_dir, candidate,
-                      tempo, music_on, music_level, cues)
+                      tempo, cues, cameras)
             actual = _decoded_seconds(candidate)
             if abs(actual - expected) <= .05:
                 os.replace(candidate, out_path)
@@ -463,7 +469,7 @@ def mix_audio(video_only: str, recordings: list[str], voice_starts: list[float],
     raise RuntimeError(f"Exported audio duration {actual:.3f}s does not match {expected:.3f}s of video")
 
 
-def _mix_once(video_only, recordings, voice_starts, total, out_dir, out_path, tempo, music_on, music_level, cues):
+def _mix_once(video_only, recordings, voice_starts, total, out_dir, out_path, tempo, cues, cameras):
     # Match draw_video's complete frames. With stream-copy and -shortest,
     # AAC packet boundaries can drop the final reordered video packets.
     picture_duration = int(total * FPS) / FPS
@@ -486,19 +492,29 @@ def _mix_once(video_only, recordings, voice_starts, total, out_dir, out_path, te
          "-map", "[a]", "-ac", "2", "-ar", "48000", voices],
         check=True,
     )
-    if not music_on:
-        subprocess.run(
-            [FFMPEG, "-nostdin", "-y", "-loglevel", "error", "-i", video_only, "-i", voices, "-map", "0:v", "-map", "1:a",
-             "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out_path],
-            check=True,
+    args = [FFMPEG, "-nostdin", "-y", "-loglevel", "error", "-i", video_only, "-i", voices]
+    video = "0:v"
+    filters = []
+    for j, (i, (raw, original_length)) in enumerate((cameras or {}).items(), 2):
+        # The camera and mic share one take. Scale the video to the processed
+        # narration (including pace edits), never extend a face to the next slide.
+        with wave.open(recordings[i]) as wav:
+            length = wav.getnframes() / wav.getframerate()
+        start = voice_starts[i]
+        path = os.path.join(os.path.dirname(out_path), f"camera{i}")
+        with open(path, "wb") as f:
+            f.write(raw)
+        args.extend(["-i", path])
+        filters.append(
+            f"[{j}:v]scale=288:216:force_original_aspect_ratio=increase,crop=288:216,setsar=1,"
+            f"setpts=PTS*{length / original_length:.9f}+{start:.9f}/TB[cam{j}];"
+            f"[{video}][cam{j}]overlay=W-w-32:32:eof_action=pass:repeatlast=0:"
+            f"enable='gte(t,{start})*lt(t,{start + length})'[v{j}]"
         )
-        return
-    music = os.path.join(out_dir, "music.wav")
-    write_wav(total, music)
-    subprocess.run(
-        [FFMPEG, "-nostdin", "-y", "-loglevel", "error", "-i", video_only, "-i", voices, "-i", music, "-filter_complex",
-         f"[2:a]volume={music_level}[m];[1:a]asplit[v][sc];[m][sc]sidechaincompress=threshold=0.03:ratio=4:attack=30:release=500[md];"
-         "[v][md]amix=inputs=2:duration=first:normalize=0[a]",
-         "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out_path],
-        check=True,
-    )
+        video = f"v{j}"
+    if filters:
+        args += ["-filter_complex", ";".join(filters), "-map", f"[{video}]", "-c:v", "libx264", "-crf", str(CRF)]
+    else:
+        args += ["-map", video, "-c:v", "copy"]
+    subprocess.run([*args, "-map", "1:a", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out_path],
+                   check=True)

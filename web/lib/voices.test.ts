@@ -4,40 +4,23 @@ import { describe, expect, it } from "vitest";
 import { DEFAULTS, withDefaultVoice } from "./timing";
 import { isKnownVoice, LEGACY_VOICES, pickerVoices, VOICES, voiceName } from "./voices";
 
-// Heart (Kokoro) won the team's blind listening test and is the default. Emma Multilingual is Microsoft's best free voice and Heart's backup.
+const GOOGLE = "google:en-US-Neural2-F";
 const HEART = "kokoro:af_heart";
 const STEADY = "en-US-EmmaMultilingualNeural";
 
 describe("the voice list", () => {
-  it("makes Heart the default and offers her first", () => {
-    expect(DEFAULTS.voice).toBe(HEART);
-    expect(VOICES[0].id).toBe(HEART);
-  });
-
-  it("only offers the default voice once, with a unique id for every voice", () => {
-    const ids = VOICES.map((v) => v.id);
-    expect(new Set(ids).size).toBe(ids.length);
+  it("offers Google first and Kokoro second even when optional legacy engines are installed", () => {
+    expect(DEFAULTS.voice).toBe(GOOGLE);
+    expect(VOICES.map(v => v.id)).toEqual([GOOGLE, HEART]);
+    expect(pickerVoices(STEADY).map(v => v.id)).toEqual([GOOGLE, HEART, STEADY]);
   });
 
   it("tells the multilingual Emma apart from the older Emma by name", () => {
     expect(voiceName(STEADY)).not.toBe(voiceName("en-US-EmmaNeural"));
   });
 
-  it("offers only the voices the team approved by ear", () => {
-    expect(VOICES.slice(0,5).map((v) => v.id)).toEqual([
-      HEART, STEADY, "en-US-AndrewNeural", "en-US-EricNeural", "en-US-RogerNeural",
-    ]);
-  });
-
-  it("exposes only installed optional engines", () => {
-    const qwen = process.env.NEXT_PUBLIC_QWEN === "1" ? 9 : 0;
-    const onnx = process.env.NEXT_PUBLIC_KOKORO_ONNX === "1" ? 7 : 0;
-    expect(VOICES.filter(v => v.id.startsWith("qwen_"))).toHaveLength(qwen);
-    expect(VOICES).toHaveLength(5 + qwen + onnx);
-  });
-
   it("keeps the older voices, so lessons that already use them still show a proper name", () => {
-    expect(voiceName(HEART)).toBe("Heart");
+    expect(voiceName(HEART)).toBe("Kokoro Premium");
     expect(voiceName("en-US-JennyNeural")).toBe("Jenny");
     expect(voiceName("en-US-ChristopherNeural")).toBe("Christopher");
   });
@@ -51,16 +34,16 @@ describe("the voice list", () => {
 describe("withDefaultVoice", () => {
   it("replaces the database's built-in Jenny, which new lessons are created with", () => {
     const fromDatabase = { durationSec: 90, voice: "en-US-JennyNeural", speed: "normal", captions: true };
-    expect(withDefaultVoice(fromDatabase)).toEqual({ ...fromDatabase, voice: HEART });
+    expect(withDefaultVoice(fromDatabase)).toEqual({ ...fromDatabase, voice: GOOGLE });
   });
 
   it("keeps every other setting, including the slide template", () => {
-    expect(withDefaultVoice({ templateId: "T1" })).toEqual({ templateId: "T1", voice: HEART });
+    expect(withDefaultVoice({ templateId: "T1" })).toEqual({ templateId: "T1", voice: GOOGLE });
   });
 
   it("copes with a lesson that has no settings yet", () => {
-    expect(withDefaultVoice(null)).toEqual({ voice: HEART });
-    expect(withDefaultVoice(undefined)).toEqual({ voice: HEART });
+    expect(withDefaultVoice(null)).toEqual({ voice: GOOGLE });
+    expect(withDefaultVoice(undefined)).toEqual({ voice: GOOGLE });
   });
 });
 

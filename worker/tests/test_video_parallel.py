@@ -131,8 +131,7 @@ def test_a_failing_chunk_reports_an_error_and_cleans_up(tmp_path):
     assert not (tmp_path / "x.mp4.parts").exists()
 
 
-@pytest.mark.parametrize("music", [False, True])
-def test_mux_keeps_final_picture_when_audio_ends_between_aac_packets(tmp_path, music):
+def test_mux_keeps_final_picture_when_audio_ends_between_aac_packets(tmp_path):
     from render.video import mix_audio
 
     video = str(tmp_path / "picture.mp4")
@@ -141,7 +140,7 @@ def test_mux_keeps_final_picture_when_audio_ends_between_aac_packets(tmp_path, m
     subprocess.run([FF, "-loglevel", "error", "-f", "lavfi", "-i", f"color=white:size=96x54:rate={FPS}",
                     "-frames:v", "1234", "-c:v", "libx264", video], check=True)
     subprocess.run([FF, "-loglevel", "error", "-f", "lavfi", "-i", "sine=d=0.3", speech], check=True)
-    mix_audio(video, [speech], [1.2], 1234 / FPS, str(tmp_path), output, music_on=music)
+    mix_audio(video, [speech], [1.2], 1234 / FPS, str(tmp_path), output)
     assert len(decode_small(output)) == 1234
 
 
@@ -168,3 +167,24 @@ def test_short_audio_is_retried_once_before_replacing_the_export(tmp_path, monke
             video.mix_audio("video", [], [], 4, str(tmp_path), str(previous))
         assert previous.read_bytes() == b"previous"
     assert len(attempts) == 2
+
+
+def test_webcam_inset_only_during_the_take_and_no_music_in_silence(tmp_path):
+    from render.video import mix_audio
+    video, take, mic, output = [str(tmp_path / f) for f in ("slides.mp4", "camera.mp4", "mic.wav", "out.mp4")]
+    def generate(source, path):
+        subprocess.run([FF, "-loglevel", "error", "-f", "lavfi", "-i", source, path], check=True)
+    generate("color=white:size=640x360:rate=30:d=3", video)
+    generate("color=red:size=320x240:rate=30:d=1", take)
+    generate("sine=d=1", mic)
+    mix_audio(video, [mic], [1], 3, str(tmp_path), output, cameras={0: ((tmp_path / "camera.mp4").read_bytes(), 1)})
+    pixels = subprocess.check_output([FF, "-loglevel", "error", "-i", output, "-vf", "crop=8:8:480:120",
+                                      "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+    frames = np.frombuffer(pixels, np.uint8).reshape(-1, 8, 8, 3)
+    assert len(frames) == 90
+    assert all(frames[t].mean() > 240 for t in (15, 75))
+    assert frames[45, :, :, 0].mean() > 240 and frames[45, :, :, 1].mean() < 10
+    pcm = subprocess.check_output([FF, "-loglevel", "error", "-i", output, "-ac", "1", "-ar", "16000", "-f", "s16le", "-"])
+    samples = np.frombuffer(pcm, "<i2")
+    assert not samples[:14000].any() and not samples[34000:].any()
+    assert samples[18000:30000].max() > 1000

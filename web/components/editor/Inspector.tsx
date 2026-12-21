@@ -82,9 +82,6 @@ export default function Inspector(props: Props) {
     </select></label>
     <button onClick={() => update({ ...cut, sections: cut.sections.map(s => ({ ...s, speaker: undefined })) })}>Clear scene voice overrides</button>
     <label><input type="checkbox" checked={settings.captions} onChange={e => mix({ captions: e.target.checked })}/> Word captions</label>
-    <label><input type="checkbox" checked={!!settings.music} onChange={e => mix({ music: e.target.checked })}/> Background music</label>
-    {settings.music && <Slider label="Music" value={settings.musicLevel ?? 2} min={0} max={20} step={1} suffix="%" change={musicLevel => mix({ musicLevel })}/>}
-    <p>Music ducks under speech. Play the exported version to check the mix.</p>
   </div>;
   const style = scene.treatment;
   const kind = motionFor(scene);
