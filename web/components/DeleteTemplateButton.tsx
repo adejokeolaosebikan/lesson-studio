@@ -13,10 +13,10 @@ export default function DeleteTemplateButton({ id, name }: { id: string; name: s
       className="grid gap-1"
     >
       <input type="hidden" name="id" value={id} />
-      <button type="submit" disabled={pending} className="rounded-xl border border-line px-3 py-1.5 text-xs font-semibold text-[#b0281f] transition hover:bg-[#fde8e6] disabled:opacity-60">
+      <button type="submit" disabled={pending} className="account-button" data-variant="danger">
         {pending ? "Deleting…" : "Delete"}
       </button>
-      {state?.error && <p role="alert" className="text-xs text-[#b0281f]">{state.error}</p>}
+      {state?.error && <p role="alert" className="text-xs text-[#ffb7af]">{state.error}</p>}
     </form>
   );
 }

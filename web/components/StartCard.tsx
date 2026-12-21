@@ -6,10 +6,7 @@ import { createLesson, type FormState } from "@/app/(app)/lessons/actions";
 import ReferencesField from "@/components/ReferencesField";
 import { freeLine, TOPIC_IDEAS } from "@/lib/onboarding";
 
-/**
- * The big blue card at the top of the home page for someone with no lessons: one question, one box, one arrow.
- * The pills fill the box with a full sentence to edit; references are tucked away until wanted.
- */
+/** A lesson brief for the first visit, with editable examples and optional references. */
 export default function StartCard({ videosPerDay }: { videosPerDay: number }) {
   const [state, action, pending] = useActionState<FormState, FormData>(createLesson, null);
   const [reading, setReading] = useState(false);
@@ -17,21 +14,22 @@ export default function StartCard({ videosPerDay }: { videosPerDay: number }) {
   const box = useRef<HTMLTextAreaElement>(null);
 
   return (
-    <form action={action} data-tour="start" className="grid grid-cols-[minmax(0,1fr)] gap-4 rounded-3xl bg-blue p-5 text-white sm:p-6" aria-label="Start a lesson">
-      <label htmlFor="start-prompt" className="text-xl font-extrabold sm:text-2xl">What&apos;s your lesson about?</label>
+    <form action={action} data-tour="start" className="authoring-surface grid grid-cols-[minmax(0,1fr)] gap-4" aria-label="Start a lesson">
+      <label htmlFor="start-prompt" className="text-xl font-semibold">What&apos;s your lesson about?</label>
 
-      <div className="flex items-end gap-2 rounded-2xl bg-white p-2 pl-4 text-ink">
+      <div className="grid gap-2">
         <textarea
           id="start-prompt" ref={box} name="prompt" rows={2} required maxLength={2000} disabled={pending}
           value={prompt} onChange={(e) => setPrompt(e.target.value)}
           placeholder="How to give feedback that lands"
-          className="min-h-12 min-w-0 flex-1 resize-none bg-transparent py-2.5 text-base outline-none placeholder:text-muted"
+          className="authoring-input min-h-20 text-base placeholder:text-muted"
         />
         <button
           type="submit" disabled={pending || reading || !prompt.trim()} aria-label={pending ? "Writing lesson ideas" : "Suggest lesson ideas"}
-          className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-blue text-white transition hover:bg-blue-deep disabled:opacity-50"
+          className="inline-flex min-h-11 w-fit items-center gap-2 rounded-lg bg-blue px-4 text-sm font-semibold text-[var(--on-blue)] transition hover:bg-blue-deep disabled:opacity-50"
         >
-          {pending ? <span aria-hidden className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <ArrowRight size={22} aria-hidden />}
+          {pending ? "Writing lesson ideas…" : "Suggest lesson ideas"}
+          {!pending && <ArrowRight size={16} aria-hidden />}
         </button>
       </div>
 
@@ -40,21 +38,21 @@ export default function StartCard({ videosPerDay }: { videosPerDay: number }) {
           <button
             key={t.label} type="button" disabled={pending}
             onClick={() => { setPrompt(t.text); box.current?.focus(); }}
-            className="rounded-full bg-blue-deep px-3.5 py-1.5 text-sm font-medium transition hover:bg-ink disabled:opacity-60"
+            className="authoring-option"
           >
             {t.label}
           </button>
         ))}
       </div>
 
-      <details className="text-sm text-white">
-        <summary className="w-fit cursor-pointer font-medium underline-offset-2 hover:underline">Add references</summary>
-        <div className="mt-3"><ReferencesField onBusy={setReading} tone="blue" disabled={pending} /></div>
+      <details className="authoring-disclosure">
+        <summary>Add references <span className="font-normal text-muted">(optional)</span></summary>
+        <div className="mt-3"><ReferencesField onBusy={setReading} disabled={pending} /></div>
       </details>
 
       {pending && <p role="status" className="text-sm">Coming up with ideas…</p>}
-      {state?.error && <p role="alert" className="rounded-2xl bg-white px-4 py-3 text-sm text-[#b0281f]">{state.error}</p>}
-      <p className="text-xs text-white">{freeLine(videosPerDay)}</p>
+      {state?.error && <p role="alert" className="rounded-lg bg-[#3e252a] px-4 py-3 text-sm text-[#ffc4cd]">{state.error}</p>}
+      <p className="text-xs text-muted">{freeLine(videosPerDay)}</p>
     </form>
   );
 }

@@ -7,7 +7,7 @@ import { DEFAULT_THEME } from "@/lib/theme";
 export default function TemplateFormPreview() {
   if (process.env.NODE_ENV === "production") notFound();
   return (
-    <main className="mx-auto my-6 max-w-5xl rounded-[36px] bg-white/95 p-6 card-shadow sm:p-10">
+    <main className="mx-auto my-6 max-w-5xl rounded-xl bg-[var(--surface)] p-6 sm:p-10">
       <h1 className="sr-only">Template preview</h1>
       <TemplateForm initial={{ name: "My brand", theme: { ...DEFAULT_THEME, name: "My brand" }, source: "form" }} importable />
     </main>

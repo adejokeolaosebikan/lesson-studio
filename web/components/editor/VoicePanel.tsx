@@ -77,6 +77,11 @@ export default function VoicePanel(props: Props) {
     patch(selection ? editPassage(scene, selection, s, pitch, gain) : { narration: s, tones: undefined });
     clear();
   };
+  const passageInput = useRef<HTMLTextAreaElement>(null);
+  const editingPassage = !!selection;
+  useEffect(() => {
+    if (editingPassage) passageInput.current?.focus();
+  }, [editingPassage]);
   const [line, setLine] = useState(text);
   const spoken = selection ? line : text;
   const change = selection ? setLine : replace;
@@ -85,7 +90,7 @@ export default function VoicePanel(props: Props) {
   return <div className="stack">
     <fieldset disabled={taking} className="stack">
       <label>{selection ? "Selected passage" : "Narration"}
-        <textarea spellCheck rows={selection ? 3 : 5} value={spoken} maxLength={5000}
+        <textarea ref={passageInput} spellCheck rows={selection ? 3 : 5} value={spoken} maxLength={5000}
           onChange={e => change(e.target.value)}/>
       </label>
       {selection && <>

@@ -1,9 +1,10 @@
-import { Suspense, type ReactNode } from "react";
+import { Suspense } from "react";
 import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
 import { signOut } from "@/app/(auth)/actions";
 import TourAgainButton from "@/components/TourAgainButton";
 import Slide from "@/components/slide/Slide";
-import { Progress, TopBar } from "@/components/ui";
+import { Progress } from "@/components/ui";
 import { normalizeSection } from "@/lib/ai/prompts";
 import { listTemplates } from "@/lib/templates";
 import { DEFAULT_THEME } from "@/lib/theme";
@@ -12,85 +13,68 @@ import { displayName, getSession } from "@/lib/supabase/server";
 
 const COVER = normalizeSection({ design: "cover", heading: "Your brand lesson", points: ["A short subtitle"], narration: "" });
 
-function Card({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
-  return (
-    <section className="grid content-start gap-4 rounded-3xl border border-line p-5" aria-label={title}>
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-base font-bold">{title}</h2>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-const linkBtn = "rounded-xl border border-line px-3 py-1.5 text-xs font-semibold transition hover:bg-blue-soft";
-
 async function Account() {
   const [{ user, profile }, usage, { templates }] = await Promise.all([getSession(), loadUsage(), listTemplates()]);
   const name = displayName(profile, user?.email);
-  const theme = templates.find((t) => t.isDefault)?.theme ?? DEFAULT_THEME;
-  const defaultName = templates.find((t) => t.isDefault)?.name ?? "Found42 (built in)";
+  const template = templates.find((item) => item.isDefault);
 
   return (
     <>
-      <div className="flex items-center gap-4">
-        <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-blue text-2xl font-bold text-white" aria-hidden>
+      <div className="account-panel flex flex-wrap items-center gap-4">
+        <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-blue-soft text-lg font-bold text-blue" aria-hidden>
           {name.charAt(0).toUpperCase()}
         </span>
-        <div className="min-w-0">
-          <h1 className="text-2xl font-extrabold [overflow-wrap:anywhere]">{name}</h1>
-          <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
-            <span className="[overflow-wrap:anywhere]">{user?.email}</span>
-            {profile?.is_admin && <span className="rounded-full bg-blue-soft px-2.5 py-0.5 text-xs font-semibold text-blue">Admin</span>}
-          </p>
+        <div className="min-w-0 flex-1">
+          <p className="font-bold [overflow-wrap:anywhere]">{name}</p>
+          <p className="text-sm text-muted [overflow-wrap:anywhere]">{user?.email}</p>
         </div>
+        {profile?.is_admin && <span className="rounded-md border border-line bg-card px-2 py-1 text-xs text-muted">Admin</span>}
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="grid content-start gap-4">
-          <Card title="Today" action={<Link href="/usage" className={linkBtn}>See usage</Link>}>
+      <div className="account-preferences">
+        <div className="grid min-w-0 content-start gap-4">
+          <section className="account-panel grid gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-bold">Daily video allowance</h2>
+              <Link href="/usage" className="account-button">View usage <ArrowUpRight size={16} aria-hidden /></Link>
+            </div>
             {usage ? (
               <>
-                <p className="text-lg font-bold">{usage.label}</p>
+                <p className="font-semibold tabular-nums">{usage.label}</p>
                 <Progress label="Daily video allowance used" pct={usage.pct} />
-                <p className="text-xs text-muted">Resets at midnight UTC. Only videos that were queued or finished count; failed ones don&apos;t.</p>
+                <p className="text-sm text-muted">Resets at midnight UTC. Failed videos don&apos;t count.</p>
               </>
-            ) : (
-              <p className="text-sm text-muted">Sign in to see your usage.</p>
-            )}
-          </Card>
+            ) : <p className="text-sm text-muted">Sign in to see your usage.</p>}
+          </section>
 
-          <Card title="Writing model" action={<Link href="/profile/writing-model" className={linkBtn}>Choose model</Link>}>
-            <p className="text-sm">{profile?.writing_model ? profile.writing_model.provider + " · " + profile.writing_model.model : "Server default"}</p>
-          </Card>
-
-          <Card title="Coming soon">
-            <ul className="grid gap-2 text-sm text-muted">
-              {["Default voice and captions for new lessons", "Connect Google Drive to export videos"].map((x) => (
-                <li key={x} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#f1f3f7] px-4 py-3">
-                  <span>{x}</span>
-                  <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold">Coming soon</span>
-                </li>
-              ))}
-            </ul>
-          </Card>
+          <section className="account-panel grid gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-bold">Writing model</h2>
+              <Link href="/profile/writing-model" className="account-button">Choose model <ArrowUpRight size={16} aria-hidden /></Link>
+            </div>
+            <p className="text-sm text-muted [overflow-wrap:anywhere]">
+              {profile?.writing_model ? `${profile.writing_model.provider} · ${profile.writing_model.model}` : "Server default"}
+            </p>
+          </section>
         </div>
 
-        <div className="grid content-start gap-4">
-          <Card title="Slide templates" action={<Link href="/templates" className={linkBtn}>Manage templates</Link>}>
-            <div className="overflow-hidden rounded-xl border border-line"><Slide content={COVER} theme={theme} /></div>
-            <p className="text-sm"><span className="text-muted">New lessons start with</span> <strong>{defaultName}</strong></p>
-          </Card>
-
-        </div>
+        <section className="account-panel grid min-w-0 content-start gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-bold">Slide templates</h2>
+            <Link href="/templates" className="account-button">Manage templates <ArrowUpRight size={16} aria-hidden /></Link>
+          </div>
+          <div className="overflow-hidden rounded-lg border border-line"><Slide content={COVER} theme={template?.theme ?? DEFAULT_THEME} /></div>
+          <p className="text-sm text-muted [overflow-wrap:anywhere]">
+            Default for new lessons <strong className="text-ink">{template?.name ?? "Found42 (built in)"}</strong>
+          </p>
+        </section>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <form action={signOut}>
-          <button className="rounded-2xl border border-line px-5 py-3 text-sm font-bold transition hover:bg-blue-soft">Sign out</button>
-        </form>
+      <div className="flex flex-wrap justify-between gap-3 border-t border-line pt-4">
         <TourAgainButton />
+        <form action={signOut}>
+          <button className="account-button">Sign out</button>
+        </form>
       </div>
     </>
   );
@@ -98,9 +82,12 @@ async function Account() {
 
 export default function Profile() {
   return (
-    <div className="grid max-w-4xl gap-6">
-      <TopBar back="/" />
-      <Suspense fallback={<div className="h-64 animate-pulse rounded-[28px] bg-blue-soft" />}>
+    <div className="account-page max-w-5xl">
+      <header className="account-heading">
+        <h1>Account</h1>
+        <p>Manage your preferences, templates, and video allowance.</p>
+      </header>
+      <Suspense fallback={<p role="status" className="text-muted">Loading account…</p>}>
         <Account />
       </Suspense>
     </div>

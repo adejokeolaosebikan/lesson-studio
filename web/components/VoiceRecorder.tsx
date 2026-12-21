@@ -4,9 +4,8 @@ import { Mic, Video, Square, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { isCameraTake, MAX_VOICE_BYTES, MAX_VOICE_SECONDS, pickRecordingType, type Recording } from "@/lib/slide-voice";
 
-const btn = "inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-1.5 text-xs font-semibold transition hover:bg-blue-soft disabled:cursor-not-allowed disabled:opacity-50";
-const primary = "inline-flex items-center gap-1.5 rounded-xl bg-blue px-3 py-1.5 text-xs font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
-const small = "text-xs font-normal text-muted";
+const btn = "record-action";
+const small = "record-copy";
 
 const noSubscription = () => () => {};
 const browserCanRecord = () => typeof MediaRecorder !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
@@ -159,10 +158,10 @@ export default function VoiceRecorder({ lessonId, recording, disabled, onChange,
   const discard = () => { setDraft(null); setPhase("idle"); };
 
   return (
-    <div className="grid gap-2 rounded-2xl border border-line bg-white p-3" aria-label="Record this slide">
+    <div className="voice-recorder" aria-label="Record this slide">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-sm font-semibold">Record this slide</span>
-        <span className={small}>{recording ? "Used instead of the AI voice" : "Optional. Without it, the AI voice reads this slide."}</span>
+        <span className={small}>{recording ? "Saved take" : "Use your voice or appear on camera."}</span>
       </div>
 
       {phase === "opening" && <p role="status">Opening media…</p>}
@@ -170,8 +169,8 @@ export default function VoiceRecorder({ lessonId, recording, disabled, onChange,
         <div className="flex flex-wrap items-center gap-3">
           {camera && <video aria-label="Live camera" muted autoPlay playsInline className="max-h-48 w-full rounded-xl bg-black"
             ref={node => { if (node && node.srcObject !== stream.current) node.srcObject = stream.current; }} />}
-          <span className="inline-flex items-center gap-2 text-sm font-semibold text-[#b42318]"><span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#d92d20]" aria-hidden />Recording {seconds(elapsed)}</span>
-          <button type="button" className={primary} onClick={stop}><Square size={13} aria-hidden /> Stop</button>
+          <span className="inline-flex items-center gap-2 text-sm font-semibold text-danger"><span className="h-2.5 w-2.5 animate-pulse rounded-full bg-danger" aria-hidden />Recording {seconds(elapsed)}</span>
+          <button type="button" className={btn} data-primary="true" onClick={stop}><Square size={13} aria-hidden /> Stop</button>
         </div>
       )}
 
@@ -179,8 +178,8 @@ export default function VoiceRecorder({ lessonId, recording, disabled, onChange,
         <div className="grid gap-2">
           {camera ? <video controls playsInline src={draft.url} className="max-h-52 w-full rounded-xl bg-black" />
             : <audio controls src={draft.url} className="w-full" />}
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className={primary} disabled={phase === "saving"} onClick={use}>{phase === "saving" ? "Saving…" : "Use this recording"}</button>
+          <div className="media-toolbar">
+            <button type="button" className={btn} data-primary="true" disabled={phase === "saving"} onClick={use}>{phase === "saving" ? "Saving…" : "Use this recording"}</button>
             <button type="button" className={btn} disabled={phase === "saving" || !canRecord} onClick={() => { discard(); void start(camera); }}><Mic size={13} aria-hidden /> Record again</button>
             <button type="button" className={btn} disabled={phase === "saving"} onClick={discard}>Cancel</button>
           </div>
@@ -196,26 +195,26 @@ export default function VoiceRecorder({ lessonId, recording, disabled, onChange,
               <span className={small}>{recording.seconds ? `${seconds(recording.seconds)} · ` : ""}Read the voiceover text as written, so the captions and the slide animations line up.</span>
             </div>
           )}
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className={recording ? btn : primary} disabled={disabled || !canRecord} title={canRecord ? undefined : "This browser can't record. Upload a file instead."} onClick={() => start(false)}>
+          <div className="media-toolbar">
+            <button type="button" className={btn} disabled={disabled || !canRecord} title={canRecord ? undefined : "This browser can't record. Upload a file instead."} onClick={() => start(false)}>
               <Mic size={13} aria-hidden /> Audio only
             </button>
-            <button type="button" className={btn} disabled={disabled || !canRecord} onClick={() => start(true)}>
+            <button type="button" className={btn} disabled={disabled || !canRecord} data-primary={!recording} onClick={() => start(true)}>
               <Video size={14} aria-hidden /> Webcam + mic
             </button>
             <button type="button" className={btn} disabled={disabled} onClick={() => picker.current?.click()}><Upload size={13} aria-hidden /> {recording ? "Replace with a file" : "Upload a file"}</button>
             {recording && <button type="button" className={btn} disabled={disabled} onClick={() => onChange(undefined)}><Trash2 size={13} aria-hidden /> Use the AI voice</button>}
             <input ref={picker} type="file" accept="audio/*" className="sr-only" tabIndex={-1} onChange={(e) => { void pickFile(e.target.files?.[0]); e.target.value = ""; }} />
           </div>
-          <label className="flex items-center gap-2 text-xs font-semibold">
+          <label className="record-option">
             <input type="checkbox" className="accent-blue" checked={denoise} disabled={disabled} onChange={e => setDenoise(e.target.checked)} />
             Reduce background noise on the next take
           </label>
-          <p className={small}>Your webcam appears beside the slide. Review before saving. Up to 3 minutes or 8 MB.</p>
+          <p className={small}>Review before saving. Up to 3 minutes or 8 MB.</p>
         </>
       )}
 
-      {error && <p role="alert" className="text-xs font-semibold text-[#b42318]">{error}</p>}
+      {error && <p role="alert" className="record-error">{error}</p>}
     </div>
   );
 }

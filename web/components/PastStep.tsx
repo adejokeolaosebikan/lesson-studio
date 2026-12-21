@@ -13,7 +13,7 @@ export default function PastStep({ row, continueHref }: { row: LessonRow; contin
   const chosen = idea.chosen ?? (idea.approvedProposal ? idea.proposals?.findIndex((p) => p.title === idea.approvedProposal?.title) : -1);
   return (
     <div className="grid gap-6">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-line bg-[#f1f3f7] px-4 py-3 text-sm">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-[var(--surface)] px-4 py-3 text-sm">
         <Lock size={16} aria-hidden className="shrink-0" />
         <span><strong>The approved idea is fixed.</strong> Your outline, slides and videos are all built on it. To try a different idea, start a new lesson.</span>
         <Link href={continueHref} className="ml-auto inline-flex items-center gap-1 font-semibold text-blue hover:underline">
@@ -27,7 +27,7 @@ export default function PastStep({ row, continueHref }: { row: LessonRow; contin
       </div>
 
       <div className="grid gap-4">
-        <div className="grid gap-1 rounded-3xl border border-line bg-white p-5">
+        <div className="grid gap-1 rounded-xl border border-line bg-[var(--surface)] p-5">
           <p className="text-xs font-semibold uppercase tracking-wider text-muted">Your brief</p>
           <p className="[overflow-wrap:anywhere]">{idea.prompt ?? row.title}</p>
           {idea.sources && <p className="mt-2 text-sm text-muted [overflow-wrap:anywhere]">{referenceNames(idea.sources).length ? `References: ${referenceNames(idea.sources).join(", ")}` : "Used the text you added"}</p>}
@@ -36,10 +36,10 @@ export default function PastStep({ row, continueHref }: { row: LessonRow; contin
           {(idea.proposals ?? []).map((p, i) => {
             const picked = i === chosen;
             return (
-              <div key={i} className={`grid gap-1 rounded-3xl border p-5 ${picked ? "border-blue bg-blue-soft" : "border-line bg-white opacity-70"}`}>
+              <div key={i} className={`grid gap-1 rounded-xl border p-5 ${picked ? "border-blue bg-blue-soft" : "border-line bg-[var(--surface)] opacity-70"}`}>
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-lg font-bold">{p.title}</h3>
-                  {picked && <span className="rounded-full bg-blue px-2.5 py-0.5 text-xs font-semibold text-white">You approved this</span>}
+                  {picked && <span className="rounded-full bg-blue px-2.5 py-0.5 text-xs font-semibold text-[var(--on-blue)]">You approved this</span>}
                 </div>
                 <p>“{p.hook}”</p>
                 <p className="text-sm text-muted">{p.objective}</p>

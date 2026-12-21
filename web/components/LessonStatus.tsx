@@ -39,7 +39,7 @@ function ActivityEntry({ activity }: { activity: Activity }) {
   return <li className="grid gap-1 border-t border-line py-2.5 first:border-0">
     <p className="flex flex-wrap items-baseline gap-x-2">
       <strong>{title}</strong>
-      <span className={activity.state === "error" ? "text-red-800" : "text-muted"}>{state}{duration && ` · ${duration}`}</span>
+      <span className={activity.state === "error" ? "text-danger" : "text-muted"}>{state}{duration && ` · ${duration}`}</span>
     </p>
     {result && <p>{result}</p>}
     {model && <p><span className="text-muted">Writing model</span> · {model}</p>}
@@ -98,9 +98,9 @@ export default function LessonStatus({ steps, now: saved, activities, logAvailab
   const panelId = headingId + "-details";
   const shortNames: Record<StepKey, string> = { idea: "Idea", outline: "Script", slides: "Slides", video: "Video", review: "Review", published: "Publish" };
 
-  return <section aria-labelledby={previewLabel ? undefined : headingId} aria-label={previewLabel} className="progress-panel min-w-0 rounded-3xl border border-line bg-white">
+  const panel = <section aria-labelledby={previewLabel ? undefined : headingId} aria-label={previewLabel} className="progress-panel authoring-progress min-w-0 border border-line">
     <header className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-      <h2 id={headingId} className="text-xl font-extrabold tracking-tight">Lesson progress</h2>
+      <h2 id={headingId} className="text-sm font-semibold tracking-tight">Lesson progress</h2>
       <span className="text-sm font-semibold tabular-nums text-muted">{complete} of {steps.length} steps complete</span>
     </header>
     <progress className="sr-only" aria-label="Completed lesson steps" max={steps.length} value={complete}>{complete} of {steps.length}</progress>
@@ -141,7 +141,7 @@ export default function LessonStatus({ steps, now: saved, activities, logAvailab
     <div className="progress-action" data-problem={problem}>
       <div className="min-w-0 flex-1">
         <div role="status" aria-atomic="true" className="flex flex-wrap items-baseline gap-x-2">
-          <h3 className="text-lg font-bold leading-snug">{now.title}</h3>
+          <h3 className="text-sm font-bold leading-snug">{now.title}</h3>
           <span className="inline-flex items-center gap-1 text-xs font-semibold text-muted">
             {busy && <LoaderCircle size={13} className="motion-safe:animate-spin" aria-hidden />}
             {problem && <CircleAlert size={14} aria-hidden />}{stateText[now.kind]}
@@ -155,7 +155,7 @@ export default function LessonStatus({ steps, now: saved, activities, logAvailab
         {now.command && <p className="mt-1 text-sm">On your Mac, open <strong>Start Lesson Studio.command</strong>. On Windows, run <code className="[overflow-wrap:anywhere]">{now.command}</code>.</p>}
         {viewing && <p className="mt-2 text-sm">You are viewing <strong>{steps.find(s => s.key === viewing)?.label}</strong>. Your lesson is at <strong>{title}</strong>.</p>}
       </div>
-      {base && !busy && now.kind !== "blocked" && <Link href={workLink(actionStep)} className="progress-go">
+      {base && !busy && now.kind !== "blocked" && actionStep !== (viewing ?? position) && <Link href={workLink(actionStep)} className="progress-go">
         Go to {actionTitle} <ArrowRight size={16} aria-hidden />
       </Link>}
     </div>
@@ -187,4 +187,17 @@ export default function LessonStatus({ steps, now: saved, activities, logAvailab
     {!logAvailable && <p className="px-4 pb-4 text-sm">Activity history is unavailable. You can still use the progress bar to explore each step.</p>}
     <span className="sr-only" role="status">{loadNotice}</span>
   </section>;
+
+  // Never tuck away a pending operation, a blocker or a failure.
+  if (!lessonId || busy || problem || now.kind === "blocked") return panel;
+  const shown = steps.find(step => step.key === viewing) ?? steps[index];
+  return (
+    <details className="media-disclosure lesson-navigation">
+      <summary className="media-summary">
+        <span>{shown.label}</span>
+        <span className="text-muted font-medium">Steps &amp; activity</span>
+      </summary>
+      {panel}
+    </details>
+  );
 }

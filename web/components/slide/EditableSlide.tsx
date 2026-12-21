@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type MutableRefObject, type PointerEvent as ReactPointerEvent, type SyntheticEvent } from "react";
+import { createPortal } from "react-dom";
 import Slide from "@/components/slide/Slide";
 import type { SlideContent } from "@/lib/designs";
 import TextToolbar from "@/components/slide/TextToolbar";
@@ -56,7 +57,7 @@ type Frame = { x: number; y: number; w: number; h: number };
  * switched on here, after the slide is drawn.
  */
 export default function EditableSlide({
-  content, reveal = 99, page = 1, theme, selected, onSelect, onEdit, onFinish, onStyleStart, onStyle, onSize, onComment, onRemove, popover,
+  content, reveal = 99, page = 1, theme, selected, onSelect, onEdit, onFinish, onStyleStart, onStyle, onSize, onComment, onRemove, popover, toolsMount,
 }: {
   content: SlideContent; reveal?: number; page?: number; theme?: Theme;
   selected: string | null; onSelect: (key: string | null) => void;
@@ -71,8 +72,10 @@ export default function EditableSlide({
   onComment?: () => void;
   /** Deletes an element the person added (Delete key and the toolbar). Built-in elements are hidden instead. */
   onRemove?: (key: string) => void;
-  /** Something to float next to the selected element (the comment box). */
+  /** Modal for a request about the selected element. */
   popover?: ReactNode;
+  /** Full stage width, outside the zoomed and clipped slide. */
+  toolsMount: HTMLElement | null;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const frozen = useRef(false);
@@ -116,7 +119,8 @@ export default function EditableSlide({
         node.setAttribute("role", isEditing ? "textbox" : "button");
         node.setAttribute("aria-label", node.textContent?.trim() || node.getAttribute("alt") || label);
       }
-      node.setAttribute("aria-description", isEditing ? `Editing ${label}` : `${label}. Arrow keys move. Delete hides.${node.dataset.path ? " Enter edits the text." : ""}`);
+      const formatHelp = describeElement(key).kind === "text" ? " Space opens formatting." : "";
+      node.setAttribute("aria-description", isEditing ? `Editing ${label}` : `${label}. Arrow keys move. Delete hides.${node.dataset.path ? " Enter edits the text." : ""}${formatHelp}`);
       node.spellcheck = false;
       if (isEditing) {
         if (node.contentEditable !== "plaintext-only" && node.contentEditable !== "true") {
@@ -249,6 +253,11 @@ export default function EditableSlide({
     if (e.key === "Enter") { e.preventDefault(); onSelect(key); startEditing(node); return; }
     if (e.key === "Escape") { onSelect(null); node.blur(); return; }
     if (key !== selected) return;
+    if (e.key === " " && describeElement(key).kind === "text") {
+      e.preventDefault();
+      toolsMount?.querySelector<HTMLButtonElement>("[data-slide-format]")?.focus();
+      return;
+    }
     const step = e.shiftKey ? 10 : 1;
     const move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
     if (move) {
@@ -333,19 +342,22 @@ export default function EditableSlide({
       onBlur={finishTyping}
     >
       <DrawnSlide key={epoch} content={content} reveal={reveal} page={page} theme={theme} frozen={frozen} />
-      {frame && !editing && selected && kind === "text" && (
-        <div className="pointer-events-none absolute z-10" style={{ left: Math.max(0, frame.x), top: frame.y < 52 ? frame.y + frame.h + 8 : frame.y - 46 }}>
-          <TextToolbar
-            style={content.overrides?.[selected]} canRemove={selected.startsWith("x.")}
-            onChange={fromToolbar}
-            onSize={(d) => fromToolbar({ scale: stepScale(content.overrides?.[selected]?.scale, d) })}
-            onComment={onComment}
-            onHide={() => removeSelected(selected)}
-          />
-        </div>
-      )}
-      {frame && !editing && popover && (
-        <div className="pointer-events-none absolute z-20" style={{ left: Math.min(Math.max(0, frame.x), 400), top: frame.y + frame.h + 10 }}>{popover}</div>
+      {frame && !editing && selected && toolsMount && (kind === "text" || popover) && createPortal(
+        <div data-toolbar>
+          {kind === "text" && (
+            <TextToolbar
+              key={selected}
+              style={content.overrides?.[selected]} canRemove={selected.startsWith("x.")}
+              onChange={fromToolbar}
+              onSize={(d) => fromToolbar({ scale: stepScale(content.overrides?.[selected]?.scale, d) })}
+              onComment={onComment}
+              onHide={() => removeSelected(selected)}
+              onReturnToSlide={() => rootRef.current?.querySelector<HTMLElement>("[data-selected]")?.focus({ preventScroll: true })}
+            />
+          )}
+          {popover}
+        </div>,
+        toolsMount,
       )}
       {frame && !editing && (
         <div aria-hidden className="pointer-events-none absolute" style={{ left: frame.x, top: frame.y, width: frame.w, height: frame.h }}>

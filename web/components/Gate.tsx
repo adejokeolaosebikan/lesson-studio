@@ -26,7 +26,7 @@ export default async function Gate({ children }: { children: ReactNode }) {
 
 function Note({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="grid max-w-xl gap-3 rounded-3xl bg-blue-soft p-6">
+    <div className="grid max-w-xl gap-3 rounded-xl bg-blue-soft p-6">
       <h1 className="text-2xl font-extrabold">{title}</h1>
       <p className="text-muted">{children}</p>
     </div>

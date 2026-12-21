@@ -31,15 +31,20 @@ export default function Timeline({ chapters, cut, index, time, duration, seek, s
   const ticks = Math.ceil(duration / step);
   const outro = chapters.at(-1)!.end!;
   return <section className="tracks" aria-label="Scene timeline">
-    <div className="bar"><strong>Timeline</strong><span className="hint">Drag across the waveform to select words</span>
-      <button aria-label="Zoom out" disabled={zoom === 1} onClick={() => setZoom(zoom - 1)}><Minus size={15}/></button>
-      <span>{zoom}×</span>
-      <button aria-label="Zoom in" disabled={zoom === 6} onClick={() => setZoom(zoom + 1)}><Plus size={15}/></button>
+    <div className="bar">
+      <strong>Timeline</strong>
+      <span className="timeline-hint">Drag on the waveform to select a passage</span>
+      <span className="track-scroll-hint">Scroll for more</span>
+      <div className="timeline-zoom" role="group" aria-label="Timeline zoom">
+        <button aria-label="Zoom out" disabled={zoom === 1} onClick={() => setZoom(zoom - 1)}><Minus size={15}/></button>
+        <span>{zoom}×</span>
+        <button aria-label="Zoom in" disabled={zoom === 6} onClick={() => setZoom(zoom + 1)}><Plus size={15}/></button>
+      </div>
     </div>
     <div className="lanes">
       <div className="keys" aria-hidden><Film/><AudioLines/><Sparkles/></div>
-      <div className="scroll">
-        <div className="strip" style={{ width: zoom * 100 + "%", minWidth: Math.max(450, chapters.length * 120) }}>
+      <div className="scroll" role="region" aria-label="Timeline tracks" tabIndex={0}>
+        <div className="strip" style={{ width: 100 * zoom + "%", minWidth: zoom * Math.max(450, chapters.length * 120) }}>
           <div className="ruler">{Array.from({ length: ticks }, (_, i) => <span key={i} style={{ width: pct(step) }}>{tc(i * step)}</span>)}</div>
           <input aria-label="Playhead" type="range" disabled={locked} min={0} max={duration} step={.01}
             value={time} onChange={e => seek(+e.target.value)}/>

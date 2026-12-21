@@ -1,7 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
-import Backdrop from "@/components/Backdrop";
+import "./studio.css";
+import "@/components/accounts.css";
+import "@/components/authoring.css";
+import "@/components/review.css";
 
 // Fonts are kept in app/fonts and loaded from there, not downloaded from Google when the page is built. A failed download used to
 // leave a stand-in font and a faked bold, which looked blurry; this also means the video maker always has the same fonts.
@@ -115,14 +118,13 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#3f73ec",
+  themeColor: "#15161a",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${jakarta.variable} ${montserrat.variable} ${openSans.variable} ${inter.variable} ${poppins.variable} ${lato.variable} ${roboto.variable} ${nunito.variable} ${raleway.variable} ${playfair.variable} ${merriweather.variable} h-full antialiased`}>
-      <body className="relative min-h-full overflow-x-hidden">
-        <Backdrop />
+      <body className="relative min-h-full">
         {children}
       </body>
     </html>

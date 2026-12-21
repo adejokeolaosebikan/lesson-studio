@@ -4,7 +4,7 @@ import type { Section } from "@/lib/ai/prompts";
 import { DESIGNS, DESIGN_IDS, type Card, type DesignKind } from "@/lib/designs";
 import { changeDesign } from "@/lib/outline";
 
-export const input = "w-full rounded-xl border border-line bg-white px-3 py-2 text-sm font-normal outline-none focus:border-blue disabled:opacity-60";
+export const input = "authoring-input text-sm font-normal disabled:opacity-60";
 export const label = "grid gap-1.5 text-sm font-semibold";
 export const small = "text-xs font-normal text-muted";
 
@@ -86,14 +86,14 @@ function CardsEditor({
   return (
     <div className="grid gap-3">
       {cards.slice(0, spec.units).map((c, j) => (
-        <div key={j} className="grid gap-2 rounded-2xl bg-blue-soft/60 p-3">
+        <div key={j} className="grid gap-2 rounded-xl bg-blue-soft/60 p-3">
           <div className="flex items-center gap-2">
             <strong className="text-sm">{noun} {j + 1}</strong>
             <span className="flex-1" />
             {cards.length > 1 && (
               <button type="button" disabled={disabled} aria-label={`Remove ${noun.toLowerCase()} ${j + 1}`} onClick={() => {
                 if (window.confirm(`Remove ${noun.toLowerCase()} ${j + 1} and its text from this slide?`)) onChange(cards.filter((_, k) => k !== j));
-              }} className="rounded-lg border border-line bg-white px-2.5 py-1 text-xs font-semibold hover:bg-blue-soft disabled:opacity-50">
+              }} className="rounded-lg border border-line bg-[var(--surface)] px-2.5 py-1 text-xs font-semibold hover:bg-blue-soft disabled:opacity-50">
                 Remove
               </button>
             )}
