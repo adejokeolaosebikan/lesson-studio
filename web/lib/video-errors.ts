@@ -15,6 +15,7 @@ export function videoRequestMessage(error: { code?: string; message?: string }):
   }
   if (text.includes("already_running")) return "A video is already being made for this lesson.";
   if (text.includes("not_ready")) return "This lesson isn't on the Video step.";
+  if (text.includes("not_allowed")) return "You can look at this lesson but not make videos for it.";
   if (text.includes("not_found")) return "That lesson wasn't found.";
   if (text.includes("suspended")) return "This account is paused, so it can't make videos. Contact the owner.";
   if (text.includes("not_signed_in")) return "Your session has ended. Sign in again.";

@@ -11,8 +11,7 @@ import { isUuid } from "@/lib/ids";
 import { videoRequestMessage } from "@/lib/video-errors";
 import { isKnownVoice } from "@/lib/voices";
 import type { StepKey } from "@/lib/data";
-import type { LessonRow } from "@/lib/lesson-view";
-import { createClient } from "@/lib/supabase/server";
+import { failed, loadLesson } from "@/lib/lesson-access";
 import { DEFAULTS, SPEEDS, type SpeedId } from "@/lib/timing";
 
 /** Saves the voice and captions choice on the Video step. Returns an error message, or null on success. */
@@ -20,10 +19,9 @@ export async function saveVideoSettings(lessonId: string, voice: string, caption
   if (typeof music !== "boolean" || typeof captions !== "boolean" || !SPEEDS.some(s => s.id === speed)) return { error: "Check your settings." };
   if (!isKnownVoice(voice)) return { error: "Pick one of the listed voices." };
 
-  const supabase = await createClient();
-  const { data } = await supabase.from("lessons").select("*").eq("id", String(lessonId)).maybeSingle();
-  const row = data as LessonRow | null;
-  if (!row) return { error: "That lesson wasn't found." };
+  const access = await loadLesson(String(lessonId), "edit");
+  if (failed(access)) return { error: access.error };
+  const { supabase, row } = access;
   const blocked = await whyNotEditable(supabase, row, "video");
   if (blocked) return { error: blocked };
 
@@ -40,10 +38,10 @@ export async function saveVideoSettings(lessonId: string, voice: string, caption
 }
 
 export async function saveNarration(lessonId: string, revision: number, edits: NarrationEdit[]) {
-  const db = await createClient();
-  const { data } = await db.from("lessons").select("*").eq("id", lessonId).maybeSingle();
-  const row = data as LessonRow | null;
-  if (!row?.plan || row.plan_rev !== revision) return { error: changedScript };
+  const access = await loadLesson(String(lessonId), "edit");
+  if (failed(access)) return { error: access.error };
+  const { supabase: db, row } = access;
+  if (!row.plan || row.plan_rev !== revision) return { error: changedScript };
   const blocked = await whyNotEditable(db, row, "video");
   if (blocked) return { error: blocked };
   const plan = editNarration(row.plan, edits);
@@ -66,9 +64,10 @@ type FormState = { error?: string } | null;
  */
 export async function makeVideo(_prev: FormState, fd: FormData): Promise<FormState> {
   const lessonId = String(fd.get("lessonId") ?? "");
-  const supabase = await createClient();
-  const { data: current } = await supabase.from("lessons").select("plan_rev").eq("id", lessonId).maybeSingle();
-  if (current?.plan_rev !== submittedRevision(fd)) return { error: "The script changed. Refresh before rendering." };
+  const access = await loadLesson(lessonId, "edit"); // owners and editors; the database checks again and applies the asker's own daily limit
+  if (failed(access)) return { error: access.error };
+  const { supabase, row: current } = access;
+  if (current.plan_rev !== submittedRevision(fd)) return { error: "The script changed. Refresh before rendering." };
   const { error } = await supabase.rpc("request_video", { p_lesson: lessonId });
   if (error) {
     console.error(`[makeVideo] ${error.code} ${error.message}`);
@@ -95,10 +94,10 @@ export async function makeVideo(_prev: FormState, fd: FormData): Promise<FormSta
 export async function approveVideoById(_prev: FormState, fd: FormData): Promise<FormState> {
   const lessonId = String(fd.get("lessonId") ?? ""), videoId = String(fd.get("videoId") ?? "");
   if (!isUuid(lessonId) || !isUuid(videoId)) return { error: "That video wasn't found." };
-  const supabase = await createClient();
-  const { data: lesson } = await supabase.from("lessons").select("id, stage").eq("id", lessonId).maybeSingle();
-  if (!lesson) return { error: "That lesson wasn't found." };
-  const { data: video } = await supabase.from("videos").select("id").eq("id", videoId).eq("lesson_id", lessonId).maybeSingle(); // RLS: only your own
+  const access = await loadLesson(lessonId, "own"); // only the owner approves; an editor asks (requestApproval)
+  if (failed(access)) return { error: access.error };
+  const { supabase, row: lesson } = access;
+  const { data: video } = await supabase.from("videos").select("id").eq("id", videoId).eq("lesson_id", lessonId).maybeSingle(); // RLS: videos of lessons you can see
   if (!video) return { error: "That video wasn't found." };
 
   const previous = fd.get("approvedId");
@@ -119,7 +118,9 @@ export async function approveVideoById(_prev: FormState, fd: FormData): Promise<
 export async function clearApproval(_prev: FormState, fd: FormData): Promise<FormState> {
   const lessonId = String(fd.get("lessonId") ?? "");
   if (!isUuid(lessonId)) return { error: "That lesson wasn't found." };
-  const supabase = await createClient();
+  const access = await loadLesson(lessonId, "own");
+  if (failed(access)) return { error: access.error };
+  const { supabase } = access;
   const videoId = fd.get("videoId");
   if (!isUuid(videoId)) return { error: "Refresh before removing approval." };
   const { data: saved, error } = await supabase.from("lessons").update({ final_video_id: null })
@@ -138,18 +139,19 @@ export async function clearApproval(_prev: FormState, fd: FormData): Promise<For
 export async function deleteVideo(_prev: FormState, fd: FormData): Promise<FormState> {
   const lessonId = String(fd.get("lessonId") ?? ""), videoId = String(fd.get("videoId") ?? "");
   if (!isUuid(lessonId) || !isUuid(videoId)) return { error: "That video wasn't found." };
-  const supabase = await createClient();
-  const { data: lesson } = await supabase.from("lessons").select("id, final_video_id").eq("id", lessonId).maybeSingle();
-  if (!lesson) return { error: "That lesson wasn't found." };
-  const allowed = canDeleteVideo(videoId, (lesson as { final_video_id?: string | null }).final_video_id);
+  const access = await loadLesson(lessonId, "edit");
+  if (failed(access)) return { error: access.error };
+  const { supabase, row: lesson, role, userId } = access;
+  const allowed = canDeleteVideo(videoId, lesson.final_video_id);
   if (!allowed.ok) return { error: allowed.reason };
-  const { data: video } = await supabase.from("videos").select("id, storage_path").eq("id", videoId).eq("lesson_id", lessonId).maybeSingle();
+  const { data: video } = await supabase.from("videos").select("id, storage_path, owner_id").eq("id", videoId).eq("lesson_id", lessonId).maybeSingle();
   if (!video) return { error: "That video was already deleted." };
+  if (role !== "owner" && video.owner_id !== userId) return { error: "Only the lesson's owner or the person who made a video can delete it." };
 
   // A shared or approved row can be protected by the database. Never remove its file first.
   const { data: deleted, error } = await supabase.from("videos").delete()
     .eq("id", videoId).eq("lesson_id", lessonId).select("id").maybeSingle();
-  if (error || !deleted) return { error: "Couldn’t delete this video. End any active review and check approval first." };
+  if (error || !deleted) return { error: "Couldn’t delete this video. End any active review, and check approval or a pending approval request first." };
   const removed = await supabase.storage.from("videos").remove([video.storage_path as string]);
   if (removed.error) console.error("[deleteVideo] Private storage cleanup failed", videoId);
   await logDone(supabase, lessonId, "review", "Deleted a video");

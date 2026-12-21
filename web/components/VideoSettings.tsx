@@ -10,7 +10,7 @@ import { narratorSummary } from "@/lib/slide-voice";
 import { pickerVoices, voiceName } from "@/lib/voices";
 
 /** Voice and captions for the video. Saved as soon as they change. */
-export default function VideoSettings({ slidesHref, lessonId, voice: v0, captions: c0, busy, music: m0, speed: s0, ...editor }: EditProps & { slidesHref: string; music: boolean; speed: SpeedId; lessonId: string; voice: string; captions: boolean; busy: boolean }) {
+export default function VideoSettings({ slidesHref, lessonId, voice: v0, captions: c0, busy, music: m0, speed: s0, note, rendering, ...editor }: EditProps & { note?: string; rendering?: string | null; slidesHref: string; music: boolean; speed: SpeedId; lessonId: string; voice: string; captions: boolean; busy: boolean }) {
   const [voice, setVoice] = useState(v0);
   const [captions, setCaptions] = useState(c0);
   const [music, setMusic] = useState(m0);
@@ -66,7 +66,7 @@ export default function VideoSettings({ slidesHref, lessonId, voice: v0, caption
 
   return (
     <div className="grid gap-5">
-      <MakeVideoButton revision={editor.revision} lessonId={lessonId} busy={busy} saved={!saving && !editing} />
+      <MakeVideoButton revision={editor.revision} lessonId={lessonId} busy={busy} saved={!saving && !editing} note={note} rendering={rendering} />
       {ownVoice && (
         <p role="status" className="rounded-2xl bg-blue-soft px-4 py-3 text-sm">
           <strong>Your own voice.</strong> {ownVoice} <Link href={slidesHref} className="font-semibold text-blue hover:underline">Change recordings</Link>

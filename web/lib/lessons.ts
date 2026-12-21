@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { failed, loadLesson as accessLesson, type LessonAccess } from "@/lib/lesson-access";
 import type { Lesson } from "@/lib/data";
 import { toLesson, type LessonRow } from "@/lib/lesson-view";
 import { fetchActivity } from "@/lib/events";
@@ -30,11 +31,8 @@ export async function loadLessons(): Promise<Lesson[]> {
 
 export async function getLessonRow(id: string): Promise<LessonRow | null> {
   await connection();
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return null; // not a lesson id: avoids a pointless database error
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("lessons").select("*").eq("id", id).maybeSingle();
-  if (error) console.error(`[getLessonRow] ${error.code} ${error.message}`);
-  return (data as LessonRow | null) ?? null;
+  const found = await accessLesson(id, "view"); // anyone on the lesson (owner, editor, viewer)
+  return failed(found) ? null : found.row;
 }
 
 /** Comments and version history for the Slides step. */
@@ -45,10 +43,11 @@ export async function loadSlideExtras(lessonId: string) {
   return { comments, versions };
 }
 
-/** One lesson: the raw row (for editing steps) and the display shape (for cards and tabs). */
-export async function loadLesson(id: string): Promise<{ row: LessonRow; lesson: Lesson } | null> {
-  const row = await getLessonRow(id);
-  return row ? { row, lesson: toLesson(row, Date.now()) } : null;
+/** One lesson for its page: the raw row (for editing steps), the display shape, and the person's role on it. */
+export async function loadLessonPage(id: string): Promise<(LessonAccess & { lesson: Lesson }) | null> {
+  await connection();
+  const found = await accessLesson(id, "view");
+  return failed(found) ? null : { ...found, lesson: toLesson(found.row, Date.now()) };
 }
 
 export type LessonStatusView = {
