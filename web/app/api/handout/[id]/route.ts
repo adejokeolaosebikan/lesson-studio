@@ -1,8 +1,8 @@
 import { activeProfile } from "@/lib/config";
 import { guide } from "@/lib/guide";
 import { isUuid } from "@/lib/ids";
-import type { LessonRow } from "@/lib/lesson-view";
-import { createClient, getSession } from "@/lib/supabase/server";
+import { failed, loadLesson } from "@/lib/lesson-access";
+import { getSession } from "@/lib/supabase/server";
 import { videoFileName } from "@/lib/video-data";
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -10,10 +10,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (!activeProfile(profile)) return new Response(null, { status: 403 });
   const { id } = await params;
   if (!isUuid(id)) return new Response(null, { status: 404 });
-  const db = await createClient();
-  const { data } = await db.from("lessons").select("*").eq("id", id).eq("owner_id", profile.id).maybeSingle();
-  const row = data as LessonRow | null;
-  if (!row?.plan) return new Response(null, { status: 404 });
+  const access = await loadLesson(id, "view"); // anyone on the lesson may download its guide
+  if (failed(access)) return new Response(null, { status: 404 });
+  const { row, supabase: db } = access;
+  if (!row.plan) return new Response(null, { status: 404 });
   const text = guide(row.plan);
   const name = videoFileName(row.title).slice(0, -4);
   const headers = new Headers({ "Cache-Control": "private, no-store" });
@@ -25,7 +25,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   }
 
   const { data: video } = await db.from("videos").select("storage_path,plan_rev,captions")
-    .eq("owner_id", profile.id).eq("id", videoId).eq("lesson_id", id).maybeSingle();
+    .eq("id", videoId).eq("lesson_id", id).maybeSingle();
   if (!video || row.final_video_id !== videoId || !row.plan_rev || video.plan_rev !== row.plan_rev) {
     return new Response("Approve a render of the current script first.", { status: 409 });
   }

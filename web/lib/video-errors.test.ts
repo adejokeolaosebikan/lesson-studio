@@ -17,6 +17,7 @@ describe("videoRequestMessage", () => {
     expect(msg({ message: "already_running" })).toContain("already being made");
     expect(msg({ message: "not_ready" })).toContain("isn't on the Video step");
     expect(msg({ message: "not_found" })).toContain("wasn't found");
+    expect(msg({ message: "not_allowed" })).toContain("not make videos");
     expect(msg({ message: "suspended" })).toContain("paused");
     expect(msg({ message: "not_signed_in" })).toContain("Sign in");
   });

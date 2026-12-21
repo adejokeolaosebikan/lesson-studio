@@ -14,6 +14,13 @@ vi.mock("@/lib/supabase/server", () => ({
   getSession: async () => ({ profile: { id: "author", approved: true, suspended: false } }),
 }));
 
+// The lesson lookup (who may open it) has its own tests; here it hands back the lesson the test set up.
+const access = vi.hoisted(() => ({ value: null as unknown, need: "" }));
+vi.mock("@/lib/lesson-access", () => ({
+  failed: (r: { error?: string }) => "error" in r,
+  loadLesson: async (_id: string, need: string) => { access.need = need; return access.value; },
+}));
+
 afterEach(() => vi.clearAllMocks());
 
 function setup(revision: number | null) {
@@ -24,6 +31,7 @@ function setup(revision: number | null) {
   };
   const db = query as unknown as Awaited<ReturnType<typeof createClient>>;
   vi.mocked(createClient).mockResolvedValue(db);
+  access.value = revision === null ? { error: "That lesson wasn't found." } : { row: { id: "lesson", plan_rev: revision }, role: "editor", supabase: db, userId: "author" };
   return { db, query };
 }
 
@@ -61,6 +69,7 @@ describe("hosted authoring", () => {
     vi.mocked(startVideoJob).mockResolvedValueOnce({ started: true });
     expect(await makeVideo(null, form)).toBeNull();
     expect(query.rpc).toHaveBeenCalledWith("request_video", { p_lesson: "lesson" });
+    expect(access.need).toBe("edit"); // an editor may make a video; the database applies THEIR daily limit
     expect(startVideoJob).toHaveBeenCalledOnce();
   });
 });

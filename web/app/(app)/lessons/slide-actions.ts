@@ -17,6 +17,7 @@ import { isTemplateId } from "@/lib/templates";
 import { fetchComments, fetchVersions, saveVersion } from "@/lib/slides-data";
 import type { CommentRow, SlidesResult } from "@/lib/slides-types";
 import { createClient } from "@/lib/supabase/server";
+import { failed, loadLesson } from "@/lib/lesson-access";
 import { DEFAULTS, MAX_SLIDES, slideCount, targetWords } from "@/lib/timing";
 import type { FormState } from "@/app/(app)/lessons/actions";
 
@@ -25,12 +26,11 @@ const MAX_INSTRUCTION = 1000;
 
 type Db = Awaited<ReturnType<typeof createClient>>;
 
-/** The lesson, only if it exists, belongs to the user, and is on the Slides step with a written plan. */
+/** The lesson, only if the person may edit it (owner or editor) and it is on the Slides step with a written plan. */
 async function slidesLesson(id: string): Promise<{ row: LessonRow & { plan: Plan }; supabase: Db } | { error: string }> {
-  const supabase = await createClient();
-  const { data } = await supabase.from("lessons").select("*").eq("id", id).maybeSingle();
-  if (!data) return { error: "That lesson wasn't found." };
-  const row = data as LessonRow;
+  const found = await loadLesson(id, "edit");
+  if (failed(found)) return found;
+  const { row, supabase } = found;
   if (!row.plan) return { error: "Write the outline and approve it first." };
   const blocked = await whyNotEditable(supabase, row, "slides");
   if (blocked) return { error: blocked };
@@ -204,9 +204,9 @@ export async function approveSlides(_prev: FormState, fd: FormData): Promise<For
  * Only the person's own templates are allowed: the lookup runs as them, so another person's template id finds nothing.
  */
 export async function setLessonTemplate(lessonId: string, templateId: string | null): Promise<{ error?: string }> {
-  const supabase = await createClient();
-  const { data: lesson } = await supabase.from("lessons").select("id, settings, stage").eq("id", String(lessonId)).maybeSingle();
-  if (!lesson) return { error: "That lesson wasn't found." };
+  const access = await loadLesson(String(lessonId), "edit");
+  if (failed(access)) return { error: access.error };
+  const { supabase, row: lesson } = access;
   const blocked = await whyNotEditable(supabase, { id: lesson.id, stage: lesson.stage as StepKey }, "slides");
   if (blocked) return { error: blocked };
 

@@ -40,13 +40,15 @@ export type LessonVideo = {
   created_at: string;
   /** The version of the script and slides this video was made from (migration 0007); null for older videos. */
   plan_rev: number | null;
+  /** Who made it (their daily limit paid for it). Null for older rows that don't say. */
+  made_by: string | null;
 };
 
 /** A safe file name from a lesson title: letters, numbers and dashes only. */
 export const videoFileName = (title: string) =>
   (title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "lesson") + ".mp4";
 
-type VideoRow = { id: string; storage_path: string; seconds: number | null; voice: string | null; captions: boolean | null; created_at: string; plan_rev?: number | null };
+type VideoRow = { id: string; storage_path: string; seconds: number | null; voice: string | null; captions: boolean | null; created_at: string; plan_rev?: number | null; owner_id?: string | null };
 
 /** Turns one stored video into a watchable one, with private links that expire after an hour. Null when the links can't be made. */
 async function signVideo(supabase: SupabaseClient, v: VideoRow, title: string): Promise<LessonVideo | null> {
@@ -59,14 +61,14 @@ async function signVideo(supabase: SupabaseClient, v: VideoRow, title: string): 
     console.error(`[signVideo] couldn't sign links: ${watch.error?.message ?? save.error?.message}`);
     return null;
   }
-  return { id: v.id, url: watch.data.signedUrl, downloadUrl: save.data.signedUrl, seconds: v.seconds, voice: v.voice, captions: v.captions, created_at: v.created_at, plan_rev: v.plan_rev ?? null };
+  return { id: v.id, url: watch.data.signedUrl, downloadUrl: save.data.signedUrl, seconds: v.seconds, voice: v.voice, captions: v.captions, created_at: v.created_at, plan_rev: v.plan_rev ?? null, made_by: v.owner_id ?? null };
 }
 
 /** Every finished video for a lesson, newest first (up to `limit`). Making a video again keeps the earlier ones. */
 export async function fetchVideos(supabase: SupabaseClient, lessonId: string, title: string, limit = 10): Promise<LessonVideo[]> {
   const ask = (columns: string) => supabase.from("videos").select(columns).eq("lesson_id", lessonId).order("created_at", { ascending: false }).limit(limit);
-  let { data, error } = await ask("id, storage_path, seconds, voice, captions, created_at, plan_rev");
-  if (error?.code === "42703") ({ data, error } = await ask("id, storage_path, seconds, voice, captions, created_at")); // migration 0007 not run yet
+  let { data, error } = await ask("id, storage_path, seconds, voice, captions, created_at, plan_rev, owner_id");
+  if (error?.code === "42703") ({ data, error } = await ask("id, storage_path, seconds, voice, captions, created_at, owner_id")); // migration 0007 not run yet
   if (error) {
     console.error(`[fetchVideos] ${error.code} ${error.message}`);
     return [];
