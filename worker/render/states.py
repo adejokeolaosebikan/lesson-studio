@@ -9,7 +9,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 # Designs whose slides are built from cards, one per reveal. Must match DESIGNS in web/lib/designs.ts.
-CARD_DESIGNS = {"columns", "steps", "cards", "checklists", "numbered-list"}
+CARD_DESIGNS = {"columns", "steps", "cards", "checklists", "numbered-list", "flow", "compare", "command", "chat"}
+# The "scenes": slides that build up with motion (a line draws, a command types, a card slides in). Each card gets a few extra
+# in-between pictures, shown as quick hard cuts: (how many steps, seconds between steps). Keep in step with Slide.tsx.
+# One step per video frame (a hair under 1/30 s so a step never lands between two frames): the motion runs at the full 30 fps
+# instead of holding some steps for one frame and some for two, which looked like stutter.
+_F = 0.032
+SCENE_DESIGNS = {"flow": (8, _F), "compare": (8, _F), "command": (16, _F), "chat": (16, _F)}
 # Designs that also have a tip bar, revealed last.
 NOTE_DESIGNS = {"checklists"}
 
@@ -33,10 +39,11 @@ class State:
     """One picture: a slide with `reveal` cards showing (None = everything) and the tip bar shown or not."""
 
     content: dict
-    reveal: int | None
+    reveal: float | None  # a fraction means the card is only part of the way in (motion between two whole numbers)
     show_note: bool
     page: int
     theme: dict | None = None  # the lesson's slide template (colours, fonts, logo); None = the built-in look
+    layers: int = 0  # >0: also photograph this many cards as transparent layers (see layers.py)
 
     def request(self) -> dict:
         """What the web page's window.__renderSlide expects."""
@@ -55,9 +62,28 @@ class Entry:
     section: int
     states: list[int] = field(default_factory=list)
     reveals: list[dict] = field(default_factory=list)
+    layered: int = 0  # >0: a scene slide drawn from layers (this many cards) instead of in-between pictures
 
 
-def build_states(sections: list[dict], title: str) -> tuple[list[State], list[Entry], int]:
+def _scene_states(sec: dict, cards: list[dict], i: int, states: list["State"], entry: "Entry") -> None:
+    """A scene slide: first empty, then each card arrives over several quick pictures (the first is timed to the voice).
+
+    Card k is `reveal = k + progress`: the page draws it part of the way in. Every one of these pictures is a hard cut
+    (the video maker doesn't crossfade them) because they follow each other too fast for a fade."""
+    steps, gap = SCENE_DESIGNS[sec.get("design")]
+    states.append(State(content=sec, reveal=0, show_note=False, page=i + 1))
+    entry.states.append(len(states) - 1)
+    entry.reveals.append({"start": True})
+    for k, card in enumerate(cards):
+        for s in range(1, steps + 1):
+            states.append(State(content=sec, reveal=round(k + s / steps, 4), show_note=False, page=i + 1))
+            entry.states.append(len(states) - 1)
+            entry.reveals.append(
+                {"card": k, "words": key_words(card), "cut": True, "focus": True, **({"first": True} if k == 0 else {})} if s == 1 else {"after": gap, "cut": True}
+            )
+
+
+def build_states(sections: list[dict], title: str, layered: set[int] | None = None) -> tuple[list[State], list[Entry], int]:
     """Returns every picture, one Entry per slide, and the index of the closing card's picture."""
     states: list[State] = []
     entries: list[Entry] = []
@@ -70,6 +96,18 @@ def build_states(sections: list[dict], title: str) -> tuple[list[State], list[En
         if i > 0 and design in CARD_DESIGNS and cards:
             note = (sec.get("note") or "").strip()
             has_note = design in NOTE_DESIGNS and bool(note)
+            if design in SCENE_DESIGNS and i in (layered or ()):
+                # one picture of the empty slide; the cards are photographed as layers and placed by the video maker
+                states.append(State(content=sec, reveal=0, show_note=False, page=i + 1, layers=len(cards)))
+                entry.states.append(len(states) - 1)
+                entry.reveals.append({"start": True})
+                entry.layered = len(cards)
+                entries.append(entry)
+                continue
+            if design in SCENE_DESIGNS:
+                _scene_states(sec, cards, i, states, entry)
+                entries.append(entry)
+                continue
             steps = list(range(0, len(cards) + 1)) + ([len(cards) + 1] if has_note else [])
             for k in steps:
                 is_note_state = has_note and k == len(cards) + 1

@@ -108,7 +108,7 @@ function CardsEditor({
               onChange={(e) => set(j, { items: e.target.value.split("\n").map((x) => x.trim()).filter(Boolean) })}
             />
           )}
-          {r.tag && <input className={input} aria-label={`${noun} ${j + 1} tag`} placeholder="Tag (optional, e.g. 0:30)" value={c.tag ?? ""} disabled={disabled} onChange={(e) => set(j, { tag: e.target.value })} />}
+          {r.tag && <input className={input} aria-label={`${noun} ${j + 1} tag`} placeholder={spec.kind === "compare" ? "Column: without or with" : "Tag (optional, e.g. 0:30)"} value={c.tag ?? ""} disabled={disabled} onChange={(e) => set(j, { tag: e.target.value })} />}
         </div>
       ))}
       {cards.length < spec.units && (

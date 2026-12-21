@@ -9,10 +9,11 @@ from collections.abc import Callable
 
 from .config import DEFAULT_VOICE, LEAD, OUTRO, PAUSE, PRE, SPEED_RATES, voice_chain
 from .shots import take_shots
+from .layers import Layer
 from .states import build_states
 from .timeline import build_timeline, srt
 from .video import draw_video, mix_audio
-from . import own_voice
+from . import beats as beat_voice, own_voice
 from .voice import duration, speak_all
 
 Progress = Callable[[str, float, str], None]
@@ -68,8 +69,11 @@ def narration_tempo(durations: list[float], target: float | None, speed: str) ->
     return min(1.08, speech / (target - fixed))
 
 
-def narrate(sections, voice, rate, paths, own, on_slide):
-    """Keep the existing whole-video fallback within each chosen speaker's slides."""
+def narrate(sections, voice, rate, paths, own, on_slide, beat_out=None):
+    """Keep the existing whole-video fallback within each chosen speaker's slides.
+
+    A scene slide with usable beats is recorded one beat at a time and joined into its usual single file, so a card can start
+    exactly when its sentence does. `beat_out` (if given) receives {slide index: {card number: seconds into the slide's voice}}."""
     speakers = ["Your own voice"] * len(sections)
     timings = [own.get(i, []) for i in range(len(sections))]
     groups = {}
@@ -78,13 +82,39 @@ def narrate(sections, voice, rate, paths, own, on_slide):
             groups.setdefault(slide.get("speaker") or voice, []).append(i)
     completed = len(own)
     for speaker, indices in groups.items():
-        used, words = speak_all(
-            [sections[i]["narration"] for i in indices], voice_chain(speaker), rate,
-            [paths[i] for i in indices],
-            on_slide=lambda n, total: on_slide(indices[n], completed + n),
-        )
-        for i, marks in zip(indices, words, strict=True):
-            speakers[i], timings[i] = used, marks
+        # One recording per slide, or one per beat; either way the whole group goes through speak_all together, so the
+        # "never mix voices" fallback still covers the beat clips.
+        pieces: list[tuple[int, str, str]] = []  # (slide, text, path)
+        split: dict[int, list[dict]] = {}
+        for i in indices:
+            b = beat_voice.usable(sections[i], i) if beat_out is not None else None
+            if b:
+                split[i] = b
+                base = paths[i][:-4] if paths[i].endswith(".mp3") else paths[i]
+                pieces += [(i, x["say"], f"{base}_b{k + 1}.mp3") for k, x in enumerate(b)]
+            else:
+                pieces.append((i, sections[i]["narration"], paths[i]))
+        seen: list[int] = []
+
+        def progress(n, total, pieces=pieces, seen=seen, completed=completed):
+            if not seen or seen[-1] != pieces[n][0]:
+                seen.append(pieces[n][0])
+                on_slide(pieces[n][0], completed + len(seen) - 1)
+
+        used, words = speak_all([p[1] for p in pieces], voice_chain(speaker), rate, [p[2] for p in pieces], on_slide=progress)
+        at = 0
+        for i in indices:
+            if i not in split:
+                speakers[i], timings[i] = used, words[at]
+                at += 1
+                continue
+            n = len(split[i])
+            clips = [p[2] for p in pieces[at:at + n]]
+            starts = beat_voice.starts_of([duration(c) for c in clips])
+            beat_voice.join(clips, paths[i])
+            speakers[i], timings[i] = used, beat_voice.merge_words(words[at:at + n], starts)
+            beat_out[i] = beat_voice.card_times(split[i], starts)
+            at += n
         completed += len(indices)
     return speakers, timings
 
@@ -116,7 +146,11 @@ def make_video(
             on_progress(stage, overall(stage, fraction), message)
 
     sections = plan["sections"]
-    states, entries, outro_state = build_states(sections, plan.get("title", ""))
+    # Recordings people made themselves are decided first: a slide with its own voice has no beats to time cards by.
+    mp3s = [os.path.join(out_dir, f"voice{i}.mp3") for i in range(1, len(sections) + 1)]
+    own = own_voice.prepare(sections, fetch_voice, mp3s) if fetch_voice else {}
+    layered = {i for i, s in enumerate(sections) if i not in own and beat_voice.usable(s, i)}
+    states, entries, outro_state = build_states(sections, plan.get("title", ""), layered)
     if plan.get("theme"):  # draw every picture, the closing card included, in the lesson's template
         for state in states:
             state.theme = plan["theme"]
@@ -128,15 +162,17 @@ def make_video(
         marks[name] = time.time()
 
     # 1. photograph every slide picture
-    shots = take_shots(states, app_url, token, os.path.join(out_dir, "shots"), on_progress=report)
+    focus: dict[int, dict[int, tuple[float, float, float, float]]] = {}
+    layers: dict[int, list[Layer | None]] = {}
+    shots = take_shots(states, app_url, token, os.path.join(out_dir, "shots"), on_progress=report, focus_out=focus, layers_out=layers)
     mark("shots")
 
     # 2. record the voice, one file per slide
-    mp3s = [os.path.join(out_dir, f"voice{i}.mp3") for i in range(1, len(sections) + 1)]
-    own = own_voice.prepare(sections, fetch_voice, mp3s) if fetch_voice else {}
+    beat_times: dict[int, dict[int, float]] = {}
     speakers, timings = narrate(
         sections, voice, SPEED_RATES[speed], mp3s, own,
         lambda i, done: report("voice", done / len(sections), f"Recording slide {i + 1} of {len(sections)}"),
+        beat_out=beat_times,
     )
     used_voice = speakers[0] if len(set(speakers)) == 1 else "Multiple voices"
     music = settings.get("music", True)
@@ -149,7 +185,13 @@ def make_video(
     if tempo != 1:
         durations = [d / tempo for d in durations]
         timings = [[{**word, "t": word["t"] / tempo, "d": word["d"] / tempo} for word in slide] for slide in timings]
-    tl = build_timeline(entries, durations, timings)
+        beat_times = {i: {k: t / tempo for k, t in cards.items()} for i, cards in beat_times.items()}
+    tl = build_timeline(entries, durations, timings, [beat_times.get(e.section) for e in entries])
+    for i, slide in enumerate(tl.slides):  # where the camera may go on each scene slide
+        slide.focus_boxes = focus.get(entries[i].section, {})
+        slide.layers = layers.get(entries[i].section, [])
+        if entries[i].layered and not slide.layers:
+            raise RuntimeError(f"Slide {entries[i].section + 1} should be drawn from layers but none were photographed.")
 
     # 4. draw the frames (several parts of the video at once)
     video_only = os.path.join(out_dir, "video_only.mp4")

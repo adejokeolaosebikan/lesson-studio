@@ -1,83 +1,101 @@
 """Light background music, generated from scratch so there is nothing to license.
 
-Soft electric-piano arpeggios over a warm pad on a I-V-vi-IV chord progression, with a light shaker, in the style of
-"positive corporate" stock tracks. Fades in and out. Ported unchanged from the old pipeline's make_music.py; the only
-difference is that it is a function the renderer calls, not a script.
+An upbeat but gentle groove in G major (G, D, Em, C) at 100 BPM: a bright pad, a bouncy bass, a skipping marimba figure and
+a very quiet hi-hat. It is meant to sit far under a voice, so nothing in it is loud or busy. The earlier slow, soft version
+(long reverb, sparse notes) came across as sad, and the one before it (steady arpeggio plus shaker) as a ringtone.
+Fades in and out. Everything is numpy arithmetic, so it needs no sound files.
 """
 import wave
 
 import numpy as np
 
 SR = 44100
-BPM = 104
+BPM = 100
 BEAT = 60 / BPM
-# C major: C, G, Am, F (MIDI notes), one chord per bar
-CHORDS = [[48, 55, 60, 64], [43, 50, 55, 59], [45, 52, 57, 60], [41, 48, 53, 57]]
+# G, D, Em, C as MIDI notes (root, third, fifth, octave or colour tone), one chord per bar
+CHORDS = [[55, 59, 62, 67], [50, 57, 62, 66], [52, 59, 64, 67], [48, 55, 60, 64]]
+CUTOFF = 5000  # Hz: rounds off the harshest top end
+ROOM = 0.15    # how much of the sound is the small-room echo
 
 
 def hz(m):
     return 440 * 2 ** ((m - 69) / 12)
 
 
-def piano(f, dur):
-    t = np.arange(int(dur * SR)) / SR
-    tone = sum(a * np.sin(2 * np.pi * f * k * t) for k, a in ((1, 1), (2, 0.35), (3, 0.12), (4, 0.05)))
-    env = np.exp(-t * 3.5) * np.minimum(1, t / 0.005)
-    return tone * env
+def _t(dur):
+    return np.arange(int(dur * SR)) / SR
 
 
 def pad(freqs, dur):
-    t = np.arange(int(dur * SR)) / SR
-    tone = sum(np.sin(2 * np.pi * f * d * t) for f in freqs for d in (0.997, 1.003)) / (2 * len(freqs))
-    swell = np.minimum(1, t / 0.6) * np.minimum(1, (dur - t) / 0.6)
-    return tone * swell
+    t = _t(dur)
+    tone = np.zeros_like(t)
+    for f in freqs:
+        for d in (0.997, 1.003):  # two slightly detuned copies make it shimmer
+            tone += np.sin(2 * np.pi * f * d * t) + 0.5 * np.sin(2 * np.pi * f * 2 * d * t)
+    return tone / (2 * len(freqs)) * np.minimum(1, t / 0.25) * np.minimum(1, (dur - t) / 0.4)
 
 
-def shaker(dur, rng):
-    n = int(dur * SR)
-    noise = rng.standard_normal(n)
-    noise = noise - np.convolve(noise, np.ones(8) / 8, mode="same")  # keep the hiss, drop the rumble
-    t = np.arange(n) / SR
-    return noise * np.exp(-t * 60)
+def marimba(f, dur=0.9):
+    t = _t(dur)
+    return (np.sin(2 * np.pi * f * t) * np.exp(-t * 6) + 0.35 * np.sin(2 * np.pi * f * 4 * t) * np.exp(-t * 22)) * np.minimum(1, t / 0.002)
+
+
+def bass(f, dur=0.5):
+    t = _t(dur)
+    return (np.sin(2 * np.pi * f * t) + 0.2 * np.sin(2 * np.pi * f * 2 * t)) * np.exp(-t * 5) * np.minimum(1, t / 0.004)
+
+
+def hat(rng, dur=0.05):
+    t = _t(dur)
+    noise = rng.standard_normal(len(t))
+    noise = noise - np.convolve(noise, np.ones(6) / 6, mode="same")  # keep the hiss, drop the rumble
+    return noise * np.exp(-t * 75)
+
+
+def _lowpass(x, cutoff):
+    spec = np.fft.rfft(x, axis=0)
+    f = np.fft.rfftfreq(len(x), 1 / SR)
+    return np.fft.irfft(spec * (1 / (1 + (f / cutoff) ** 4))[:, None], n=len(x), axis=0)
+
+
+def _room(stereo, rng, wet=ROOM, seconds=0.9):
+    n = int(seconds * SR)
+    ir = np.stack([rng.standard_normal(n), rng.standard_normal(n)], 1) * np.exp(-_t(seconds) * 6)[:, None]
+    size = len(stereo) + n
+    fft = 1 << (size - 1).bit_length()
+    out = np.fft.irfft(np.fft.rfft(stereo, fft, axis=0) * np.fft.rfft(ir, fft, axis=0), fft, axis=0)[: len(stereo)]
+    out /= np.abs(out).max() + 1e-9
+    return stereo * (1 - wet) + out * np.abs(stereo).max() * wet
+
+
+def _add(buf, start, sig, gain, pan=0.5):
+    s = int(start * SR)
+    if s >= len(buf):
+        return
+    e = min(len(buf), s + len(sig))
+    buf[s:e, 0] += sig[: e - s] * gain * (1 - pan)
+    buf[s:e, 1] += sig[: e - s] * gain * pan
 
 
 def render(seconds):
-    rng = np.random.default_rng(42)
-    total = int(seconds * SR) + SR
-    left, right = np.zeros(total), np.zeros(total)
+    rng = np.random.default_rng(11)
+    buf = np.zeros((int((seconds + 3) * SR), 2))
     bar = 4 * BEAT
     t0, i = 0.0, 0
-    while t0 < seconds:
-        chord = CHORDS[i % len(CHORDS)]
-        start = int(t0 * SR)
-        p = pad([hz(m) for m in chord], bar) * 0.22
-        end = min(total, start + len(p))
-        left[start:end] += p[: end - start]
-        right[start:end] += p[: end - start]
-        # broken chord in eighth notes, an octave up, panned gently
-        pattern = [0, 2, 1, 3, 2, 1, 3, 2]
-        for k, idx in enumerate(pattern):
-            s = int((t0 + k * BEAT / 2) * SR)
-            if s >= total:
-                break
-            note = piano(hz(chord[idx] + 12), BEAT * 1.5) * 0.18
-            e = min(total, s + len(note))
-            pan = 0.35 + 0.3 * (k % 2)
-            left[s:e] += note[: e - s] * (1 - pan)
-            right[s:e] += note[: e - s] * pan
+    while t0 < seconds + 2:
+        ch = CHORDS[i % len(CHORDS)]
+        _add(buf, t0, pad([hz(m) for m in ch], bar + 0.3), 0.20)
+        for b in (0, 1.5, 2, 3.5):  # a bouncy bass: on the beat and just before the next
+            _add(buf, t0 + b * BEAT, bass(hz(ch[0] - 12)), 0.34)
+        for k, idx in zip((0, 0.75, 1.5, 2.5, 3, 3.5), (2, 3, 1, 3, 2, 1)):  # a catchy little skipping figure
+            _add(buf, t0 + k * BEAT, marimba(hz(ch[idx] + 12)), 0.30, 0.35 + (0.3 if k % 1 else 0.0))
         for k in range(8):
-            s = int((t0 + k * BEAT / 2) * SR)
-            if s >= total:
-                break
-            sh = shaker(0.08, rng) * (0.05 if k % 2 else 0.025)
-            e = min(total, s + len(sh))
-            left[s:e] += sh[: e - s]
-            right[s:e] += sh[: e - s]
+            _add(buf, t0 + (k + 0.5) * BEAT / 2, hat(rng), 0.022 if k % 2 else 0.012, 0.6)
         t0 += bar
         i += 1
     n = int(seconds * SR)
-    mix = np.stack([left[:n], right[:n]], axis=1)
-    fade_in, fade_out = int(1.5 * SR), int(3 * SR)
+    mix = _room(_lowpass(buf, CUTOFF), rng)[:n]
+    fade_in, fade_out = min(int(1.0 * SR), n // 2), min(int(2.5 * SR), n // 2)
     mix[:fade_in] *= np.linspace(0, 1, fade_in)[:, None]
     mix[-fade_out:] *= np.linspace(1, 0, fade_out)[:, None]
     return mix / (np.abs(mix).max() + 1e-9) * 0.8
