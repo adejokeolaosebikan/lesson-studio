@@ -1,11 +1,12 @@
-"""The default narration voice (Heart, from Kokoro: it won the team's blind listening test) and the backups after it."""
+"""The default narration voice and the backups after it."""
 from render.config import DEFAULT_VOICE, VOICE_FALLBACKS, voice_chain
 
 STEADY = "en-US-EmmaMultilingualNeural"
 
 
-def test_default_voice_is_heart():
-    assert DEFAULT_VOICE == "kokoro:af_heart"
+def test_google_defaults_to_local_backup():
+    assert DEFAULT_VOICE == "google:en-US-Neural2-F"
+    assert voice_chain(DEFAULT_VOICE) == [DEFAULT_VOICE, "kokoro:af_heart"]
 
 
 def test_the_best_free_microsoft_voice_is_the_first_backup():

@@ -15,8 +15,8 @@ import { failed, loadLesson } from "@/lib/lesson-access";
 import { DEFAULTS, SPEEDS, type SpeedId } from "@/lib/timing";
 
 /** Saves the voice and captions choice on the Video step. Returns an error message, or null on success. */
-export async function saveVideoSettings(lessonId: string, voice: string, captions: boolean, music: boolean, speed: SpeedId): Promise<{ error?: string }> {
-  if (typeof music !== "boolean" || typeof captions !== "boolean" || !SPEEDS.some(s => s.id === speed)) return { error: "Check your settings." };
+export async function saveVideoSettings(lessonId: string, voice: string, captions: boolean, speed: SpeedId): Promise<{ error?: string }> {
+  if (typeof captions !== "boolean" || !SPEEDS.some(s => s.id === speed)) return { error: "Check your settings." };
   if (!isKnownVoice(voice)) return { error: "Pick one of the listed voices." };
 
   const access = await loadLesson(String(lessonId), "edit");
@@ -27,7 +27,7 @@ export async function saveVideoSettings(lessonId: string, voice: string, caption
 
   const { data: saved, error } = await supabase
     .from("lessons")
-    .update({ settings: { ...DEFAULTS, ...(row.settings ?? {}), voice, captions, music, speed } })
+    .update({ settings: { ...DEFAULTS, ...(row.settings ?? {}), voice, captions, music: false, speed } })
     .eq("id", row.id).eq("updated_at", row.updated_at).select("id").maybeSingle();
   if (!error && !saved) return { error: "Your settings changed. Refresh and try again." };
   if (error) {

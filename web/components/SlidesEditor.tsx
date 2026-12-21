@@ -75,6 +75,7 @@ export default function SlidesEditor({
   const tab = useTabShare((m) => setImageNote(m));
   const { canShare, sharing } = tab;
   // After a screenshot lands on a slide that asked for one, the AI finds the thing to point at; this remembers what it chose so it can be undone.
+  const [taking, setTaking] = useState(false);
   const [locating, setLocating] = useState(false);
   const [placement, setPlacement] = useState<{ index: number; imageId: string; arrowId: string; target: Box; aspect: number; zoomed: boolean; canZoom: boolean; point: string } | null>(null);
   const [selSize, setSelSize] = useState<{ w: number; h: number } | null>(null);
@@ -127,7 +128,7 @@ export default function SlidesEditor({
     if (res.versions) setVersions(res.versions);
   };
 
-  const select = (i: number) => { setSel(i); setReveal(99); setSelectedText(""); setMessage(null); setSelectedEl(null); };
+  const select = (i: number) => { if (taking) return; setSel(i); setReveal(99); setSelectedText(""); setMessage(null); setSelectedEl(null); };
   const lockedHint = anyOpen ? "Accept or dismiss the suggestions first" : undefined;
 
   const move = (to: number) => {
@@ -220,7 +221,7 @@ export default function SlidesEditor({
       setSelectedEl(extraKey(arrow ?? extra));
       if (arrow && s.shot) void suggestPlacement(index, src, extra.id, arrow.id, s.shot, width / height);
     }, setImageNote);
-  const busy = processing || uploading || locating;
+  const busy = processing || uploading || locating || taking;
   const toggleZoom = () => {
     if (!placement) return;
     const zoomed = !placement.zoomed;
@@ -328,7 +329,7 @@ export default function SlidesEditor({
             >
               <Thumb section={sec} page={i + 1} theme={theme} />
               <span className="mt-1 flex items-center justify-between text-xs font-semibold text-muted">
-                <span>{i + 1}</span>
+                <span>{i + 1}{sec.recording && " · Recorded"}</span>
                 {comments.some((c) => c.slide_index === i && c.status === "open" && c.patch) && <span className="rounded-full bg-blue px-2 py-0.5 text-[10px] text-white">suggestion</span>}
               </span>
             </button>
@@ -340,6 +341,7 @@ export default function SlidesEditor({
         <div className="grid min-w-0 content-start gap-5">
           <div className="flex flex-wrap items-center gap-2">
             <strong className="text-sm">Slide {index + 1} of {sections.length}</strong>
+            {sections.some(s => s.recording) && <span className={small}>{sections.filter(s => s.recording).length} recorded</span>}
             <span className="rounded-md bg-blue-soft px-2 py-0.5 text-xs tabular-nums text-muted">{tc(codes[index].start)}–{tc(codes[index].end)}</span>
             <span className="flex-1" />
             {!s.shot && index > 0 && (
@@ -544,7 +546,7 @@ export default function SlidesEditor({
                   <span>Voiceover <span className={small}>{words(s.narration)} words</span></span>
                   <textarea id={fieldId(index, "narration")} rows={9} className={input} value={s.narration} disabled={busy} onChange={(e) => patch({ narration: e.target.value })} />
                 </label>
-                <VoiceRecorder key={ids[index]} lessonId={lessonId} recording={s.recording} disabled={busy} onChange={(recording) => patch({ recording })} />
+                <VoiceRecorder key={ids[index]} lessonId={lessonId} recording={s.recording} onBusy={setTaking} disabled={busy} onChange={(recording) => patch({ recording })} />
               </div>
             </div>
           </section>

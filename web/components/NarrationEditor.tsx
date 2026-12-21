@@ -4,7 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import { saveNarration } from "@/app/(app)/lessons/video-actions";
 import { useUnsavedWarning } from "./useAutosave";
 import { fmt, slideTimecodes, type SpeedId } from "@/lib/timing";
-import { VOICES, voiceName } from "@/lib/voices";
+import { pickerVoices, voiceName } from "@/lib/voices";
 import type { Recording } from "@/lib/slide-voice";
 import type { NarrationEdit } from "@/lib/narration-edit";
 import type { LessonVideo } from "@/lib/video-data";
@@ -93,7 +93,7 @@ export default function NarrationEditor({ lessonId, sections, previous, revision
             <select className="w-full rounded-xl border border-line p-2" value={slide.speaker ?? ""}
               onChange={e => patch({ speaker: e.target.value || undefined })}>
               <option value="">Default ({voiceName(voice)})</option>
-              {VOICES.map(v => <option key={v.id} value={v.id}>{v.name} · {v.note}</option>)}
+              {pickerVoices(slide.speaker ?? voice).map(v => <option key={v.id} value={v.id}>{v.name} · {v.note}</option>)}
             </select>
           </label>}
           {draft.some(s => s.speaker) && <button className="text-left font-semibold text-blue"

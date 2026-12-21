@@ -29,7 +29,7 @@ export async function workspace(lesson: string, video: string) {
       sections: row.plan.sections, settings: { ...DEFAULTS, ...settings, speed: settings.speed ?? DEFAULTS.speed },
       theme: template?.data?.theme };
   }
-  const original: Cut = { ...source, settings: { ...DEFAULTS, ...source.settings, music: source.settings.music ?? true } };
+  const original: Cut = { ...source, settings: { ...DEFAULTS, ...source.settings, music: false } };
   if (!original.sections?.length) return null;
   const folder = row.owner_id + "/" + row.id + "/";
   const validate = (value: Cut) => buildCut(original,value,

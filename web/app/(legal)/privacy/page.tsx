@@ -16,7 +16,7 @@ export default function PrivacyPage() {
       <h2>What we collect</h2>
       <ul>
         <li>Your <strong>email address and name</strong>, from the sign-up form or from Google if you choose “Continue with Google”. From Google we ask only for your basic profile and email, nothing else.</li>
-        <li>The <strong>lessons you create</strong>: your topics, outlines, scripts, slides, draft video edits, voice recordings, uploaded slide images and logos, and the videos made from them.</li>
+        <li>The <strong>lessons you create</strong>: your topics, outlines, scripts, slides, draft video edits, voice and webcam recordings, uploaded slide images and logos, and the videos made from them.</li>
         <li>Simple <strong>usage records</strong>, such as when a video was requested, so we can apply daily limits and fix problems.</li>
       </ul>
 
@@ -24,7 +24,7 @@ export default function PrivacyPage() {
       <ul>
         <li>Sign you in and show you your own lessons.</li>
         <li>Write and illustrate your lessons. The text of your lesson is sent to an AI provider (Anthropic, the maker of Claude) so it can draft the outline, script and slides.</li>
-        <li>Turn the script into a spoken voice-over. The video worker can speak text itself or send it to a speech service. Where available, personal voice synthesis uses a recording you uploaded and agreed to use. People with access to a shared lesson can access its media and exported edits.</li>
+        <li>Turn the script into a spoken voice-over. The video worker can speak text itself or send the script to Google Cloud Text-to-Speech or a previously selected speech service. Where available, personal voice synthesis uses a recording you uploaded and agreed to use. People with access to a shared lesson can access its media and exported edits.</li>
         <li>Keep the service running and safe.</li>
       </ul>
       <p>We do not sell your data and we do not use it for advertising.</p>

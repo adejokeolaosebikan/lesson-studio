@@ -24,7 +24,7 @@ def peaks(path: str, count=320):
 def process(src: Path, target: str, scene: dict, pace: float):
     pitch = 2 ** (scene.get("pitch", 0) / 12)
     filters = ["aresample=24000"]
-    if scene.get("denoise"):
+    if scene.get("denoise", (scene.get("recording") or {}).get("denoise")):
         filters.append("afftdn=nr=12:nf=-42:tn=1")
     if pitch != 1:
         filters += [f"asetrate={round(24000 * pitch)}", "aresample=24000"]

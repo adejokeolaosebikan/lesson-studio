@@ -80,8 +80,9 @@ def align(items: list[tuple[str, str]]) -> list[list[dict]]:
         return [own_voice.timings_for(path, text) for path, text in items]
     with tempfile.TemporaryDirectory() as folder:
         output = Path(folder) / "times.json"
+        # Exclude the script directory so render/requests.py cannot shadow the HTTP package.
         proc = subprocess.run(
-            [python, str(Path(__file__).with_name("align.py")), str(ROOT / "qwen-align"), str(output)],
+            [python, "-P", str(Path(__file__).with_name("align.py")), str(ROOT / "qwen-align"), str(output)],
             input=json.dumps(items), text=True, capture_output=True, timeout=240,
             env={**os.environ, "HF_HUB_OFFLINE": "1"},
         )
