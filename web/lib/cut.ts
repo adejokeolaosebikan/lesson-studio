@@ -2,7 +2,8 @@ import type { Section } from "./ai/prompts";
 import { normalizeRecording, type Recording } from "./slide-voice";
 import { DEFAULTS, SPEEDS, type LessonSettings } from "./timing";
 import { DEFAULT_THEME, type Theme } from "./theme";
-import { isKnownVoice as known } from "./voices";
+import { isKnownVoice as known, storedVoice } from "./voices";
+import { musicSettings } from "./music";
 import { normalizeExtras, type Extra } from "./extras";
 
 import { readTour } from "./walkthrough";
@@ -24,8 +25,14 @@ export type Scene = Section & {
 
 export type Cut = {
   title: string; objective: string; revision: number; sections: Scene[]; theme?: Theme;
-  settings: LessonSettings & { musicLevel?: number };
+  settings: LessonSettings;
 };
+
+/** Normalize saved edits at read time, leaving the source video and recordings untouched. */
+export function storedCut(cut: Cut): Cut {
+  return { ...cut, settings: { ...cut.settings, voice: storedVoice(cut.settings.voice) },
+    sections: cut.sections.map(s => ({ ...s, speaker: s.speaker ? storedVoice(s.speaker) : undefined, reference: undefined })) };
+}
 
 export function passage(text: string, chapter: Chapter, from: number, to: number) {
   const words = Array.from(text.matchAll(/\S+/g));
@@ -86,8 +93,8 @@ export function validScene(scene: Scene, owns: (recording: Recording) => boolean
       previous = t.end;
     }
   }
-  const take = scene.recording ?? scene.reference;
-  if (scene.recording && scene.reference) return false;
+  if (scene.reference !== undefined) return false;
+  const take = scene.recording;
   if (take !== undefined && (!normalizeRecording(take) || !owns(take))) return false;
   return between(scene.pace ?? 1, .75, 1.25) && between(scene.pitch ?? 0, -4, 4) &&
     between(scene.gain ?? 0, -24, 6) && typeof (scene.denoise ?? false) === "boolean" &&
@@ -99,7 +106,8 @@ export function validScene(scene: Scene, owns: (recording: Recording) => boolean
 export function buildCut(source: Cut, input: Cut, owns: (r: Recording) => boolean, ownsImage: (src: string) => boolean): Cut | null {
   const s = input?.settings;
   if (!s || !known(s.voice) || !SPEEDS.some(p => p.id === s.speed) ||
-    typeof s.music !== "boolean" || typeof s.captions !== "boolean" || s.musicLevel === null || !between(s.musicLevel ?? 2, 0, 20) ||
+    typeof s.music !== "boolean" || typeof s.captions !== "boolean" || s.musicLevel === null || !between(s.musicLevel ?? 2, 1, 20) ||
+    (s.musicTrack !== undefined && s.musicTrack !== "studio") ||
     !Array.isArray(input.sections) || input.sections.length !== source.sections.length) return null;
   const sections: Scene[] = [];
   for (const [i, scene] of input.sections.entries()) {
@@ -113,7 +121,7 @@ export function buildCut(source: Cut, input: Cut, owns: (r: Recording) => boolea
     sections.push({ ...source.sections[i], heading, extras, tour, narration: narration.trim(), speaker, pace, gain, pitch, denoise,
       treatment, travel, offset, focusX, focusY, placement, beatSound,
       push, shake, ease, cue, tones: scene.tones?.map(({ first, end, pitch, gain }) => ({ first, end, pitch, gain })),
-      recording: normalizeRecording(scene.recording), reference: normalizeRecording(scene.reference) });
+      recording: normalizeRecording(scene.recording), reference: undefined });
   }
   const { voice, speed, captions } = s;
   const theme = source.theme ?? DEFAULT_THEME;
@@ -123,5 +131,5 @@ export function buildCut(source: Cut, input: Cut, owns: (r: Recording) => boolea
     if (typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color)) return null;
     colors[key] = color;
   }
-  return { ...source, sections, theme: { ...theme, colors }, settings: { ...DEFAULTS, ...source.settings, voice, speed, captions, music: false } };
+  return { ...source, sections, theme: { ...theme, colors }, settings: { ...DEFAULTS, ...source.settings, voice, speed, captions, ...musicSettings(s) } };
 }

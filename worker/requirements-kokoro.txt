@@ -1,6 +1,0 @@
-# Kokoro Heart runs locally and backs up Google narration. Install on every render and audition worker.
-# PyTorch is installed from its CPU-only index (see the Dockerfile): the default build carries GPU code the cloud job never uses.
-kokoro==0.9.4
-misaki[en]==0.9.4
-torch==2.15.0
-soundfile>=0.12

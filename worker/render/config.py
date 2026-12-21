@@ -19,25 +19,33 @@ ZOOM = 0.035   # slow camera push-in over a slide
 INK = (17, 17, 17)
 CAPTION_HILITE = (255, 96, 96)
 
-# Speaking pace -> how edge-tts is asked to speak. Matches SPEEDS in web/lib/timing.ts.
+# Keep these in sync with web/lib/voices.ts and web/lib/timing.ts.
 SPEED_RATES = {"slower": "-10%", "normal": "+0%", "faster": "+10%"}
-DEFAULT_VOICE = "google:en-US-Neural2-F"
-HEART = "kokoro:af_heart"
-# If a voice fails anywhere in the video, the whole video is redone with the next one (a video never mixes voices).
-VOICE_FALLBACKS = ["en-US-EmmaMultilingualNeural", "en-US-JennyNeural", "en-US-GuyNeural"]
+DEFAULT_VOICE = "kokoro:af_heart"
+VOICES = ("af_heart", "am_michael", "af_bella", "am_fenrir", "af_sarah", "am_puck", "bf_emma", "bm_george")
 
 
-def voice_chain(voice: str) -> list[str]:
-    """Keep new lessons within the two advertised providers. Preserve older lessons' backups."""
-    if voice == DEFAULT_VOICE:
-        return [voice, HEART]
-    if voice == HEART:
-        return [voice]
-    chain = [voice]
-    for v in VOICE_FALLBACKS:
-        if v not in chain:
-            chain.append(v)
-    return chain
+def stored_voice(value: str) -> str:
+    """Migrate retired lesson settings on read, before any synthesis or cache lookup."""
+    return value if value.startswith("kokoro:") else DEFAULT_VOICE
+
+
+def local_voice(value: str) -> str:
+    if not value.startswith("kokoro:") or value.removeprefix("kokoro:") not in VOICES:
+        raise ValueError("Select a supported Kokoro voice.")
+    return value
+
+
+MUSIC_VOLUME = 0.02
+
+
+def music_volume(settings: dict) -> float:
+    # Jobs can predate both the flag and the track UI. Never opt in a legacy music=true lesson.
+    if (os.getenv("BACKGROUND_MUSIC") != "1" or settings.get("musicTrack") != "studio"
+            or settings.get("music") is not True):
+        return 0.0
+    level = settings.get("musicLevel", MUSIC_VOLUME * 100)
+    return level / 100 if type(level) in (int, float) and 1 <= level <= 20 else 0.0
 
 
 CRF = 21  # video quality: lower is sharper and bigger. 21 keeps small text crisp at a modest file size.

@@ -1,6 +1,7 @@
 import "server-only";
 import { createHmac } from "node:crypto";
-import { buildCut, voiceKey, type Cut, type Chapter } from "./cut";
+import { musicSettings } from "./music";
+import { buildCut, storedCut, voiceKey, type Cut, type Chapter } from "./cut";
 import { isUuid } from "./ids";
 import { failed, loadLesson } from "./lesson-access";
 import { DEFAULTS } from "./timing";
@@ -29,27 +30,18 @@ export async function workspace(lesson: string, video: string) {
       sections: row.plan.sections, settings: { ...DEFAULTS, ...settings, speed: settings.speed ?? DEFAULTS.speed },
       theme: template?.data?.theme };
   }
-  const original: Cut = { ...source, settings: { ...DEFAULTS, ...source.settings, music: false } };
-  if (!original.sections?.length) return null;
+  if (!source.sections?.length) return null;
+  const track = musicSettings({ ...source.settings, music: meta?.music ?? source.settings?.music });
+  const original = storedCut({ ...source, settings: { ...DEFAULTS, ...source.settings, ...track } });
   const folder = row.owner_id + "/" + row.id + "/";
   const validate = (value: Cut) => buildCut(original,value,
     r => voiceKey(r).startsWith(folder), src => src.startsWith("/api/slide-image/" + folder));
-  const saved = draft.data ? validate(draft.data.body) : null;
+  const body = draft.data?.body;
+  const saved = body?.settings && Array.isArray(body.sections) && body.sections.every(Boolean)
+    ? validate(storedCut(body)) : null;
   if (draft.data && !saved) return null;
   return { db, userId, folder, item: item.data, original, saved, validate,
     revision: draft.data?.revision ?? 0, chapters: (meta?.chapters ?? []) as Chapter[] };
-}
-
-type Workspace = NonNullable<Awaited<ReturnType<typeof workspace>>>;
-
-export async function allowedReferences({ db }: Workspace, scenes: Cut["sections"]) {
-  const keys = new Set(scenes.flatMap(s => s.reference ? [voiceKey(s.reference)] : []));
-  for (const key of keys) {
-    if (process.env.NEXT_PUBLIC_QWEN !== "1") return false;
-    const { data } = await db.rpc("owns_voice_upload", { p_path: key });
-    if (data !== true) return false;
-  }
-  return true;
 }
 
 export function signedRequest(purpose: "video-edit" | "audition", value: object) {

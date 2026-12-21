@@ -27,6 +27,16 @@ def verify(path: Path, digest: str) -> None:
             raise RuntimeError(f"Invalid model checksum for {path}. Remove the file and rerun python -m render.model.")
 
 
+def installed() -> Path:
+    """Runtime check only. Model provisioning belongs to installation, never a render."""
+    root = directory()
+    for name, digest in DIGESTS.items():
+        if not (root / name).is_file():
+            raise RuntimeError("Kokoro is missing. Run python -m render.model on the worker.")
+        verify(root / name, digest)
+    return root
+
+
 def prepare() -> Path:
     root = directory()
     root.mkdir(parents=True, exist_ok=True)

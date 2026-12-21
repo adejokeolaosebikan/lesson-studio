@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
-import { buildCut, editPassage, passage, validScene, type Cut, type Scene } from "./cut";
+import { expect, it, vi } from "vitest";
+import { buildCut, storedCut, editPassage, passage, validScene, type Cut, type Scene } from "./cut";
 import { DEFAULTS } from "./timing";
 
 const first = { heading: "Start", points: [], design: "cover" as const, narration: "Hello, world!" };
@@ -35,4 +35,37 @@ it("moves existing tone edits with later words and rejects overlaps and null fil
   expect(validScene({ ...first, ...edit }, own)).toBe(true);
   expect(validScene({ ...first, tones: [tone, tone] }, own)).toBe(false);
   expect(validScene(JSON.parse('{"narration":"Hello","pitch":null}'), own)).toBe(false);
+});
+
+it("keeps narration and the author's recording intact when adding and removing a track", () => {
+  vi.stubEnv("NEXT_PUBLIC_BACKGROUND_MUSIC", "1");
+  try {
+    const input: Cut = { ...source, settings: { ...source.settings, musicTrack: "studio", musicLevel: 7 },
+      sections: [{ ...first, recording: take, gain: -3 }, source.sections[1]] };
+    const mixed = buildCut(source, input, own, own)!;
+    expect(mixed.settings).toMatchObject({ music: true, musicTrack: "studio", musicLevel: 7 });
+    const removed = buildCut(mixed, { ...mixed, settings: { ...mixed.settings, music: false } }, own, own)!;
+    expect(removed.sections).toEqual(mixed.sections);
+    expect(removed.settings.voice).toBe(mixed.settings.voice);
+    expect(removed.settings.music).toBe(false);
+    expect(removed.settings.musicTrack).toBeUndefined();
+    expect(removed.settings.musicLevel).toBeUndefined();
+    expect(buildCut(source, source, own, own)?.settings.music).toBe(false);
+    expect(buildCut(source, { ...mixed, settings: { ...mixed.settings, musicLevel: 21 } }, own, own)).toBeNull();
+    vi.stubEnv("NEXT_PUBLIC_BACKGROUND_MUSIC", "0");
+    expect(buildCut(mixed, mixed, own, own)?.settings.music).toBe(false);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it("upgrades stored voices and drops obsolete synthesis references without reviving them on save", () => {
+  const legacy = { ...source, settings: { ...source.settings, voice: "retired" },
+    sections: [{ ...first, reference: take, speaker: "retired" }, source.sections[1]] };
+  expect(buildCut(source, legacy, own, own)).toBeNull();
+  const saved = storedCut(legacy);
+  expect(saved.settings.voice).toBe(DEFAULTS.voice);
+  expect(saved.sections[0].speaker).toBe(DEFAULTS.voice);
+  expect(saved.sections[0].reference).toBeUndefined();
+  expect(buildCut(source, saved, own, own)).toBeTruthy();
 });

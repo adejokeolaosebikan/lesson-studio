@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { suggestLine } from "@/app/editor/actions";
 import { editPassage, type Cut, type Scene } from "@/lib/cut";
-import { pickerVoices, voiceName } from "@/lib/voices";
+import { VOICES, voiceName } from "@/lib/voices";
 import VoiceRecorder from "../VoiceRecorder";
 
 export function Slider({ label, value, min, max, step, suffix, change }: {
@@ -86,7 +86,6 @@ export default function VoicePanel(props: Props) {
   const spoken = selection ? line : text;
   const change = selection ? setLine : replace;
   const own = scene.recording;
-  const [consent, setConsent] = useState(false);
   return <div className="stack">
     <fieldset disabled={taking} className="stack">
       <label>{selection ? "Selected passage" : "Narration"}
@@ -109,13 +108,12 @@ export default function VoicePanel(props: Props) {
           Words {t.first+1}–{t.end} · {t.pitch} st · {t.gain} dB · Remove
         </button>)}
       </div>}
-      {!own && !scene.reference && <label>Scene voice
+      {!own && <label>Scene voice
         <select value={scene.speaker ?? ""} onChange={e => patch({ speaker: e.target.value || undefined })}>
           <option value="">Default · {voiceName(settings.voice)}</option>
-          {pickerVoices(scene.speaker ?? settings.voice).map(v => <option key={v.id} value={v.id}>{v.name} · {v.note}</option>)}
+          {VOICES.map(v => <option key={v.id} value={v.id}>{v.name} · {v.note}</option>)}
         </select>
       </label>}
-      {scene.reference && <button onClick={() => patch({ reference: undefined })}>Personal Qwen voice · Remove</button>}
       {props.audition && <Audition {...props} key={JSON.stringify([scene, settings.voice, settings.speed])}/>}
       <Slider label="Pace" value={Math.round((scene.pace ?? 1) * 100)} min={75} max={125} step={1} suffix="%" change={v => patch({ pace: v / 100 })}/>
       <Slider label="Pitch" value={scene.pitch ?? 0} min={-4} max={4} step={.5} suffix=" st" change={pitch => patch({ pitch })}/>
@@ -125,13 +123,8 @@ export default function VoicePanel(props: Props) {
     </fieldset>
     {!selection && <>
       <VoiceRecorder lessonId={lesson} recording={own} disabled={false} onChange={recording => {
-        patch({ recording, reference: undefined, denoise: recording?.denoise }); setConsent(false);
+        patch({ recording, denoise: recording?.denoise });
       }} onBusy={v => { if (v) props.pause(); setTaking(v); lock(v); }}/>
-      {process.env.NEXT_PUBLIC_QWEN === "1" && own && !taking && <details><summary>Use my voice with Qwen</summary>
-        <p>Use a clean 3–90 second take as a voice reference on the video worker. Requires Qwen Base. Studio will synthesize this scene from the text.</p>
-        <label><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)}/> This is my voice and I agree to synthesize it.</label>
-        <button disabled={!consent} onClick={() => patch({ reference: own, recording: undefined })}>Use as reference</button>
-      </details>}
     </>}
   </div>;
 }

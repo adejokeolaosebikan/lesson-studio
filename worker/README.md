@@ -23,9 +23,9 @@ python -m venv C:\Users\adejo\.lesson-studio\venv
 C:\Users\adejo\.lesson-studio\venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Use an installed Chrome or run `playwright install chromium`. For Google Neural2, enable Cloud Text-to-Speech and billing for the worker project and supply Application Default Credentials to the render and audition workers. In Cloud Run use the attached service identity. For local development run `gcloud auth application-default login`. See [provider setup and timing](../docs/research/slide-narration-providers.md).
+Use an installed Chrome or run `playwright install chromium`. From this folder, run `python -m render.model` once in the worker environment. It installs the checksummed Kokoro graph and voice bundle. Set `KOKORO_MODEL_DIR` consistently if the installer and runtime have different home directories. The [container](Dockerfile) performs this step during its build.
 
-Install [Kokoro](requirements-kokoro.txt) and its language model as in the [container](Dockerfile) for local synthesis and fallback. When Google fails, the worker retries the entire Google speaker group with Heart. With neither engine available the render fails. Older Microsoft selections still use `edge-tts`.
+Kokoro generates speech on the video worker. Heart is the default, with seven other English voices in the same bundle. Speech generation needs no API key or runtime download. A failed take stops the job. Correct the model installation or input and retry. [Word timing and music](../docs/research/slide-narration-providers.md) describes verification and opt-in controls.
 
 ## Make a test video
 
@@ -66,7 +66,5 @@ predict the video's length.
 
 ## Known limits
 
-- **edge-tts is an unofficial service.** Good for private testing, not for a public launch. Swapping in Azure Speech means
-  changing `_speak` in `voice.py` only.
 - **Captions use a Windows system font** (Segoe UI). For hosting elsewhere, set `CAPTION_FONT` to a bundled `.ttf` file.
 - **Development-mode first photo is slow** (Next.js compiles the page the first time). A production build is much faster.

@@ -1,3 +1,5 @@
+import { musicSettings } from "@/lib/music";
+import { storedVoice } from "@/lib/voices";
 import type { LessonVideo } from "@/lib/video-data";
 import Link from "next/link";
 import Slide from "@/components/slide/Slide";
@@ -34,9 +36,9 @@ export default function VideoStep({
       )}
 
       <VideoSettings slidesHref={slidesHref} lessonId={row.id} speed={settings.speed}
-        revision={row.plan_rev ?? 0} sections={sections.map(({ heading, narration, speaker, recording }) => ({ heading, narration, speaker, recording }))}
+        revision={row.plan_rev ?? 0} sections={sections.map(({ heading, narration, speaker, recording }) => ({ heading, narration, speaker: speaker ? storedVoice(speaker) : undefined, recording }))}
         previous={latest && latest.plan_rev === row.plan_rev ? { url: latest.url, chapters: latest.chapters } : undefined}
-        hasVideos={videoCount > 0} voice={settings.voice} captions={settings.captions} busy={busy} note={creditNote} rendering={renderingNote} />
+        hasVideos={videoCount > 0} voice={storedVoice(settings.voice)} music={musicSettings(settings).music} captions={settings.captions} busy={busy} note={creditNote} rendering={renderingNote} />
 
       <section className="grid gap-3" aria-label="Your slides">
         <div className="flex flex-wrap items-center justify-between gap-2">

@@ -227,23 +227,11 @@
 .voice-recorder :is(audio,video) { display: block; width: 100%; min-width: 0; }
 .voice-recorder .record-option { display: flex; min-height: 2.75rem; align-items: center; gap: .5rem; font-size: .8125rem; }
 
-.voice-options, .video-slide-grid {
+.video-slide-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
   gap: .625rem;
 }
-.video-slide-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr)); }
-.voice-option {
-  display: flex;
-  align-items: center;
-  gap: .375rem;
-  min-width: 0;
-  padding-inline-end: .5rem;
-  border: 1px solid var(--line);
-  border-radius: .5rem;
-}
-.voice-option[data-selected=true] { border-color: var(--blue); background: var(--blue-soft); }
-.voice-option .media-button { min-width: 2.75rem; }
 .render-action { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; justify-content: space-between; }
 .media-error { color: #ffb8af; padding: .625rem .75rem; border-radius: .5rem; background: #422823; font-size: .875rem; }
 .narration-slides {

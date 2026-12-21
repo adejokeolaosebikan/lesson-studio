@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from render.align import align_words
-from render import qwen, tracks
+from render import tracks
 
 
 def test_aligner_preserves_punctuation_and_resolves_tied_boundaries():
@@ -22,42 +22,25 @@ def test_aligner_preserves_punctuation_and_resolves_tied_boundaries():
         align_words(spans, "One.")
 
 
-def test_long_narration_preserves_words_and_bounds_generation():
-    script = ("Read each line. " * 28 + "look " * 85).strip()
-    parts = list(qwen.chunks(script))
-    assert " ".join(parts) == script
-    assert max(map(len, parts)) <= 300
-    with pytest.raises(ValueError):
-        list(qwen.chunks("x"*301))
-
-
-def test_qwen_reuses_clean_audio_and_applies_new_filters_once(monkeypatch, tmp_path):
+def test_retired_reference_cannot_override_kokoro(monkeypatch, tmp_path):
+    from render import pipeline
     calls = []
 
-    def speak(text, speaker, path, reference):
-        calls.append((text, speaker))
-        with wave.open(str(path), "wb") as stream:
+    def speak(text, speaker, rate, path):
+        calls.append(speaker)
+        with wave.open(path, "wb") as stream:
             stream.setparams((1, 2, 24000, 0, "NONE", "uncompressed"))
             stream.writeframes((10000 * np.sin(np.arange(48000) * .1)).astype("<i2").tobytes())
+        return [dict(w=text, t=.1, d=1.5)]
 
-    monkeypatch.setattr(qwen, "synthesize", speak)
-    monkeypatch.delenv("QWEN_ALIGN_PYTHON", raising=False)
-    path = str(tmp_path / "slide.wav")
-
-    def render(**fields):
-        scene = dict(narration="Check the sound.", **fields)
-        from render.pipeline import record_tracks
-        voices, timings, estimated, _, _ = record_tracks(
-            [scene], "qwen_ryan", "normal", [str(tmp_path / "slide.mp3")], {}, None, lambda *_: None)
-        assert estimated == {0} and len(timings[0]) == 3
-        assert max(tracks.peaks(path)) > 0
-        return voices[0], tracks.voice.duration(path)
-
-    assert render()[1] == pytest.approx(2, abs=.05)
-    assert render(pace=1.25, pitch=1, gain=-4, denoise=True)[1] == pytest.approx(1.6, abs=.1)
-    assert len(calls) == 1
-    assert render(speaker="qwen_aiden")[0] == "qwen_aiden"
-    assert len(calls) == 2
+    monkeypatch.setattr(pipeline, "speak", speak)
+    scene = dict(narration="Hello.", reference={"src": "unused"}, pace=1.25, pitch=1, gain=-4, denoise=True)
+    voices, words, estimated, paths, _ = pipeline.record_tracks(
+        [scene], "kokoro:af_heart", "normal", [str(tmp_path / "a.mp3")], {}, lambda *_: None)
+    assert calls == voices == ["kokoro:af_heart"]
+    assert not estimated and words[0][0]["d"] == pytest.approx(1.2, abs=.1)
+    assert tracks.voice.duration(paths[0]) == pytest.approx(1.6, abs=.1)
+    assert max(tracks.peaks(paths[0])) > 0
 
 
 def test_passage_pitch_and_gain_leave_neighbours_and_duration_unchanged(tmp_path):

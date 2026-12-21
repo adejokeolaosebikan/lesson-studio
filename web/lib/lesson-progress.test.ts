@@ -26,10 +26,10 @@ describe("lesson progress", () => {
   });
   it("separates selected voice and captions from the latest rendered version", () => {
     const details = lessonProgressDetails(row, toLesson(row, Date.parse(start)), "Found42", [{
-      id: "video", created_at: start, plan_rev: null, seconds: 90.8, voice: "en-US-GuyNeural", captions: false,
+      id: "video", created_at: start, plan_rev: null, seconds: 90.8, voice: "kokoro:am_puck", captions: false,
     }]);
     expect(details.video?.facts).toContainEqual(["Latest video length", "1:31"]);
-    expect(details.video?.facts).toContainEqual(["Recorded voice", "Guy"]);
+    expect(details.video?.facts).toContainEqual(["Recorded voice", "Puck"]);
     expect(details.video?.facts).toContainEqual(["Recorded captions", "Off"]);
     expect(details.outline?.summary).toBeUndefined();
   });

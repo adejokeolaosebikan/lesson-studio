@@ -80,8 +80,8 @@ def friendly_error(e: Exception) -> str:
         return text  # our own checks, already written for people ("Slide 2 has no voiceover.")
     if "slide page answered" in low or "connect call failed" in low or "net::err_connection" in low:
         return "The video maker couldn't reach the app to draw the slides. Check the app is running, and that APP_URL in worker/.env matches."
-    if "no voice worked" in low:
-        return "The voice service didn't respond. Wait a few minutes and try again."
+    if "kokoro" in low:
+        return "Local Kokoro narration failed. Check the selected voice and the model on the video worker."
     if "fonts didn't load" in low:
         return "The slide fonts didn't load, so the video would look wrong. Try again."
     if "executable doesn't exist" in low or "chrome" in low and "launch" in low:
@@ -198,7 +198,7 @@ def _process_job(store, job: dict, *, app_url: str, token: str, work_root: str, 
             video_plan = edited_plan(job, token)
             revision = video_plan["revision"]
         else:
-            # Personal reference synthesis is only available through a signed edit.
+            # Discard obsolete voice references. Only actual recordings can override Kokoro.
             video_plan["sections"] = [{k: v for k, v in s.items() if k != "reference"} for s in plan["sections"]]
         source = {**video_plan, "objective": video_plan.get("objective", plan.get("objective", "")), "revision": revision}
         folder = f"{lesson.get('owner_id') or owner_id}/{lesson_id}/"

@@ -1,111 +1,45 @@
-"""The narration: one audio file per slide, with the time of every word (needed for captions and for card reveals).
-
-Google Cloud and Kokoro serve new lessons. Older Microsoft selections still use edge-tts.
-"""
+"""Cache one local Kokoro take and its word times per slide or beat."""
 from __future__ import annotations
 
-import asyncio
 import json
 import os
 import re
 import subprocess
-import time
-from collections.abc import Callable
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-import edge_tts
 import imageio_ffmpeg
 
-from . import google_voice, kokoro_voice
-from .config import DEFAULT_VOICE
-
+from . import onnx_voice
+from .config import local_voice
 
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 
 
-async def _speak(text: str, voice: str, rate: str, path: str) -> list[dict]:
-    """Records `text` to `path` (mp3). Returns [{t, d, w}]: start, length (seconds) and text of each spoken word."""
-    words: list[dict] = []
-    with open(path, "wb") as f:
-        async for chunk in edge_tts.Communicate(text, voice, rate=rate, boundary="WordBoundary").stream():
-            if chunk["type"] == "audio":
-                f.write(chunk["data"])
-            elif chunk["type"] == "WordBoundary":
-                # The service reports times in units of 100 nanoseconds.
-                words.append({"t": chunk["offset"] / 1e7, "d": chunk["duration"] / 1e7, "w": chunk["text"]})
-    return words
-
-
-def cached(text: str, voice: str, rate: str, path: str) -> list[dict] | None:
-    """The word timings saved beside a recording of exactly this text, voice and rate, or None.
-
-    Why: re-rendering after a small edit shouldn't re-record every slide. A recording is reused only if the text, voice and
-    pace are identical, so a changed slide is always re-recorded."""
+def speak(text: str, voice: str, rate: str, path: str) -> list[dict]:
+    voice = local_voice(voice)
+    meta = Path(path + ".json")
+    key = dict(direction="1-v1", text=text, voice=voice, rate=rate)
     try:
-        with open(path + ".json", encoding="utf-8") as f:
-            c = json.load(f)
-        if kokoro_voice.is_kokoro(voice) and c.get("direction") != os.getenv("KOKORO_ONNX", "0") + "-v1":
-            return None
-        if c["text"] == text and c["voice"] == voice and c["rate"] == rate and os.path.getsize(path) > 0:
-            return c["words"]
-    except (OSError, ValueError, KeyError):
+        saved = json.loads(meta.read_text(encoding="utf-8"))
+        if (isinstance(saved, dict) and saved.get("words") and os.path.getsize(path)
+                and all(saved.get(k) == v for k, v in key.items())):
+            return saved["words"]
+    except (OSError, ValueError):
         pass
-    return None
 
-
-def speak_all(
-    texts: list[str],
-    voices: list[str],
-    rate: str,
-    paths: list[str],
-    tries: int = 3,
-    on_slide: Callable[[int, int], None] | None = None,
-    own: dict[int, list[dict]] | None = None,
-) -> tuple[str, list[list[dict]]]:
-    """One voice for every slide. If it fails anywhere, ALL slides are redone with the next voice: a video never mixes voices.
-    Slides in `own` (index -> word timings) already have the person's own recording at their path and are skipped.
-    Returns the voice that worked and each slide's word timings."""
-    own = own or {}
-    last: Exception | None = None
-    for v in voices:
-        timings: list[list[dict]] = []
+    # Invalidate before rewriting. A failed encode must never match a previous key.
+    meta.unlink(missing_ok=True)
+    speed = .9 * (1 + int(rate.removesuffix("%")) / 100)
+    with TemporaryDirectory() as tmp:
+        wav = Path(tmp) / "voice.wav"
         try:
-            for n, (text, path) in enumerate(zip(texts, paths)):
-                if on_slide:
-                    on_slide(n, len(texts))
-                if n in own:
-                    timings.append(own[n])
-                    continue
-                words = cached(text, v, rate, path)
-                if words:
-                    timings.append(words)
-                    continue
-                # A failed rewrite must never leave an old cache key pointing at different audio.
-                if os.path.exists(path + ".json"):
-                    os.remove(path + ".json")
-                if v == DEFAULT_VOICE or kokoro_voice.is_kokoro(v):
-                    words = (google_voice.speak(text, rate, path) if v == DEFAULT_VOICE
-                             else kokoro_voice.speak(text, v, rate, path))
-                    timings.append(words)
-                    with open(path + ".json", "w", encoding="utf-8") as f:
-                        json.dump({"direction": os.getenv("KOKORO_ONNX", "0") + "-v1", "text": text, "voice": v, "rate": rate, "words": words}, f)
-                    continue
-                for attempt in range(tries):
-                    try:
-                        words = asyncio.run(_speak(text, v, rate, path))
-                        if os.path.getsize(path) > 0 and words:
-                            timings.append(words)
-                            with open(path + ".json", "w", encoding="utf-8") as f:
-                                json.dump({"text": text, "voice": v, "rate": rate, "words": words}, f)
-                            break
-                    except Exception as e:  # the service sometimes drops a request; retry, then give up on this voice
-                        last = e
-                    time.sleep(1.5 * (attempt + 1))
-                else:
-                    raise RuntimeError(f"{v} failed: {last}")
-            return v, timings
-        except RuntimeError as e:
-            last = e
-    raise RuntimeError(f"No voice worked for the whole video: {last}")
+            words = onnx_voice.record(text, voice.removeprefix("kokoro:"), speed, wav)
+        except Exception as exc:
+            raise RuntimeError(f"Kokoro could not generate {voice}: {exc}") from exc
+        subprocess.run([FFMPEG, "-y", "-v", "error", "-i", str(wav), "-b:a", "96k", path], check=True)
+    meta.write_text(json.dumps({**key, "words": words}), encoding="utf-8")
+    return words
 
 
 def duration(path: str) -> float:

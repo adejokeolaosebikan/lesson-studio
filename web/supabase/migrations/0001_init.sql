@@ -41,7 +41,7 @@ create table if not exists public.lessons (
   owner_id uuid not null default auth.uid() references public.profiles (id) on delete cascade,
   title text not null default 'Untitled lesson',
   stage text not null default 'idea' check (stage in ('idea','outline','slides','video','review','published')),
-  settings jsonb not null default '{"durationSec":90,"voice":"en-US-JennyNeural","speed":"normal","captions":true}',
+  settings jsonb not null default '{"durationSec":90,"voice":"kokoro:af_heart","speed":"normal","captions":true}',
   design jsonb,
   idea jsonb not null default '{}',
   plan jsonb,
