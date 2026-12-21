@@ -1,9 +1,9 @@
 """A person's own recording of a slide's voiceover, used instead of the AI voice for that slide.
 
 What happens to a recording:
-1. The worker loads it from the lesson owner’s private recordings in SQLite.
+1. It is downloaded from the private `slide-voice` bucket (like slide pictures; see images.py).
 2. ffmpeg trims the silence at the start and end, evens out the loudness (a quiet laptop microphone ends up as loud as the AI
-   voice), and saves it as the same kind of WAV the AI voice makes, so the rest of the video maker needs no special case.
+   voice), and saves it as the same kind of mp3 the AI voice makes, so the rest of the video maker needs no special case.
 3. Word timings (needed for captions and for cards appearing as the narrator reaches them) are worked out from the slide's
    script: the pauses in the recording mark the sentence breaks, and inside a sentence the words share its time by letters.
    If the pauses don't tell a believable story (someone read it differently from the script), the whole recording is spread
@@ -44,27 +44,24 @@ def recording_path(section: dict, n: int) -> str | None:
     return path
 
 
-def clean_up_recording(raw: bytes, ext: str, out_wav: str) -> None:
-    """Trims silence off both ends, evens out the loudness and writes `out_wav` (24 kHz mono, like the AI voice)."""
+def clean_up_recording(raw: bytes, ext: str, out_mp3: str) -> None:
+    """Trims silence off both ends, evens out the loudness and writes `out_mp3` (24 kHz mono, like the AI voice)."""
     trim = "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.15"
     chain = f"highpass=f=70,{trim},areverse,{trim},areverse,loudnorm=I=-19:TP=-1.5:LRA=11"
     with tempfile.TemporaryDirectory() as d:
         src = os.path.join(d, "in." + ext)
         with open(src, "wb") as f:
             f.write(raw)
-        r = subprocess.run(
-            [FFMPEG, "-y", "-loglevel", "error", "-protocol_whitelist", "file", "-t", "181", "-i", src,
-             "-vn", "-af", chain, "-ar", "24000", "-ac", "1", "-codec:a", "pcm_s16le", out_wav],
-            capture_output=True, text=True, timeout=45,
-        )
-    if r.returncode != 0 or not os.path.exists(out_wav) or not 1000 <= os.path.getsize(out_wav) <= 180 * 48000 + 1024:
+        r = subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-i", src, "-vn", "-af", chain, "-ar", "24000", "-ac", "1",
+                            "-codec:a", "libmp3lame", "-b:a", "96k", out_mp3], capture_output=True, text=True)
+    if r.returncode != 0 or not os.path.exists(out_mp3) or os.path.getsize(out_mp3) < 1000:
         raise VoiceError("A recording couldn't be read. Record that slide again, or remove the recording.")
 
 
-def _pcm(wav: str):
+def _pcm(mp3: str):
     import numpy as np
 
-    out = subprocess.run([FFMPEG, "-loglevel", "error", "-i", wav, "-f", "s16le", "-ar", str(RATE), "-ac", "1", "-"],
+    out = subprocess.run([FFMPEG, "-loglevel", "error", "-i", mp3, "-f", "s16le", "-ar", str(RATE), "-ac", "1", "-"],
                          capture_output=True).stdout
     return np.frombuffer(out, dtype=np.int16).astype(float) / 32768
 
@@ -131,10 +128,10 @@ def word_timings(sentences: list[str], lengths: list[float], speech_share: float
     return out
 
 
-def timings_for(wav: str, narration: str) -> list[dict]:
+def timings_for(mp3: str, narration: str) -> list[dict]:
     """Word timings for a cleaned-up recording of `narration`."""
     sentences = split_sentences(narration)
-    x = _pcm(wav)
+    x = _pcm(mp3)
     total = len(x) / RATE
     if not sentences or total <= 0:
         raise VoiceError("A recording has no sound in it. Record that slide again.")
@@ -145,22 +142,22 @@ def timings_for(wav: str, narration: str) -> list[dict]:
     return word_timings(sentences, lengths)
 
 
-def prepare(sections: list[dict], fetch: Fetch | None, paths: list[str]) -> dict[int, list[dict]]:
-    """For every slide that has its own recording: download it, clean it up into that slide's WAV path, and work out the word
+def prepare(sections: list[dict], fetch: Fetch, mp3s: list[str]) -> dict[int, list[dict]]:
+    """For every slide that has its own recording: download it, clean it up into that slide's mp3 path, and work out the word
     timings. Returns {slide index (0-based): word timings}. Slides without a recording are left for the AI voice."""
     done: dict[int, list[dict]] = {}
     for i, section in enumerate(sections):
         path = recording_path(section, i + 1)
         if path is None:
             continue
-        raw = fetch(path) if fetch else None
+        raw = fetch(path)
         if not raw:
             raise VoiceError(f"The recording on slide {i + 1} couldn't be loaded. Record it again, or remove it, then make the video.")
-        for stale in (paths[i] + ".json",):  # an earlier AI recording of this slide must never be reused in its place
+        for stale in (mp3s[i] + ".json",):  # an earlier AI recording of this slide must never be reused in its place
             try:
                 os.remove(stale)
             except FileNotFoundError:
                 pass
-        clean_up_recording(raw, path.rsplit(".", 1)[1], paths[i])
-        done[i] = timings_for(paths[i], section.get("narration") or "")
+        clean_up_recording(raw, path.rsplit(".", 1)[1], mp3s[i])
+        done[i] = timings_for(mp3s[i], section.get("narration") or "")
     return done

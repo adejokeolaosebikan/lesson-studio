@@ -294,7 +294,7 @@ def main():
         probe_scenes(args.out, args.probe == "reverse")
         return
     for name, title, introduction, slides in (showcase() if args.showcase else lessons()):
-        plan = dict(title=title, settings=dict(voice="af_heart", speed="faster" if name == "library" else "normal",
+        plan = dict(title=title, settings=dict(voice="kokoro:af_heart", speed="faster" if name == "library" else "normal",
                                                captions=name != "queue", music=True),
                     sections=[dict(design="cover", heading=title, narration=introduction, points=[introduction]), *slides])
         folder = args.out / name

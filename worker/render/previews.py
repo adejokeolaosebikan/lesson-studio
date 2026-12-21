@@ -4,8 +4,12 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from .config import SPEED_RATES, VOICE_IDS
-from .voice import FFMPEG, record
+from .onnx_voice import record
+from .voice import FFMPEG
+
+VOICE_IDS = {
+    "qwen_ryan", "qwen_aiden", "qwen_vivian", "qwen_serena", "qwen_uncle_fu", "qwen_dylan", "qwen_eric", "qwen_ono_anna", "qwen_sohee",
+    "af_heart", "am_michael", "af_bella", "am_fenrir", "af_sarah", "am_puck", "bf_emma", "bm_george"}
 
 SAMPLE = "Let's review a shared draft. Choose one sentence and suggest a change that makes it clearer."
 ROOT = Path(__file__).resolve().parents[2] / "web/public/voices"
@@ -38,7 +42,7 @@ def main() -> None:
                 from .qwen import synthesize
                 synthesize(SAMPLE, voice, wav)
             else:
-                record(SAMPLE, voice, SPEED_RATES["normal"], wav)
+                record(SAMPLE, voice, .9, wav)
             master(wav, voice)
 
 

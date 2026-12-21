@@ -1,9 +1,6 @@
 import { expect, it } from "vitest";
 import { buildCut, editPassage, passage, validScene, type Cut, type Scene } from "./cut";
 import { DEFAULTS } from "./timing";
-import { Studio, openDatabase } from "./sqlite/database";
-import { register } from "./sqlite/auth";
-import { editSource } from "./sqlite/cuts";
 
 const first = { heading: "Start", points: [], design: "cover" as const, narration: "Hello, world!" };
 const source: Cut = { title: "Voice", objective: "", revision: 2, settings: { ...DEFAULTS, music: true },
@@ -29,30 +26,6 @@ it("rejects bad DSP values, unowned media, simultaneous takes and unspeakable sc
   expect(validScene({ ...first, recording: take }, own)).toBe(true);
   expect(buildCut(source, { ...source, sections: [] }, own, own)).toBeNull();
   expect(buildCut(source, { ...source, revision: 5, title: "spoof" }, own, own)).toMatchObject({ revision: 2, title: "Voice" });
-});
-
-it("keeps each video private, isolates concurrent drafts, and freezes queued edits without changing the lesson", () => {
-  const db = openDatabase(":memory:");
-  const store = new Studio(db, register(db, "owner@example.test", "", { google: "owner" })!);
-  const other = new Studio(db, register(db, "other@example.test", "", { google: "other" })!);
-  const { id } = store.addLesson({ title: "Lesson", stage: "review", idea: null });
-  store.updateLesson(id, { plan: { ...source, title: "Current lesson" } });
-  const insert = db.prepare("INSERT INTO entries(id,owner_id,lesson_id,kind,body,created_at,updated_at) VALUES(?,?,?,'video',?,'now','now')");
-  insert.run("old", store.owner, id, JSON.stringify({ plan_rev: 0 }));
-  expect(editSource(store, id, "old")).toBeNull();
-  insert.run("video", store.owner, id, JSON.stringify({ source, plan_rev: 2 }));
-  expect(editSource(store, id, "video")?.title).toBe("Voice");
-  expect(editSource(other, id, "video")).toBeNull();
-  expect(store.saveDraft(id, "video", 0, source)).toBe(1);
-  expect(store.saveDraft(id, "video", 0, source)).toBeNull();
-  expect(other.videoDraft(id, "video")).toBeNull();
-  expect(store.queue(id, 0, undefined, { video: "video", revision: 0 })).toMatch(/changed/);
-  expect(store.queue(id, 0, undefined, { video: "video", revision: 1 })).toBeNull();
-  expect(store.saveDraft(id, "video", 1, { ...source, title: "Later" })).toBe(2);
-  expect(store.entries("job", id, 1)[0].cut?.title).toBe("Voice");
-  expect(store.lesson(id)?.plan?.title).toBe("Current lesson");
-  expect(store.queue(id, 0, undefined, { video: "video", revision: 2 })).toBeTruthy();
-  db.close();
 });
 
 it("moves existing tone edits with later words and rejects overlaps and null filter values", () => {

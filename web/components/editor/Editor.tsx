@@ -16,11 +16,11 @@ import Inspector, { tabs, type Tab } from "./Inspector";
 import "./editor.css";
 
 type Props = {
-  lesson: string; video: string; source: Cut; initial: Cut; chapters: Chapter[];
+  lesson: string; video: string; url: string; audition: boolean; source: Cut; initial: Cut; chapters: Chapter[];
   revision: number; seconds: number;
 };
 
-export default function Editor({ lesson, video, initial, source, revision, chapters, seconds }: Props) {
+export default function Editor({ lesson, video, url, audition, initial, source, revision, chapters, seconds }: Props) {
   const player = useRef<HTMLVideoElement>(null);
   const [cut, setCut] = useState(initial);
   const [saved, setSaved] = useState({ cut: initial, revision });
@@ -150,7 +150,7 @@ export default function Editor({ lesson, video, initial, source, revision, chapt
     <div className="bench">
       <div className="desk">
         <div className="monitor">
-          <video ref={player} onLoadedData={e => setTime(e.currentTarget.currentTime)} aria-label="Original video" src={`/api/video/${lesson}/${video}#t=0.6`} playsInline
+          <video ref={player} onLoadedData={e => setTime(e.currentTarget.currentTime)} aria-label="Original video" src={`${url}#t=0.6`} playsInline
             onLoadedMetadata={e => setLength(e.currentTarget.duration)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
             onTimeUpdate={e => { if (!locked && !range) setTime(e.currentTarget.currentTime); }}
             onError={() => notify("Source video unavailable. Return to Review.")}/>
@@ -184,7 +184,7 @@ export default function Editor({ lesson, video, initial, source, revision, chapt
               {chapter.words.map((w, i) => <button key={i} disabled={locked} aria-current={time >= w.start && time < w.end}
                 onClick={() => select(index, { from: w.start, to: w.end })}>{w.text}</button>)}
             </div>}
-            <VoicePanel key={range?.from ?? "full"} {...{ lesson, video, scene, patch, lock, pause, selection, settings: cut.settings }} clear={() => setRange(undefined)}/>
+            <VoicePanel audition={audition} key={range?.from ?? "full"} {...{ lesson, video, scene, patch, lock, pause, selection, settings: cut.settings }} clear={() => setRange(undefined)}/>
           </> : <Inspector last={chapter.animation} {...{ lesson, cut, scene, tab, patch, lock, update }}/>}
           <button disabled={frozen} onClick={() => update({ ...cut, sections: cut.sections.map((s,i) => i === index ? original[i] : s) })}>Reset scene</button>
           <button disabled={frozen} onClick={() => update(source)}>Reset all changes</button>

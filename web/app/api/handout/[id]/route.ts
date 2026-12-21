@@ -1,64 +1,43 @@
-import { createHash } from "node:crypto";
-import { open } from "node:fs/promises";
-import { Readable } from "node:stream";
-import JSZip from "jszip";
-import { apiStore } from "@/lib/sqlite/server";
-import { videoPath } from "@/lib/sqlite/database";
+import { activeProfile } from "@/lib/config";
 import { guide } from "@/lib/guide";
+import { isUuid } from "@/lib/ids";
+import { failed, loadLesson } from "@/lib/lesson-access";
+import { getSession } from "@/lib/supabase/server";
 import { videoFileName } from "@/lib/video-data";
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const store = await apiStore();
-  if (store instanceof Response) return store;
+  const { profile } = await getSession();
+  if (!activeProfile(profile)) return new Response(null, { status: 403 });
   const { id } = await params;
-  const row = store.lesson(id);
-  if (!row?.plan) return new Response(null, { status: 404 });
-  const text = guide(row.plan);
+  if (!isUuid(id)) return new Response(null, { status: 404 });
+  const access = await loadLesson(id, "view"); // anyone on the lesson may download its guide
+  if (failed(access)) return new Response(null, { status: 404 });
+  const { row, supabase: db } = access;
+  if (!row.plan) return new Response(null, { status: 404 });
+
   const name = videoFileName(row.title).slice(0, -4);
   const headers = new Headers({ "Cache-Control": "private, no-store" });
   const videoId = new URL(request.url).searchParams.get("video");
   if (!videoId) {
     headers.set("Content-Type", "text/plain; charset=utf-8");
     headers.set("Content-Disposition", `attachment; filename="${name}-guide.txt"`);
-    return new Response(text, { headers });
+    return new Response(guide(row.plan), { headers });
   }
 
-  const video = store.entry("video", id, videoId);
+  const { data: video } = await db.from("videos").select("storage_path,plan_rev,captions")
+    .eq("id", videoId).eq("lesson_id", id).maybeSingle();
   if (!video || row.final_video_id !== videoId || !row.plan_rev || video.plan_rev !== row.plan_rev) {
     return new Response("Approve a render of the current script first.", { status: 409 });
   }
-  // Hash and package the same open file even if the owner deletes it during download.
-  const file = await open(videoPath(video.storage_path), "r").catch(() => null);
-  if (!file) return new Response(null, { status: 404 });
-  try {
-    const hash = createHash("sha256");
-    const buffer = Buffer.alloc(128 * 1024);
-    let size = 0;
-    for (;;) {
-      const { bytesRead } = await file.read(buffer);
-      if (!bytesRead) break;
-      size += bytesRead;
-      hash.update(buffer.subarray(0, bytesRead));
-    }
-    if (!size) {
-      await file.close();
-      return new Response(null, { status: 404 });
-    }
-    const zip = new JSZip();
-    const media = file.createReadStream({ start: 0 });
-    zip.file("guide.txt", video.source ? guide(video.source) : text);
-    zip.file("lesson.mp4", media);
-    zip.file("manifest.json", JSON.stringify({
-      status: "local-export", source: row.idea?.release ?? null, lessonId: id, revision: row.plan_rev, videoId,
-      sha256: hash.digest("hex"), captions: video.captions, chapters: video.chapters?.map(({ start, voice }) => ({ start, voice })),
-    }, null, 2));
-    headers.set("Content-Type", "application/zip");
-    headers.set("Content-Disposition", `attachment; filename="${name}.zip"`);
-    const stream = zip.generateNodeStream({ streamFiles: true }) as Readable;
-    stream.once("close", () => media.destroy());
-    return new Response(Readable.toWeb(stream) as ReadableStream, { headers });
-  } catch (error) {
-    await file.close();
-    throw error;
-  }
+  const job = await db.from("jobs").select("result").eq("lesson_id",id).eq("kind","video")
+    .eq("state","done").eq("result->>video_id",videoId).maybeSingle();
+  if (job.error) return new Response("Could not load the approved script.", { status: 503 });
+  const text = guide(job.data?.result?.source ?? row.plan);
+  const media = await db.storage.from("videos").createSignedUrl(video.storage_path, 300);
+  if (!media.data) return new Response(null, { status: 404 });
+  return Response.json({
+    name, text, url: media.data.signedUrl,
+    manifest: { status: "local-export", source: row.idea?.release ?? null, lessonId: id,
+      revision: row.plan_rev, videoId, captions: video.captions },
+  }, { headers });
 }

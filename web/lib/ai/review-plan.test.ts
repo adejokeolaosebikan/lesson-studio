@@ -74,6 +74,15 @@ it("replaces invented capture targets but keeps source-backed controls", async (
   expect(sourced.sections[1].shot).toEqual(shot);
 });
 
+it("keeps GitHub's subject and flags invented commands during script review", async () => {
+  vi.stubEnv("AI_PROVIDER", "mock");
+  const draft = { title: "Install it", objective: "Try it", sections: [{ ...section(), narration: "Run /invented and /real" }] };
+  const reviewed = await reviewPlan(draft, { sources: "Name: Reporter\nKind: skill\nRun /real" }, [], "", false);
+  expect(reviewed.title).toContain("Reporter");
+  expect(reviewed.assumptions?.join(" ")).toContain("/invented");
+  expect(reviewed.assumptions?.join(" ")).not.toContain("/real");
+});
+
 it("checks a correction separately and keeps it only when it reduces unsupported claims", async () => {
   const settings = { durationSec: 36, speed: "normal" as const };
   const line = Array(Math.round(targetWords(settings) / 3)).fill("place").join(" ");

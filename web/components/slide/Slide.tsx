@@ -120,6 +120,10 @@ export default function Slide({ content, beat, reveal = Infinity, showNote = tru
     case "cards": body = <Cards c={content} cards={cards} reveal={reveal} />; break;
     case "checklists": body = <Checklists c={content} cards={cards} reveal={reveal} showNote={showNote} />; break;
     case "numbered-list": body = <NumberedList c={content} cards={cards} reveal={reveal} />; break;
+    case "flow": body = <Flow c={content} cards={cards} reveal={reveal} />; break;
+    case "compare": body = <Compare c={content} cards={cards} reveal={reveal} />; break;
+    case "command": body = <Command c={content} cards={cards} reveal={reveal} />; break;
+    case "chat": body = <Chat c={content} cards={cards} reveal={reveal} />; break;
     default: body = <Bullets c={content} />;
   }
   if ("walkthroughEnd" in content && content.walkthroughEnd) {
@@ -388,6 +392,166 @@ function NumberedList({ c, cards, reveal }: { c: SlideContent; cards: Card[]; re
           </div>
         );
       })}
+    </>
+  );
+}
+
+// ---------- scenes: slides that draw the idea and build up while the narrator talks ----------
+//
+// Each card is one step of the build-up. `reveal` can be a fraction (the video maker takes a few extra pictures between two whole
+// numbers): card k is `prog(reveal, k)` of the way in, so lines draw, text types and boxes slide into place instead of just appearing.
+// With the default reveal (everything) every card is fully in, so the editor and screenshots look finished.
+
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+const prog = (reveal: number, k: number) => clamp01(reveal - k);
+const TINT = `color-mix(in srgb, ${RED} 10%, #fff)`;
+const TINT_LINE = `color-mix(in srgb, ${RED} 45%, #fff)`;
+const MONO = `"DejaVu Sans Mono", "SF Mono", Menlo, Consolas, monospace`;
+
+/** Slides a group of absolutely placed elements in while it fades. Once finished it adds nothing, so it never blocks clicks in the editor. */
+function Enter({ p, dx = 0, dy = 14, children }: { p: number; dx?: number; dy?: number; children: ReactNode }) {
+  if (p >= 1) return <div style={{ display: "contents" }}>{children}</div>;
+  return <div style={{ position: "absolute", inset: 0, opacity: p, transform: `translate(${U(dx * (1 - p))}, ${U(dy * (1 - p))})` }}>{children}</div>;
+}
+/** The same for an item that sits in a column (it keeps its place while hidden, so nothing jumps). */
+const enterFlow = (p: number, dy = 10): CSSProperties => (p >= 1 ? {} : { opacity: p, transform: `translateY(${U(dy * (1 - p))})` });
+/** The part of a text that has been typed so far. */
+const typed = (s: string, p: number) => (p >= 1 ? s : s.slice(0, Math.ceil(s.length * p)));
+
+function Flow({ c, cards, reveal }: { c: SlideContent; cards: Card[]; reveal: number }) {
+  const input = cards[0];
+  const outs = cards.slice(1, 5);
+  const h = 72, gap = 10, total = outs.length * h + Math.max(0, outs.length - 1) * gap, top = 150 + (320 - total) / 2;
+  const bars = [170, 140, 186, 118, 160, 132, 180, 124, 150];
+  return (
+    <>
+      <Heading c={c} />
+      {input && (
+        <Enter p={prog(reveal, 0)} dy={10}>
+          <div data-focus={0} {...box(c, "cards.0", { ...at(64, 150, 250, 320), ...cardBox, transform: "rotate(-1deg)" })} />
+          <h3 data-path="cards.0.title" {...el(c, "cards.0.title", { ...at(84, 168, 212), ...text(19, MONT, BLACK, 700) })}>{input.title}</h3>
+          {bars.map((w, i) => (
+            <div key={i} style={{ ...at(84, 204 + i * 22, 8, 8), background: i % 3 === 2 ? RED : BLACK, borderRadius: "50%" }}>
+              <div style={{ ...at(16, 1, w * 0.85, 6), background: LINE, borderRadius: U(3) }} />
+            </div>
+          ))}
+          {input.body && <p data-path="cards.0.body" {...el(c, "cards.0.body", { ...at(84, 408, 212), ...text(14.5, OPEN, MUTED) })}>{input.body}</p>}
+        </Enter>
+      )}
+      {outs.length > 0 && (
+        <svg viewBox="0 0 960 540" style={{ position: "absolute", left: 0, top: 0, width: "100%", height: "100%", overflow: "visible" }} aria-hidden>
+          {outs.map((_, i) => {
+            const p = prog(reveal, i + 1);
+            const y = top + i * (h + gap) + h / 2;
+            return <path key={i} d={`M 314 310 C 392 310, 392 ${y}, 470 ${y}`} pathLength={1} fill="none" stroke={RED} strokeWidth={2.5} strokeLinecap="round" strokeDasharray={1} strokeDashoffset={1 - p} opacity={p > 0 ? 1 : 0} />;
+          })}
+        </svg>
+      )}
+      {outs.map((card, i) => {
+        const k = i + 1, y = top + i * (h + gap);
+        return (
+          <Enter key={k} p={prog(reveal, k)} dx={24} dy={0}>
+            <div data-focus={k} {...box(c, `cards.${k}`, { ...at(470, y, 426, h), ...cardBox })} />
+            <div style={{ ...at(484, y + h / 2 - 17, 34, 34), background: RED, borderRadius: "50%", display: "grid", placeItems: "center" }}>
+              <p style={{ ...text(17, MONT, "#fff", 700), lineHeight: 1 }}>{k}</p>
+            </div>
+            <h3 data-path={`cards.${k}.title`} {...el(c, `cards.${k}.title`, { ...at(532, y + 10, 350), ...text(20, MONT, BLACK, 700) })}>{card.title}</h3>
+            <p data-path={`cards.${k}.body`} {...el(c, `cards.${k}.body`, { ...at(532, y + 40, 350), ...text(15, OPEN, MUTED) })}>{card.body}</p>
+          </Enter>
+        );
+      })}
+    </>
+  );
+}
+
+/** Which column a card belongs to: its tag says "without" or "with"; with no clear tag the cards alternate. */
+function sideOf(card: Card, i: number): "without" | "with" {
+  const t = (card.tag ?? "").toLowerCase();
+  if (t.includes("without")) return "without";
+  if (t.includes("with")) return "with";
+  return i % 2 === 0 ? "without" : "with";
+}
+
+function Compare({ c, cards, reveal }: { c: SlideContent; cards: Card[]; reveal: number }) {
+  const slots = { without: 0, with: 0 };
+  const xs = { without: 64, with: 496 };
+  const h = 62, gap = 8;
+  return (
+    <>
+      <Heading c={c} />
+      <p style={{ ...at(xs.without, 140, 400), ...text(24, MONT, BLACK, 700) }}>Without</p>
+      <p style={{ ...at(xs.with, 140, 400), ...text(24, MONT, RED, 700) }}>With</p>
+      {cards.slice(0, 8).map((card, k) => {
+        const side = sideOf(card, k);
+        const slot = slots[side]++;
+        if (slot > 3) return null;
+        const y = 184 + slot * (h + gap), x = xs[side];
+        const base: CSSProperties = side === "with" ? { ...cardBox, background: TINT, border: `${U(1)} solid ${TINT_LINE}` } : cardBox;
+        return (
+          <Enter key={k} p={prog(reveal, k)} dx={side === "with" ? 18 : -18} dy={0}>
+            <div data-focus={k} {...box(c, `cards.${k}`, { ...at(x, y, 400, h), ...base })} />
+            <p data-path={`cards.${k}.title`} {...el(c, `cards.${k}.title`, { ...at(x + 18, y, 366, h), ...text(16.5), lineHeight: 1.25, display: "flex", alignItems: "center" })}>{card.title}</p>
+          </Enter>
+        );
+      })}
+    </>
+  );
+}
+
+function Command({ c, cards, reveal }: { c: SlideContent; cards: Card[]; reveal: number }) {
+  return (
+    <>
+      <Heading c={c} />
+      <div style={{ ...at(64, 140, 832, 330), background: BLACK, borderRadius: U(14), boxShadow: SHADOW_CSS.strong }} />
+      {[0, 1, 2].map((i) => <span key={i} style={{ ...at(84 + i * 18, 156, 10, 10), background: "rgba(255,255,255,.28)", borderRadius: "50%" }} />)}
+      <div style={{ ...at(88, 184, 784), display: "grid", gap: U(14), alignContent: "start" }}>
+        {cards.slice(0, 4).map((card, k) => {
+          const p = prog(reveal, k);
+          const body = card.body ?? "";
+          return (
+            <div key={k} data-focus={k} style={enterFlow(Math.min(1, p * 3), 8)}>
+              {card.title && <p data-path={`cards.${k}.title`} {...el(c, `cards.${k}.title`, { ...text(15, OPEN, PINK), marginBottom: U(4) })}>{card.title}</p>}
+              <p data-path={`cards.${k}.body`} {...el(c, `cards.${k}.body`, { ...text(20, MONO, "#fff"), lineHeight: 1.4, whiteSpace: "pre-wrap", overflowWrap: "anywhere" })}>
+                <span style={{ color: RED, marginRight: U(10) }}>{">"}</span>
+                {typed(body, p)}
+                {p > 0 && p < 1 && <span style={{ display: "inline-block", width: U(11), height: U(20), background: "#fff", marginLeft: U(2), verticalAlign: "text-bottom" }} />}
+              </p>
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+function Chat({ c, cards, reveal }: { c: SlideContent; cards: Card[]; reveal: number }) {
+  return (
+    <>
+      <Heading c={c} />
+      <div style={{ ...at(64, 140, 832, 330), background: PANEL, borderRadius: U(14), border: `${U(1)} solid ${LINE}` }} />
+      <div style={{ ...at(88, 160, 784, 296), display: "flex", flexDirection: "column", gap: U(14), overflow: "hidden" }}>
+        {cards.slice(0, 4).map((card, k) => {
+          const p = prog(reveal, k);
+          if (k % 2 === 0) {
+            return (
+              <div key={k} data-focus={k} style={{ alignSelf: "flex-end", maxWidth: U(600), background: BLACK, borderRadius: U(20), padding: `${U(14)} ${U(24)}`, ...enterFlow(Math.min(1, p * 3), 6) }}>
+                <p data-path={`cards.${k}.body`} {...el(c, `cards.${k}.body`, text(20, OPEN, "#fff"))}>{typed(card.body ?? "", p)}{p > 0 && p < 1 ? "▌" : ""}</p>
+              </div>
+            );
+          }
+          return (
+            <div key={k} data-focus={k} style={{ alignSelf: "flex-start", maxWidth: U(700), ...cardBox, borderLeft: `${U(4)} solid ${RED}`, padding: `${U(12)} ${U(18)}`, ...enterFlow(p, 12) }}>
+              {card.title && <h3 data-path={`cards.${k}.title`} {...el(c, `cards.${k}.title`, { ...text(18, MONT, BLACK, 700), marginBottom: U(4) })}>{card.title}</h3>}
+              {card.body && <p data-path={`cards.${k}.body`} {...el(c, `cards.${k}.body`, text(16.5))}>{card.body}</p>}
+              {(card.items ?? []).slice(0, 4).map((it, j) => (
+                <p key={j} data-path={`cards.${k}.items`} {...el(c, `cards.${k}.items.${j}`, { ...text(16), marginTop: U(5), display: "flex", gap: U(8), alignItems: "baseline" })}>
+                  <span style={{ width: U(7), height: U(7), borderRadius: "50%", background: RED, flex: "none", transform: `translateY(${U(-1)})` }} />{it}
+                </p>
+              ))}
+            </div>
+          );
+        })}
+      </div>
     </>
   );
 }

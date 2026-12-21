@@ -1,4 +1,4 @@
-# Secrets
+# Secrets: never commit. Keys live in web/.env.local and in C:\Users\<you>\.lesson-studio\worker.env
 .env
 .env.*
 !.env.example
@@ -22,11 +22,5 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
-*.sqlite
-*.sqlite-shm
-*.sqlite-wal
-.venv/
-
-# Native frame accelerator
 worker/fastframes/build/
 worker/fastframes/*.egg-info/

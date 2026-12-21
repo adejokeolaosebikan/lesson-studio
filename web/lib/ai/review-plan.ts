@@ -1,3 +1,5 @@
+import { checkNamedThings } from "@/lib/command-check";
+import { titleWithName } from "@/lib/lesson-focus";
 import { bindTables, visualProblems } from "../evidence";
 import { motionFor } from "../motion";
 import { roomForShot } from "@/lib/shots";
@@ -146,6 +148,8 @@ export async function reviewPlan(draft: Plan, idea: Partial<IdeaState>, screens:
   if (idea.sources && !screens.length) warnings.push(...visualProblems(grounded.sections,idea.sources));
   const assumptions = [...(draft.assumptions ?? []).filter(a => !a.startsWith(REORDER_PREFIX)), ...grounded.notes, ...warnings];
 
+  draft = { ...draft, title: titleWithName(draft.title, idea.sources) };
+  assumptions.push(...checkNamedThings(grounded.sections, [idea.sources, author].join("\n")));
   const known = [screensCorpus(screens), idea.sources, author].join(" ");
   const slides = grounded.sections.map((sec, i) => {
     if (first && !screens.length && !note && !sec.shot) return directCases(sec);

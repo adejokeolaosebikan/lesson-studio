@@ -20,7 +20,7 @@ export function ShareDraft({ id, reviewer }: { id: string; reviewer?: { email: s
         <input type="hidden" name="action" value={reviewer ? "close" : "share"} />
         {reviewer ? <>
           <input type="hidden" name="review" value={reviewer.review} />
-          <p className="[overflow-wrap:anywhere]">Shared with {reviewer.email}. Approval or ending review removes access and comments.</p>
+          <p className="[overflow-wrap:anywhere]">Shared with {reviewer.email}. Ending review deletes comments. Existing playback links can work for up to 15 more minutes and downloaded copies remain.</p>
           <div className="flex flex-wrap items-center gap-4">
             <Link href={`/drafts/${id}`} className="font-bold text-blue underline">Open comments</Link>
             <button className={button} disabled={busy}>End review</button>
@@ -38,16 +38,16 @@ export function ShareDraft({ id, reviewer }: { id: string; reviewer?: { email: s
   );
 }
 
-type Note = { id: number; mine: boolean; seconds: number; note: string };
+type Note = { id: string; mine: boolean; seconds: number; note: string };
 
-export function ReviewRoom({ id, review, lesson, notes }: { id: string; review: string; lesson: string; notes: Note[] }) {
+export function ReviewRoom({ id, review, url, notes }: { id: string; review: string; url: string; notes: Note[] }) {
   const [error, action, busy] = useActionState(reviewAction, null);
   const player = useRef<HTMLVideoElement>(null);
   const [time, setTime] = useState(0);
   const router = useRouter();
   return (
     <div className="grid gap-4">
-      <video ref={player} controls playsInline src={`/api/video/${lesson}/${id}`} className="aspect-video w-full rounded-2xl bg-black"
+      <video ref={player} controls playsInline src={url} className="aspect-video w-full rounded-2xl bg-black"
         onTimeUpdate={e => setTime(Math.floor(e.currentTarget.currentTime))} />
       <form action={action} className="grid gap-3">
         <input type="hidden" name="review" value={review} />
@@ -63,7 +63,7 @@ export function ReviewRoom({ id, review, lesson, notes }: { id: string; review: 
           <button type="button" className={button} onClick={() => router.refresh()}>Refresh comments</button>
         </div>
       </form>
-      <p className="text-sm text-muted">Comments are visible to both of you until the author approves this video, ends the review or deletes the draft.</p>
+      <p className="text-sm text-muted">Comments are visible to both of you until the author ends the review.</p>
       <ol className="divide-y divide-line">
         {notes.map(n => <li key={n.id} className="grid gap-1 py-3">
           <button className="w-fit text-sm font-bold text-blue" onClick={() => {

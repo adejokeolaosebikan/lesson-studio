@@ -1,6 +1,6 @@
 // The activity log: a row when something starts, updated when it finishes. The log is a convenience for the user,
 // so nothing in here may ever break the action it records: every failure is caught and only written to the server log.
-import type { Studio } from "@/lib/sqlite/database";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { StepKey } from "@/lib/data";
 import { ACTIVITY_PAGE_SIZE, type Activity } from "@/lib/lesson-steps";
 
@@ -24,11 +24,16 @@ export function aiLabel(env: Record<string, string | undefined> = process.env): 
 export const seconds = (startMs: number) => Math.max(1, Math.round((Date.now() - startMs) / 1000));
 
 /** Record that something has started. Returns a tracker to finish it with. */
-export async function startActivity(store: Studio, lessonId: string, step: StepKey, label: string): Promise<Tracker> {
+export async function startActivity(supabase: SupabaseClient, lessonId: string, step: StepKey, label: string): Promise<Tracker> {
   try {
-    const id = store.add("event", lessonId, { step, label, state: "working", message: null, finished_at: null });
+    const { data, error } = await supabase.from("lesson_events").insert({ lesson_id: lessonId, step, label, state: "working" }).select("id").single();
+    if (error || !data) {
+      console.error(`[events] start failed: ${error?.code} ${error?.message}`);
+      return NOOP;
+    }
     const finish = async (state: "done" | "error", message?: string) => {
-      store.change("event", lessonId, id, { state, message: message ?? null, finished_at: new Date().toISOString() });
+      const { error: e } = await supabase.from("lesson_events").update({ state, message: message ?? null, finished_at: new Date().toISOString() }).eq("id", data.id);
+      if (e) console.error(`[events] finish failed: ${e.code} ${e.message}`);
     };
     return {
       done: (m) => finish("done", m).catch(() => {}),
@@ -41,26 +46,27 @@ export async function startActivity(store: Studio, lessonId: string, step: StepK
 }
 
 /** Record something that happened instantly, such as an approval. */
-export async function logDone(store: Studio, lessonId: string, step: StepKey, label: string, message?: string): Promise<void> {
+export async function logDone(supabase: SupabaseClient, lessonId: string, step: StepKey, label: string, message?: string): Promise<void> {
   try {
     const now = new Date().toISOString();
-    store.add("event", lessonId, { step, label, state: "done", message: message ?? null, finished_at: now });
+    const { error } = await supabase.from("lesson_events").insert({ lesson_id: lessonId, step, label, state: "done", message: message ?? null, finished_at: now });
+    if (error) console.error(`[events] log failed: ${error.code} ${error.message}`);
   } catch (e) {
     console.error(`[events] ${(e as Error).message}`);
   }
 }
 
 /** A page of activity, ordered by start time and a unique tie-breaker. An unreadable history is distinct from an empty one. */
-export async function fetchActivity(
-  store: Studio,
-  lessonId: string,
-  limit = ACTIVITY_PAGE_SIZE,
-  before?: Pick<Activity, "created_at" | "id">,
-): Promise<{ rows: Activity[]; available: boolean; more?: boolean }> {
-  try {
-    const rows = store.entries("event", lessonId, limit + 1, before);
-    return { rows: rows.slice(0, limit), available: true, more: rows.length > limit };
-  } catch {
+export async function fetchActivity(supabase: SupabaseClient, lessonId: string, limit = ACTIVITY_PAGE_SIZE, before?: Pick<Activity, "created_at" | "id">): Promise<{ rows: Activity[]; available: boolean; more?: boolean }> {
+  let query = supabase
+    .from("lesson_events").select("id, step, label, state, message, created_at, finished_at").eq("lesson_id", lessonId);
+  if (before) query = query.or(`created_at.lt.${before.created_at},and(created_at.eq.${before.created_at},id.lt.${before.id})`);
+  const { data, error } = await query.order("created_at", { ascending: false }).order("id", { ascending: false }).limit(limit + 1);
+  if (error) {
+    const missing = error.code === "PGRST205" || error.code === "42P01";
+    if (!missing) console.error(`[events] read failed: ${error.code} ${error.message}`);
     return { rows: [], available: false };
   }
+  const rows = (data as Activity[] | null) ?? [];
+  return { rows: rows.slice(0, limit), available: true, more: rows.length > limit };
 }

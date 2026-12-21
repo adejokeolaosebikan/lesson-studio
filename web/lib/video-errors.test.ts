@@ -7,10 +7,17 @@ describe("videoRequestMessage", () => {
     expect(msg({ message: "daily_limit:1" })).toBe("You've reached today's limit of 1 video. It resets at midnight UTC.");
   });
 
+  it("says how to fix a missing queue function, whichever way the database words it", () => {
+    for (const e of [{ code: "PGRST202", message: "x" }, { message: "Could not find the function public.request_video" }]) {
+      expect(msg(e)).toContain("0004_video_jobs.sql");
+    }
+  });
+
   it("explains each rule the database enforces", () => {
     expect(msg({ message: "already_running" })).toContain("already being made");
     expect(msg({ message: "not_ready" })).toContain("isn't on the Video step");
     expect(msg({ message: "not_found" })).toContain("wasn't found");
+    expect(msg({ message: "not_allowed" })).toContain("not make videos");
     expect(msg({ message: "suspended" })).toContain("paused");
     expect(msg({ message: "not_signed_in" })).toContain("Sign in");
   });

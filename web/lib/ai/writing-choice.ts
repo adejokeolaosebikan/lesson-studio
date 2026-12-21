@@ -1,7 +1,7 @@
 import { checkZaiPlanOwner } from "./zai-plan";
 import { getProvider } from "./provider";
 import { aiLabel } from "@/lib/events";
-import { getSession } from "@/lib/sqlite/server";
+import { getSession } from "@/lib/supabase/server";
 import { activeProfile } from "@/lib/config";
 import { AIUserError } from "./errors";
 import { listModels } from "./catalog/list";

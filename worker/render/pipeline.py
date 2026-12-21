@@ -7,14 +7,16 @@ import shutil
 import time
 from collections.abc import Callable
 
-from . import own_voice, tracks
-from .config import DEFAULT_VOICE, LEAD, OUTRO, PAUSE, PRE, SPEED_RATES, VOICE_IDS
+from .config import DEFAULT_VOICE, LEAD, OUTRO, PAUSE, PRE, SPEED_RATES, voice_chain
 from .shots import take_shots
-from .motion import schedule
+from .layers import Layer
 from .states import build_states
 from .timeline import build_timeline, srt
 from .video import draw_video, mix_audio
-from .voice import duration
+from . import beats as beat_voice, own_voice
+from .voice import duration, speak_all
+from . import tracks
+from .motion import schedule
 
 Progress = Callable[[str, float, str], None]
 
@@ -69,6 +71,82 @@ def narration_tempo(durations: list[float], target: float | None, speed: str) ->
     return min(1.08, speech / (target - fixed))
 
 
+def narrate(sections, voice, rate, paths, own, on_slide, beat_out=None):
+    """Keep the existing whole-video fallback within each chosen speaker's slides.
+
+    A scene slide with usable beats is recorded one beat at a time and joined into its usual single file, so a card can start
+    exactly when its sentence does. `beat_out` (if given) receives {slide index: {card number: seconds into the slide's voice}}."""
+    speakers = ["Your own voice"] * len(sections)
+    timings = [own.get(i, []) for i in range(len(sections))]
+    groups = {}
+    for i, slide in enumerate(sections):
+        if i not in own:
+            groups.setdefault(slide.get("speaker") or voice, []).append(i)
+    completed = len(own)
+    for speaker, indices in groups.items():
+        # One recording per slide, or one per beat; either way the whole group goes through speak_all together, so the
+        # "never mix voices" fallback still covers the beat clips.
+        pieces: list[tuple[int, str, str]] = []  # (slide, text, path)
+        split: dict[int, list[dict]] = {}
+        for i in indices:
+            b = beat_voice.usable(sections[i], i) if beat_out is not None else None
+            if b:
+                split[i] = b
+                base = paths[i][:-4] if paths[i].endswith(".mp3") else paths[i]
+                pieces += [(i, x["say"], f"{base}_b{k + 1}.mp3") for k, x in enumerate(b)]
+            else:
+                pieces.append((i, sections[i]["narration"], paths[i]))
+        seen: list[int] = []
+
+        def progress(n, total, pieces=pieces, seen=seen, completed=completed):
+            if not seen or seen[-1] != pieces[n][0]:
+                seen.append(pieces[n][0])
+                on_slide(pieces[n][0], completed + len(seen) - 1)
+
+        used, words = speak_all([p[1] for p in pieces], voice_chain(speaker), rate, [p[2] for p in pieces], on_slide=progress)
+        at = 0
+        for i in indices:
+            if i not in split:
+                speakers[i], timings[i] = used, words[at]
+                at += 1
+                continue
+            n = len(split[i])
+            clips = [p[2] for p in pieces[at:at + n]]
+            starts = beat_voice.starts_of([duration(c) for c in clips])
+            beat_voice.join(clips, paths[i])
+            speakers[i], timings[i] = used, beat_voice.merge_words(words[at:at + n], starts)
+            beat_out[i] = beat_voice.card_times(split[i], starts)
+            at += n
+        completed += len(indices)
+    return speakers, timings
+
+
+def record_tracks(sections, voice, speed, mp3s, own, fetch_voice, report):
+    beat_times: dict[int, dict[int, float]] = {}
+    recordings = [os.path.splitext(p)[0] + ".wav" for p in mp3s]
+    estimated = set(own)
+    synthesized = {}
+    for i, scene in enumerate(sections):
+        speaker = scene.get("speaker") or voice
+        if i not in own and (speaker.startswith("qwen_") or scene.get("reference")):
+            synthesized[i] = "Personal Qwen voice" if scene.get("reference") else speaker
+            tracks.prepare_qwen(scene, speaker, speed, recordings[i], fetch_voice)
+    if synthesized:
+        words = tracks.qwen.align([(recordings[i], sections[i]["narration"]) for i in synthesized])
+        own.update(zip(synthesized, words, strict=True))
+        if not os.getenv("QWEN_ALIGN_PYTHON"):
+            estimated.update(synthesized)
+    speakers, timings = narrate(
+        sections, voice, SPEED_RATES[speed], mp3s, own,
+        lambda i, done: report("voice", done / len(sections), f"Recording slide {i + 1} of {len(sections)}"),
+        beat_out=beat_times,
+    )
+    for i, speaker in synthesized.items():
+        speakers[i] = speaker
+    tracks.finish(sections, mp3s, recordings, timings, beat_times, synthesized)
+    return speakers, timings, estimated, recordings, beat_times
+
+
 def make_video(
     plan: dict,
     out_dir: str,
@@ -84,9 +162,7 @@ def make_video(
     validate(plan)
     started = time.time()
     settings = plan.get("settings") or {}
-    voice = voice or settings.get("voice")
-    if voice not in VOICE_IDS:
-        voice = DEFAULT_VOICE
+    voice = voice or settings.get("voice") or DEFAULT_VOICE
     speed = speed or settings.get("speed") or "normal"
     captions_on = settings.get("captions", True) if captions is None else captions
     if speed not in SPEED_RATES:
@@ -98,7 +174,12 @@ def make_video(
             on_progress(stage, overall(stage, fraction), message)
 
     sections = plan["sections"]
-    states, entries, outro_state = build_states(sections, plan.get("title", ""))
+    # Recordings people made themselves are decided first: a slide with its own voice has no beats to time cards by.
+    mp3s = [os.path.join(out_dir, f"voice{i}.mp3") for i in range(1, len(sections) + 1)]
+    own = own_voice.prepare(sections, fetch_voice, mp3s) if fetch_voice else {}
+    layered = {i for i, s in enumerate(sections) if i not in own and not s.get("reference")
+               and not (s.get("speaker") or voice).startswith("qwen_") and beat_voice.usable(s, i)}
+    states, entries, outro_state = build_states(sections, plan.get("title", ""), layered)
     if plan.get("theme"):  # draw every picture, the closing card included, in the lesson's template
         for state in states:
             state.theme = plan["theme"]
@@ -110,27 +191,32 @@ def make_video(
         marks[name] = time.time()
 
     # 1. photograph every slide picture
-    shots = take_shots(states, app_url, token, os.path.join(out_dir, "shots"), on_progress=report)
+    focus: dict[int, dict[int, tuple[float, float, float, float]]] = {}
+    layers: dict[int, list[Layer | None]] = {}
+    shots = take_shots(states, app_url, token, os.path.join(out_dir, "shots"), on_progress=report, focus_out=focus, layers_out=layers)
     mark("shots")
 
     # 2. record the voice, one file per slide
-    recordings = [os.path.join(out_dir, f"voice{i}.wav") for i in range(1, len(sections) + 1)]
+    speakers, timings, estimated, recordings, beat_times = record_tracks(
+        sections, voice, speed, mp3s, own, fetch_voice, report)
+    used_voice = speakers[0] if len(set(speakers)) == 1 else "Multiple voices"
     music = settings.get("music", True)
-    voices, timings, estimated = tracks.render(
-        sections, voice, speed, recordings, fetch_voice,
-        lambda n, total: report("voice", n / total, f"Recording the voice: slide {n + 1} of {total}"),
-    )
-    voice = voices[0] if len(set(voices)) == 1 else "Multiple voices"
     report("voice", 1.0, "Voice recorded")
     mark("voice")
 
     # 3. work out when everything happens
     durations = [duration(p) for p in recordings]
-    tempo = 1.0 if any(s.get("recording") or s.get("pace", 1) != 1 for s in sections) else narration_tempo(durations, settings.get("durationSec"), speed)
+    tempo = 1.0 if own or any(s.get("pace", 1) != 1 for s in sections) else narration_tempo(durations, settings.get("durationSec"), speed)
     if tempo != 1:
         durations = [d / tempo for d in durations]
         timings = [[{**word, "t": word["t"] / tempo, "d": word["d"] / tempo} for word in slide] for slide in timings]
-    tl = build_timeline(entries, durations, timings)
+        beat_times = {i: {k: t / tempo for k, t in cards.items()} for i, cards in beat_times.items()}
+    tl = build_timeline(entries, durations, timings, [beat_times.get(e.section) for e in entries])
+    for i, slide in enumerate(tl.slides):  # where the camera may go on each scene slide
+        slide.focus_boxes = focus.get(entries[i].section, {})
+        slide.layers = layers.get(entries[i].section, [])
+        if entries[i].layered and not slide.layers:
+            raise RuntimeError(f"Slide {entries[i].section + 1} should be drawn from layers but none were photographed.")
     tl.walkthrough_end = bool(states[outro_state].content.get("walkthroughEnd"))
 
     sounds = []
@@ -155,7 +241,7 @@ def make_video(
     report("audio", 0.0, "Mixing the voice and music")
     out = os.path.join(out_dir, "lesson.mp4")
     mix_audio(video_only, recordings, tl.voice_starts, tl.total, out_dir, out, tempo, music,
-              settings.get("musicLevel", 8) / 100,
+              settings.get("musicLevel", 2) / 100,
               sounds)
     report("audio", 1.0, "Finished")
     mark("audio")
@@ -163,7 +249,7 @@ def make_video(
     with open(os.path.join(out_dir, "captions.srt"), "w", encoding="utf-8") as f:
         f.write(srt(tl.captions))
     with open(os.path.join(out_dir, "timeline.json"), "w", encoding="utf-8") as f:
-        json.dump({"voice": voice, "total": tl.total, "voiceStarts": tl.voice_starts, "tempo": tempo}, f)
+        json.dump({"voice": used_voice, "total": tl.total, "voiceStarts": tl.voice_starts}, f)
 
     chapters = []
     for i, slide in enumerate(tl.slides):
@@ -175,15 +261,16 @@ def make_video(
             words.append(dict(start=round(start, 3), end=round(stop, 3), text=word["w"]))
         motion = slide.animation
         chapters.append(dict(animation=dict(kind=motion.kind, starts=motion.starts, durations=motion.durations,
-                                            reason=motion.reason), start=round(slide.start, 3), end=round(slide.end, 3), voice=voices[i],
+                                            reason=motion.reason), start=round(slide.start, 3), end=round(slide.end, 3), voice=speakers[i],
                              speech=round(slide.voice_start, 3), stop=round(end, 3),
                              peaks=slide.waveform or tracks.peaks(recordings[i]), words=words, estimated=i in estimated))
     clean_up(out_dir)
 
     return {
         "mp4": out, "seconds": round(duration(out), 1), "bytes": os.path.getsize(out),
-        "voice": voice, "captions": captions_on, "took": round(time.time() - started, 1), "parts": parts, "tempo": tempo,
-        "chapters": chapters, "music": music, "speed": speed, "target": settings.get("durationSec"),
+        "voice": used_voice, "captions": captions_on, "took": round(time.time() - started, 1), "parts": parts,
+        "chapters": chapters,
+        "music": music, "speed": speed, "target": settings.get("durationSec"),
         "stages": {
             "photographing": round(marks["shots"] - marks["start"], 1),
             "voice": round(marks["voice"] - marks["shots"], 1),

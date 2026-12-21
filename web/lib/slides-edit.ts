@@ -1,5 +1,6 @@
 // Pure helpers for the Slides step: showing what an AI change would alter, and safe reordering.
 import type { Section } from "@/lib/ai/prompts";
+import { validBeats } from "@/lib/beats";
 import { setOverride, type ElementStyle, type Overrides } from "@/lib/element-style";
 import { MAX_EXTRAS, cropExtra, extraKey, isExtraKey, type Crop, type Extra } from "@/lib/extras";
 
@@ -57,8 +58,15 @@ export function moveItem<T>(list: T[], from: number, to: number): T[] {
  * left them blank, and keep the original design if the AI named one that doesn't exist.
  */
 export function applyRevision(original: Section, revised: Section): Section {
+  const design = revised.design || original.design;
+  const narration = revised.narration.trim() ? revised.narration : original.narration;
+  // Beats only survive while they still add up to the voiceover that ends up on the slide.
+  const { beats: _drop, ...plain } = revised;
+  void _drop;
+  const beats = validBeats(revised.beats, narration, design, revised.cards?.length ?? 0);
   return {
-    ...revised,
+    ...plain,
+    ...(beats ? { beats } : {}),
     speaker: original.speaker,
     recording: original.recording,
     design: revised.design || original.design,

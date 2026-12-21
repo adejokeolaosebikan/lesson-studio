@@ -40,10 +40,10 @@ def test_an_address_that_is_not_ours_is_refused_with_a_message_naming_the_slide(
         ov.recording_path({"recording": {"src": src}}, 3)
 
 
-def test_clean_up_trims_the_silence_at_both_ends_and_makes_a_wav(tmp_path):
+def test_clean_up_trims_the_silence_at_both_ends_and_makes_an_mp3(tmp_path):
     src = tmp_path / "in.wav"
     tone_wav(str(src), [(1.5, False), (2.0, True), (1.5, False)])
-    out = str(tmp_path / "out.wav")
+    out = str(tmp_path / "out.mp3")
     ov.clean_up_recording(src.read_bytes(), "wav", out)
     length = len(ov._pcm(out)) / ov.RATE
     assert 1.9 < length < 2.6  # about the 2 s of sound, not the 5 s file
@@ -51,7 +51,7 @@ def test_clean_up_trims_the_silence_at_both_ends_and_makes_a_wav(tmp_path):
 
 def test_a_file_that_is_not_audio_gives_a_clear_message(tmp_path):
     with pytest.raises(ov.VoiceError, match="couldn't be read"):
-        ov.clean_up_recording(b"this is not audio at all" * 100, "webm", str(tmp_path / "o.wav"))
+        ov.clean_up_recording(b"this is not audio at all" * 100, "webm", str(tmp_path / "o.mp3"))
 
 
 def test_pauses_between_sentences_set_the_sentence_times():
@@ -74,31 +74,27 @@ def test_words_share_each_sentence_by_letters():
 def test_prepare_cleans_each_recorded_slide_and_leaves_the_others_to_the_ai_voice(tmp_path):
     src = tmp_path / "rec.wav"
     tone_wav(str(src), [(0.5, False), (3.0, True), (0.5, False)])
-    paths = [str(tmp_path / f"voice{i}.wav") for i in (1, 2)]
-    open(paths[1] + ".json", "w").write("{}")  # an old AI recording's cache must not survive
+    mp3s = [str(tmp_path / f"voice{i}.mp3") for i in (1, 2)]
+    open(mp3s[1] + ".json", "w").write("{}")  # an old AI recording's cache must not survive
     sections = [{"narration": "Hello there. Second bit."}, {"narration": "x", "recording": {"src": ov.PREFIX + GOOD.replace(".webm", ".wav")}}]
     sections[0], sections[1] = sections[1], sections[0]
     sections[0]["narration"] = "Hello there. Second bit."
-    got = ov.prepare(sections, lambda p: src.read_bytes(), paths)
-    assert list(got) == [0] and os.path.getsize(paths[0]) > 0 and [w["w"] for w in got[0]] == ["Hello", "there", "Second", "bit"]
-    assert os.path.exists(paths[1] + ".json")  # slide 2 has no recording: untouched
+    got = ov.prepare(sections, lambda p: src.read_bytes(), mp3s)
+    assert list(got) == [0] and os.path.getsize(mp3s[0]) > 0 and [w["w"] for w in got[0]] == ["Hello", "there", "Second", "bit"]
+    assert os.path.exists(mp3s[1] + ".json")  # slide 2 has no recording: untouched
 
 
 def test_a_recording_that_cannot_be_downloaded_stops_the_video_with_a_clear_message(tmp_path):
     sections = [{"narration": "Hi.", "recording": {"src": ov.PREFIX + GOOD}}]
     with pytest.raises(ov.VoiceError, match="slide 1 couldn't be loaded"):
-        ov.prepare(sections, lambda p: None, [str(tmp_path / "v.wav")])
+        ov.prepare(sections, lambda p: None, [str(tmp_path / "v.mp3")])
 
 
 def test_speak_all_skips_slides_that_have_their_own_recording(monkeypatch, tmp_path):
     spoken = []
-    def fake_record(text, voice, speed, path):
-        spoken.append(text)
-        path.write_bytes(b"audio")
-        return [{"t": 0, "d": 1, "w": "hi"}]
-
-    monkeypatch.setattr(v, "record", fake_record)
+    async def fake_speak(text, voice, rate, path):
+        spoken.append(text); open(path, "wb").write(b"mp3"); return [{"t": 0, "d": 1, "w": "hi"}]
+    monkeypatch.setattr(v, "_speak", fake_speak)
     own = {0: [{"t": 0, "d": 1, "w": "mine"}]}
-    timings = v.speak_all(["one", "two"], ["af_heart", "bm_george"], 0.9,
-                          [str(tmp_path / "a.wav"), str(tmp_path / "b.wav")], own=own)
-    assert spoken == ["two"] and timings[0] == own[0]
+    used, timings = v.speak_all(["one", "two"], ["en-US-X"], "+0%", [str(tmp_path / "a.mp3"), str(tmp_path / "b.mp3")], own=own)
+    assert spoken == ["two"] and timings[0] == own[0] and used == "en-US-X"

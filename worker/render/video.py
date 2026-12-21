@@ -24,7 +24,8 @@ try:
 except ImportError:
     lesson_frames = None
 
-from .config import CAPTION_HILITE, CRF, FADE, PAUSE, FPS, H, INK, MUSIC_VOLUME, REVEAL, W, ZOOM, caption_font_path
+from .config import CAPTION_HILITE, CRF, FADE, PAUSE, FOCUS_CAMERA, FOCUS_DIM, FOCUS_EDGE, FOCUS_HOLD, FOCUS_MOVE, FOCUS_ZOOM, FPS, H, INK, MUSIC_VOLUME, REVEAL, W, ZOOM, caption_font_path
+from .layers import LayerSlide
 from .music import write_wav
 from .timeline import Caption, Timeline
 
@@ -92,11 +93,61 @@ class CameraSource:
         return Image.frombytes("RGB", size, pixels)
 
 
+def camera_at(t: float, start: float, end: float, direction: int, focus: list[tuple[float, tuple[float, float]]]) -> tuple[float, float, float]:
+    """Where the camera is at time t: (centre x, centre y, zoom), centres as fractions of the picture.
+
+    Without `focus` it is the slow push-in that drifts a little sideways. On a scene slide `focus` lists (when a card starts
+    arriving, its centre): the camera starts on the whole slide, glides to each card as it arrives and holds there while the
+    voice explains it, then pulls back to the whole slide a while after the last card. The crop never leaves the picture."""
+    if not focus:
+        p = min(1.0, max(0.0, (t - start) / max(0.1, end - start)))
+        z = 1 + ZOOM * ease(p)
+        return 0.5 + direction * (1 - 1 / z) / 4 * ease(p), 0.5, z
+    if not FOCUS_CAMERA:
+        return 0.5, 0.5, 1.0  # the picture stays still; only the spotlight (dim_at) follows the explanation
+    keys = [(start, 0.5, 0.5, 1.0)] + [(tk - 0.1, c[0], c[1], 1 + FOCUS_ZOOM) for tk, c in focus]
+    if focus[-1][0] + FOCUS_HOLD < end - 0.5:
+        keys.append((focus[-1][0] + FOCUS_HOLD, 0.5, 0.5, 1 + ZOOM))
+    i = max([j for j, k in enumerate(keys) if k[0] <= t] or [0])
+    if i == 0:
+        cx, cy, z = keys[0][1:]
+    else:
+        a, b = keys[i - 1], keys[i]
+        m = ease((t - b[0]) / FOCUS_MOVE)
+        cx, cy, z = (a[n] + (b[n] - a[n]) * m for n in (1, 2, 3))
+    half = 1 / (2 * z)
+
+    def keep(c: float) -> float:  # inside the picture, and not cropping more than FOCUS_EDGE off either side
+        lo, hi = max(half, 1 - half - FOCUS_EDGE), min(1 - half, half + FOCUS_EDGE)
+        return min(max(c, lo), hi) if lo <= hi else 0.5
+
+    return keep(cx), 0.5, z  # sideways only: the footer line sits too near the bottom edge for the camera to move up or down
+
+
+def dim_at(t: float, k: int, starts: list[float], end: float) -> float:
+    """How faded card number `k` (its place in `starts`, the times the cards start arriving) is at time t: 0 = full strength.
+
+    A card is at full strength while it is being explained; once the next card starts it fades towards the background, and
+    when the camera pulls back after the last card everything comes back to full strength."""
+    if t < starts[k] - 0.1:
+        return 0.0  # not there yet
+    d = 0.0
+    if k + 1 < len(starts):
+        d = FOCUS_DIM * ease((t - (starts[k + 1] - 0.1)) / 0.4)
+    final = starts[-1] + FOCUS_HOLD
+    if FOCUS_CAMERA and final < end - 0.5:  # (only with the camera: the pull-back is what brings everything back to full strength)
+        d *= 1 - ease((t - final) / 0.6)
+    return d
+
+
 class Picture:
     """One slide's pictures with the camera move. Images load when first needed and are dropped once the video has moved on."""
 
-    def __init__(self, paths: list[str], times: list[float], start: float, end: float, camera_dir: int) -> None:
+    def __init__(self, paths: list[str], times: list[float], start: float, end: float, camera_dir: int, cuts: list[bool] | None = None, focus: list[tuple[float, tuple[float, float, float, float]]] | None = None) -> None:
         self.paths, self.times, self.start, self.end, self.dir = paths, times, start, end, camera_dir
+        self.cards = focus or []  # (time it starts arriving, its box on the slide) for each card the camera should visit
+        self.focus = [(t, (b[0] + b[2] / 2, b[1] + b[3] / 2)) for t, b in self.cards]
+        self.cuts = cuts or [False] * len(paths)  # pictures that replace the last one outright instead of fading in
         self.push, self.shake, self.easing = ZOOM, 0, "smooth"
         self.animation = None
         self.focusX = self.focusY = None
@@ -121,12 +172,14 @@ class Picture:
             return self._camera(self._pose[1], t, size)
         k = max(i for i, s in enumerate(self.times) if s <= t) if t >= self.times[0] else 0
         base = self._camera(self._img(k), t, size)
-        if k > 0 and t - self.times[k] < REVEAL:
+        if k > 0 and not self.cuts[k] and t - self.times[k] < REVEAL:
             prev = self._camera(self._img(k - 1), t, size)
             base = Image.blend(prev, base, ease((t - self.times[k]) / REVEAL))
         return base
 
     def _camera(self, img: CameraSource, t: float, size: tuple[int, int]) -> Image.Image:
+        if self.cards and not (self.animation and self.animation.paths):
+            return self._scene_camera(img, t, size)
         p = min(1.0, max(0.0, (t - self.start) / max(0.1, self.end - self.start)))
         progress = ease(p) if self.easing == "smooth" else p
         z = 1 + self.push * progress + self.shake
@@ -143,6 +196,35 @@ class Picture:
         y = min(img.height - sh, max(0, cy - sh / 2))
         box = (x, y, min(img.width, x + sw), min(img.height, y + sh))
         return img.resize(size, box)
+
+    def _scene_camera(self, img: CameraSource, t: float, size: tuple[int, int]) -> Image.Image:
+        fx, fy, z = camera_at(t, self.start, self.end, self.dir, self.focus)
+        sw, sh = img.width / z, img.height / z
+        cx, cy = fx * img.width, fy * img.height
+        # (a crop sitting exactly on the picture's edge can come out a hair outside it through rounding: the resizer refuses that)
+        x0 = min(max(cx - sw / 2, 0.0), img.width - sw)
+        y0 = min(max(cy - sh / 2, 0.0), img.height - sh)
+        box = (x0, y0, x0 + sw, y0 + sh)
+        out = img.resize(size, box)
+        return self._spotlight(out, box, img, t) if self.cards else out
+
+    def _spotlight(self, out: Image.Image, box: tuple[float, float, float, float], img: CameraSource, t: float) -> Image.Image:
+        """Fade the cards that have already been explained towards the background, so the eye stays on the current one."""
+        starts = [s for s, _ in self.cards]
+        for k, (_, (bx, by, bw, bh)) in enumerate(self.cards):
+            d = dim_at(t, k, starts, self.end)
+            if d <= 0.004:
+                continue
+            pad = 0.006  # a little beyond the card so its shadow fades with it
+            sx, sy = out.width / (box[2] - box[0]), out.height / (box[3] - box[1])
+            x0 = max(0, round(((bx - pad) * img.width - box[0]) * sx)); y0 = max(0, round(((by - pad * 1.8) * img.height - box[1]) * sy))
+            x1 = min(out.width, round(((bx + bw + pad) * img.width - box[0]) * sx)); y1 = min(out.height, round(((by + bh + pad * 1.8) * img.height - box[1]) * sy))
+            if x1 <= x0 or y1 <= y0:
+                continue
+            colour = out.getpixel((max(0, x0 - 2), max(0, y0 - 2)))  # the background just outside the card's top-left corner
+            region = out.crop((x0, y0, x1, y1))
+            out.paste(Image.blend(region, Image.new("RGB", region.size, colour), d), (x0, y0))
+        return out
 
 
 @dataclass
@@ -189,9 +271,12 @@ def _init_worker(counters) -> None:
     _COUNTERS = counters
 
 
-def _pictures(job: Job) -> list[Picture]:
-    pics = [
-        Picture([job.shot_paths[i] for i in job.state_index[n]], s.state_times, s.start, s.camera_end, s.camera_dir)
+def _pictures(job: Job) -> list[Picture | LayerSlide]:
+    pics: list[Picture | LayerSlide] = [
+        LayerSlide(job.shot_paths[job.state_index[n][0]], s.layers, s.layer_times, s.start, s.camera_end)
+        if s.layers else
+        Picture([job.shot_paths[i] for i in job.state_index[n]], s.state_times, s.start, s.camera_end, s.camera_dir, s.cuts,
+                [(t, b) for k, t in s.focus_cards if (b := s.focus_boxes.get(k))])
         for n, s in enumerate(job.tl.slides)
     ]
     for picture, slide in zip(pics, job.tl.slides):
@@ -201,7 +286,7 @@ def _pictures(job: Job) -> list[Picture]:
     return pics
 
 
-def render_frame(t: float, pictures: list[Picture], tl: Timeline, painter: CaptionPainter | None, white: Image.Image) -> Image.Image:
+def render_frame(t: float, pictures: list, tl: Timeline, painter: CaptionPainter | None, white: Image.Image) -> Image.Image:
     """Everything that makes up the frame at time t. Depends only on t, so any frame can be drawn on its own."""
     idx = max(i for i, p in enumerate(pictures) if p.start <= t)
     # Keep the slide at a constant scale through pauses so subtitles never cover the lesson.

@@ -1,14 +1,13 @@
 """Exercise the narration contract without requiring network access."""
 import hashlib
 import io
-import json
 import socket
 import wave
 from types import SimpleNamespace
 
 import pytest
 
-from render import model, voice
+from render import model, onnx_voice as voice
 
 
 def test_download_is_verified_before_publish_and_cached(tmp_path, monkeypatch):
@@ -38,30 +37,6 @@ def test_word_timings_follow_written_numbers_across_pauses():
         voice.word_times(["Pay"], ["a"], [])
 
 
-def test_rerender_only_reuses_complete_matching_recordings(tmp_path, monkeypatch):
-    calls = []
-
-    def record(text, name, speed, path):
-        calls.append(text)
-        path.write_bytes(b"pcm")
-        return [{"w": text, "t": 0, "d": 1}]
-
-    monkeypatch.setattr(voice, "record", record)
-    paths = [str(tmp_path / f"{i}.wav") for i in range(2)]
-    first = voice.speak_all(["one", "two"], "af_heart", 0.9, paths)
-    assert voice.speak_all(["one", "two"], "af_heart", 0.9, paths) == first
-    voice.speak_all(["one", "three"], "af_heart", 0.9, paths)
-    assert calls == ["one", "two", "three"]
-    voice.speak_all(["one", "three"], "bf_emma", 0.9, paths)
-    voice.speak_all(["one", "three"], "bf_emma", 0.99, paths)
-    assert len(calls) == 7
-    (tmp_path / "0.wav").write_bytes(b"x")
-    meta = tmp_path / "1.wav.json"
-    meta.write_text(json.dumps({**json.loads(meta.read_text()), "engine": "old"}))
-    voice.speak_all(["one", "three"], "bf_emma", 0.99, paths)
-    assert len(calls) == 9
-
-
 @pytest.mark.skipif(not (model.directory() / model.MODEL).exists(), reason="run python -m render.model first")
 def test_offline_voice_covers_expanded_words_and_batch_joins(tmp_path, monkeypatch):
     def offline(*args):
@@ -77,21 +52,6 @@ def test_offline_voice_covers_expanded_words_and_batch_joins(tmp_path, monkeypat
         duration = wav.getnframes() / wav.getframerate()
     assert all(0 <= w["t"] < w["t"] + w["d"] <= duration for w in words)
     assert all(a["t"] + a["d"] <= b["t"] + 1e-6 for a, b in zip(words, words[1:]))
-
-
-def test_slide_voice_override_rerecords_only_that_slide(tmp_path, monkeypatch):
-    seen = []
-
-    def record(text, name, speed, path):
-        seen.append((text, name))
-        path.write_bytes(b"wave")
-        return [{"w": text, "t": 0, "d": 1}]
-
-    monkeypatch.setattr(voice, "record", record)
-    paths = [str(tmp_path / f"{n}.wav") for n in range(2)]
-    voice.speak_all(["one", "two"], "af_heart", 0.9, paths)
-    voice.speak_all(["one", "two"], ["af_heart", "bf_emma"], 0.9, paths)
-    assert seen == [("one", "af_heart"), ("two", "af_heart"), ("two", "bf_emma")]
 
 
 @pytest.mark.skipif(not (model.directory() / model.MODEL).exists(), reason="local model unavailable")

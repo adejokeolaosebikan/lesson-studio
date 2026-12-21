@@ -1,6 +1,6 @@
 import pytest
 
-from render.pipeline import STAGE_WEIGHTS, clean_up, overall, validate, narration_tempo
+from render.pipeline import STAGE_WEIGHTS, clean_up, narration_tempo, overall, validate
 
 
 def test_stage_weights_add_up_to_the_whole_job():
@@ -28,11 +28,11 @@ def test_clean_up_removes_the_heavy_files_but_keeps_the_result_and_the_voice_rec
     monkeypatch.delenv("KEEP_WORK", raising=False)
     (tmp_path / "shots").mkdir()
     (tmp_path / "shots" / "state0.png").write_bytes(b"x")
-    for name in ("voices.wav", "music.wav", "video_only.mp4", "lesson.mp4", "captions.srt", "voice1.wav", "voice1.wav.json"):
+    for name in ("voices.wav", "music.wav", "video_only.mp4", "lesson.mp4", "captions.srt", "voice1.mp3", "voice1.mp3.json"):
         (tmp_path / name).write_bytes(b"x")
     clean_up(str(tmp_path))
     left = sorted(p.name for p in tmp_path.iterdir())
-    assert left == ["captions.srt", "lesson.mp4", "voice1.wav", "voice1.wav.json"]
+    assert left == ["captions.srt", "lesson.mp4", "voice1.mp3", "voice1.mp3.json"]
 
 
 def test_clean_up_can_be_switched_off_and_never_fails_on_missing_files(tmp_path, monkeypatch):
@@ -71,3 +71,23 @@ def test_caption_space_stays_clear_during_pauses():
     assert frame.getpixel((W // 2, H - CAPTION_BAND)) == (255, 255, 255)
     plain = render_frame(2, [slide], timeline, None, white)
     assert plain.getpixel((W // 2, H - 1)) == (0, 0, 255)
+
+
+def test_recordings_override_speakers_and_fallback_applies_only_within_a_group(monkeypatch):
+    from render import pipeline
+    calls = []
+
+    def fake_speak(texts, voices, rate, paths, on_slide):
+        calls.append((texts, voices[0], paths))
+        for i in range(len(paths)):
+            on_slide(i, len(paths))
+        return voices[0], [[{"w": t}] for t in texts]
+
+    monkeypatch.setattr(pipeline, "speak_all", fake_speak)
+    slides = [{"narration": "first"}, {"narration": "mine", "speaker": "en-US-EricNeural"},
+              {"narration": "third", "speaker": "en-US-RogerNeural"}, {"narration": "last"}]
+    voices, timings = pipeline.narrate(slides, "kokoro:af_heart", "+0%", list("abcd"),
+                                       {1: [{"w": "mine"}]}, lambda *args: None)
+    assert calls == [(["first", "last"], "kokoro:af_heart", ["a", "d"]), (["third"], "en-US-RogerNeural", ["c"])]
+    assert voices == ["kokoro:af_heart", "Your own voice", "en-US-RogerNeural", "kokoro:af_heart"]
+    assert [s[0]["w"] for s in timings] == ["first", "mine", "third", "last"]

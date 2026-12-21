@@ -2,7 +2,7 @@ import type { Section } from "./ai/prompts";
 import { normalizeRecording, type Recording } from "./slide-voice";
 import { DEFAULTS, SPEEDS, type LessonSettings } from "./timing";
 import { DEFAULT_THEME, type Theme } from "./theme";
-import { VOICES } from "./voices";
+import { isKnownVoice as known } from "./voices";
 import { normalizeExtras, type Extra } from "./extras";
 
 import { readTour } from "./walkthrough";
@@ -64,7 +64,6 @@ export function editPassage(scene: Scene, selection: { start: number; end: numbe
 
 const between = (n: unknown, low: number, high: number) =>
   typeof n === "number" && Number.isFinite(n) && n >= low && n <= high;
-const known = (voice: string) => VOICES.some(v => v.id === voice);
 export const voiceKey = (r: Recording) => r.src.slice("/api/slide-voice/".length);
 
 export function validScene(scene: Scene, owns: (recording: Recording) => boolean) {
@@ -100,7 +99,7 @@ export function validScene(scene: Scene, owns: (recording: Recording) => boolean
 export function buildCut(source: Cut, input: Cut, owns: (r: Recording) => boolean, ownsImage: (src: string) => boolean): Cut | null {
   const s = input?.settings;
   if (!s || !known(s.voice) || !SPEEDS.some(p => p.id === s.speed) ||
-    typeof s.music !== "boolean" || typeof s.captions !== "boolean" || s.musicLevel === null || !between(s.musicLevel ?? 8, 0, 20) ||
+    typeof s.music !== "boolean" || typeof s.captions !== "boolean" || s.musicLevel === null || !between(s.musicLevel ?? 2, 0, 20) ||
     !Array.isArray(input.sections) || input.sections.length !== source.sections.length) return null;
   const sections: Scene[] = [];
   for (const [i, scene] of input.sections.entries()) {

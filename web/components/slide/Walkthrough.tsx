@@ -301,7 +301,7 @@ export function Walkthrough({
             letterSpacing: u(1.4),
           }}
         >
-          {String(page).padStart(2, "0")} &nbsp; / &nbsp; {String(i + 1).padStart(2, "0")}
+          Scene {page} &nbsp; · &nbsp; Step {i + 1} of {n}
         </span>
       </div>
       <div

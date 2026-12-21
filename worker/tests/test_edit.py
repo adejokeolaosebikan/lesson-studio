@@ -46,7 +46,9 @@ def test_qwen_reuses_clean_audio_and_applies_new_filters_once(monkeypatch, tmp_p
 
     def render(**fields):
         scene = dict(narration="Check the sound.", **fields)
-        voices, timings, estimated = tracks.render([scene], "qwen_ryan", "normal", [path], None, lambda *_: None)
+        from render.pipeline import record_tracks
+        voices, timings, estimated, _, _ = record_tracks(
+            [scene], "qwen_ryan", "normal", [str(tmp_path / "slide.mp3")], {}, None, lambda *_: None)
         assert estimated == {0} and len(timings[0]) == 3
         assert max(tracks.peaks(path)) > 0
         return voices[0], tracks.voice.duration(path)

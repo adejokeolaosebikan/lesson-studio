@@ -16,24 +16,23 @@ export default function PrivacyPage() {
       <h2>What we collect</h2>
       <ul>
         <li>Your <strong>email address and name</strong>, from the sign-up form or from Google if you choose “Continue with Google”. From Google we ask only for your basic profile and email, nothing else.</li>
-        <li>The <strong>lessons you create</strong>: your topics, outlines, scripts, slides, uploaded slide images, logos, recordings, saved video drafts and voice references, and the videos made from them.</li>
+        <li>The <strong>lessons you create</strong>: your topics, outlines, scripts, slides, draft video edits, voice recordings, uploaded slide images and logos, and the videos made from them.</li>
         <li>Simple <strong>usage records</strong>, such as when a video was requested, so we can apply daily limits and fix problems.</li>
       </ul>
 
       <h2>What we do with it</h2>
       <ul>
         <li>Sign you in and show you your own lessons.</li>
-        <li>When you share a draft, the selected Studio account can see its title, video and review comments. We remove access and delete these comments when you end review, approve that video or delete it. The reviewer may retain a copy.</li>
-        <li>Write and illustrate your lessons. Your topic, references and draft go to the writing provider selected in Profile or the default model (DeepSeek through OpenRouter). The default model also checks lesson claims against your sources. We send screenshots and related notes to the configured image provider (Claude through OpenRouter in the team setup) to suggest descriptions and where to point.</li>
-        <li>Turn the script into a spoken voice-over. Qwen and Kokoro generate narration on the computer running Lesson Studio. You can choose to synthesize speech from a recording of your own voice. No script or recording is sent to an external speech service.</li>
+        <li>Write and illustrate your lessons. The text of your lesson is sent to an AI provider (Anthropic, the maker of Claude) so it can draft the outline, script and slides.</li>
+        <li>Turn the script into a spoken voice-over. The video worker can speak text itself or send it to a speech service. Where available, personal voice synthesis uses a recording you uploaded and agreed to use. People with access to a shared lesson can access its media and exported edits.</li>
         <li>Keep the service running and safe.</li>
       </ul>
       <p>We do not sell your data and we do not use it for advertising.</p>
 
       <h2>Where it is kept</h2>
       <p>
-        The computer running Lesson Studio stores account details, lessons and screenshots in SQLite.
-        It renders videos locally and saves the videos and narration files in a private directory.
+        Account details, lessons and files are stored with Supabase (database, sign-in and file storage). The website runs on Google Cloud
+        (Firebase App Hosting). These providers process data on our behalf. Videos are made on a computer run by the Lesson Studio team and uploaded back to storage.
       </p>
 
       <h2>How long we keep it</h2>

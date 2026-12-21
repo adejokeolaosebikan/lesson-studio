@@ -1,11 +1,14 @@
 import { ShareDraft } from "./DraftReview";
-import { authorReviews } from "@/lib/sqlite/server";
+import { draftReviews } from "@/lib/draft-reviews";
 import Link from "next/link";
 import { CheckCircle2, Plus, Scissors } from "lucide-react";
 import VideoCardActions from "@/components/VideoCardActions";
 import VideoDetails, { type VideoFacts } from "@/components/VideoDetails";
 import VideoPlayer from "@/components/VideoPlayer";
+import ApprovalBox from "@/components/ApprovalBox";
 import { isStale } from "@/lib/lesson-steps";
+import type { Role } from "@/lib/lesson-roles";
+import type { ApprovalRequest } from "@/lib/sharing-data";
 import type { LessonVideo } from "@/lib/video-data";
 
 const badge = "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold";
@@ -15,9 +18,9 @@ const badge = "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs
  * making another: all videos stay here until you delete them.
  */
 export default async function VideoLibrary({
-  lessonId, videos, approvedId, planRev, facts, rendering, makeHref,
-}: { lessonId: string; videos: LessonVideo[]; approvedId: string | null; planRev: number | null | undefined; facts: VideoFacts; rendering: boolean; makeHref: string }) {
-  const reviews = await authorReviews();
+  lessonId, videos, approvedId, planRev, facts, rendering, makeHref, role = "owner", userId = "", requests = [], names = {},
+}: { role?: Role; userId?: string; requests?: ApprovalRequest[]; names?: Record<string, string>; lessonId: string; videos: LessonVideo[]; approvedId: string | null; planRev: number | null | undefined; facts: VideoFacts; rendering: boolean; makeHref: string }) {
+  const reviews = await draftReviews(false, lessonId);
   return (
     <div className="grid gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -45,14 +48,20 @@ export default async function VideoLibrary({
         <ol className="grid gap-5" aria-label="Videos">
           {videos.map((v, i) => {
             const approved = v.id === approvedId;
-            const reviewer = reviews.reviewer(v.id);
+            const reviewer = reviews?.find(r => r.id === v.id);
             const stale = isStale(v.plan_rev, planRev);
+            const made = Object.keys(names).length > 1; // name the maker only when more than one person works on the lesson
             const n = videos.length - i; // numbered in the order they were made
+            const open = requests.find(r => r.state === "pending") ?? null;
+            const forThis = requests.filter(r => r.video_id === v.id);
+            const pendingHere = open?.video_id === v.id ? open : null;
+            const answered = forThis.find(r => r.state !== "pending") ?? null;
+            const canDelete = role === "owner" || (role === "editor" && !!userId && v.made_by === userId);
             return (
               <li key={v.id} className={`grid gap-4 rounded-3xl border p-4 sm:p-5 ${approved ? "border-[#9fd9b9] bg-[#e3f5ec]/40" : "border-line"}`}>
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-base font-bold">Video {n}</h3>
-                  {(v.hasSource || (v.plan_rev != null && v.plan_rev === planRev)) &&
+                  {(role === "owner" || role === "editor") && (v.hasSource || (v.plan_rev != null && v.plan_rev === planRev)) &&
                     <Link href={`/editor/${lessonId}/${v.id}`} className="order-last ml-auto inline-flex items-center gap-2 rounded-xl bg-blue px-4 py-3 text-sm font-bold text-white hover:bg-blue-deep">
                       <Scissors size={16} aria-hidden />Edit video
                     </Link>}
@@ -61,10 +70,13 @@ export default async function VideoLibrary({
                   {stale && <span className={`${badge} bg-[#fff2d6] text-[#8e5b00]`}>Made from earlier slides</span>}
                 </div>
                 {stale && <p className="text-sm text-muted">The script or slides changed after this video was made. It still plays, downloads and can be approved.</p>}
-                {!approved && <ShareDraft id={v.id} reviewer={reviewer} />}
+                {role === "owner" && reviews && !approved && <ShareDraft id={v.id} reviewer={reviewer} />}
                 <VideoPlayer video={v} />
                 <VideoDetails video={v} facts={facts} />
-                <VideoCardActions approvedId={approvedId} shared={reviewer?.review} lessonId={lessonId} videoId={v.id} approved={approved} downloadUrl={v.downloadUrl} />
+                {made && v.made_by && names[v.made_by] && <p className="text-xs text-muted">Made by {names[v.made_by]}{v.made_by === userId ? " (you)" : ""}</p>}
+                {role !== "commenter" && <ApprovalBox lessonId={lessonId} videoId={v.id} role={role} userId={userId} approvedId={approvedId} approved={approved} stale={stale}
+                  pending={pendingHere} answered={answered} anotherPending={!!open && !pendingHere} requesterName={pendingHere ? names[pendingHere.requested_by] ?? "An editor" : ""} />}
+                <VideoCardActions canApprove={role === "owner"} canDelete={canDelete} approvedId={approvedId} shared={reviewer?.review} lessonId={lessonId} videoId={v.id} approved={approved} downloadUrl={v.downloadUrl} />
               </li>
             );
           })}

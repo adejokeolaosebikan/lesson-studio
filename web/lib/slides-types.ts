@@ -6,7 +6,7 @@ export type CommentRow = {
   original?: Section;
   body: string;
   status: "open" | "applied" | "dismissed";
-  range: { selectedText?: string } | null;
+  range: { selectedText?: string; original?: Section } | null;
   patch: Section | null; // the change the AI proposed; applied only if the user accepts
   created_at: string;
 };

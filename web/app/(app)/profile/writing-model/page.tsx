@@ -8,16 +8,14 @@ import { writingProfile } from "@/lib/ai/writing-choice";
 
 async function Settings() {
   const profile = await writingProfile();
-  const providers = configuredProviders()
-    .filter(p => p.id !== zaiPlanId || ownsZaiPlan(profile.id))
-    .map(({ id, name, prices }) => ({ id, name, prices }));
-  if (!providers.length) return <p>Writing uses {aiLabel()}. No additional providers are connected.</p>;
   return (
     <ModelPicker
       current={profile.writing_model ?? null}
       defaultLabel={aiLabel()}
       defaultProvider={process.env.AI_PROVIDER ?? "mock"}
-      providers={providers}
+      providers={configuredProviders()
+        .filter((p) => p.id !== zaiPlanId || ownsZaiPlan(profile.id))
+        .map(({ id, name, prices }) => ({ id, name, prices }))}
     />
   );
 }

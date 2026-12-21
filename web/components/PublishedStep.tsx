@@ -1,3 +1,4 @@
+import DownloadPackage from "./DownloadPackage";
 import Link from "next/link";
 import VideoDetails, { type VideoFacts } from "@/components/VideoDetails";
 import VideoPlayer from "@/components/VideoPlayer";
@@ -29,7 +30,7 @@ export default function PublishedStep({ video, facts, reviewHref, lessonId, curr
       )}
       <p className="rounded-2xl bg-[#f1f3f7] px-4 py-3 text-sm text-ink/80">
         <a className="font-bold text-blue underline" href={`/export/${lessonId}`}>Export slides and how-to guide</a>
-        {video && current && <> · <a className="font-bold text-blue underline" href={`/api/handout/${lessonId}?video=${video.id}`}>Download lesson package</a>
+        {video && current && <> · <DownloadPackage lessonId={lessonId} videoId={video.id} />
           <span className="mt-2 block">The ZIP includes the approved MP4, guide and a file manifest for handoff. Studio won’t upload it to Skill Swap.</span>
         </>}
         {video && !current && <span className="mt-2 block">Approve a video of the current slides to download a matching package.</span>}

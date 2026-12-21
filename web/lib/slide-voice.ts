@@ -1,8 +1,9 @@
-// A person's own recording of a slide's voiceover. Stored privately with the lesson, shown
+// A person's own recording of a slide's voiceover. Kept in a private storage bucket in a folder named for the person, shown
 // back to them at /api/slide-voice/<person>/<lesson>/<name>, and used by the video maker instead of the AI voice for that slide.
 // Pure helpers here, tested. (Pictures work the same way: see slide-images.ts.)
 import { newImageName } from "@/lib/slide-images";
 
+export const VOICE_BUCKET = "slide-voice";
 /** A slide's voiceover is about a minute of speech. This is the safety limit, not the normal size. */
 export const MAX_VOICE_BYTES = 8 * 1024 * 1024;
 export const MAX_VOICE_SECONDS = 180;

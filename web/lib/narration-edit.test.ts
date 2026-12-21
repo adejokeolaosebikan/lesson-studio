@@ -8,12 +8,12 @@ const second = normalizeSection({ heading: "End", narration: "Bye", background: 
 const plan = { title: "Example", objective: "Learn", sections: [first, second], approved: true };
 
 it("changes only the requested narration and keeps the author's voice through a slide rewrite", () => {
-  const edits = [first, { ...second, heading: "Ignore this", speaker: "am_puck", narration: "Goodbye." }];
+  const edits = [first, { ...second, heading: "Ignore this", speaker: "en-US-RogerNeural", narration: "Goodbye." }];
   const next = editNarration(plan, edits)!;
   expect(next.sections[0]).toBe(first);
-  expect(next.sections[1]).toEqual({ ...second, speaker: "am_puck", narration: "Goodbye." });
-  expect(normalizePlan(next, "")?.sections[1].speaker).toBe("am_puck");
-  expect(applyRevision(next.sections[1], first).speaker).toBe("am_puck");
+  expect(next.sections[1]).toEqual({ ...second, speaker: "en-US-RogerNeural", narration: "Goodbye." });
+  expect(normalizePlan(next, "")?.sections[1].speaker).toBe("en-US-RogerNeural");
+  expect(applyRevision(next.sections[1], first).speaker).toBe("en-US-RogerNeural");
   expect(editNarration(next, [first, second])?.sections[1].speaker).toBeUndefined();
 });
 

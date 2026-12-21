@@ -1,34 +1,39 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { authorStore } from "@/lib/sqlite/server";
-import { editSource } from "@/lib/sqlite/cuts";
-import { buildCut, voiceKey, type Cut } from "@/lib/cut";
-import { utcDayStart } from "@/lib/usage";
+import { allowedReferences, signedRequest, workspace } from "@/lib/video-edit";
+import { isCloudWorkerConfigured, startVideoJob } from "@/lib/cloud-job";
+import { videoRequestMessage } from "@/lib/video-errors";
+import type { Cut } from "@/lib/cut";
+
+const stale = "Another tab changed this draft. Copy your edits and refresh.";
 
 export async function saveCut(lesson: string, video: string, revision: number, draft: Cut) {
-  const store = await authorStore();
-  const source = editSource(store, lesson, video);
-  if (!source) return { error: "This video or its original script is no longer available." };
-  const cut = buildCut(source, draft, r => !!store.recording(lesson, voiceKey(r)), src => {
-    const key = src.slice("/api/slide-image/".length);
-    return key.startsWith(`${store.owner}/${lesson}/`) && !!store.image(key);
-  });
-  if (!cut) return { error: "Check the narration, voice settings and media for each scene." };
-  const next = store.saveDraft(lesson, video, revision, cut);
-  return next ? { revision: next } : { error: "Another tab changed this draft. Copy your edits and refresh." };
+  const edit = await workspace(lesson,video);
+  if (!edit) return { error: "This video or its original script is no longer available." };
+  const cut = edit.validate(draft);
+  if (!cut || !await allowedReferences(edit,cut.sections))
+    return { error: "Check the narration, voice settings and your uploaded media for each scene." };
+  const { data, error } = await edit.db.rpc("save_video_edit", { p_video: video, p_revision: revision, p_body: cut });
+  if (error) return { error: "Couldn't save the draft. Check your connection and editing access." };
+  return data ? { revision: Number(data) } : { error: stale };
 }
 
 export async function exportCut(lesson: string, video: string, revision: number) {
-  const store = await authorStore();
-  const error = store.queue(lesson, utcDayStart(Date.now()), undefined, { video, revision });
-  if (!error) revalidatePath(`/lessons/${lesson}`);
-  return error;
+  const edit = await workspace(lesson,video);
+  if (!edit?.saved || edit.revision !== revision) return stale;
+  if (!await allowedReferences(edit,edit.saved.sections)) return "Use only your own voice uploads as references.";
+  const request = signedRequest("video-edit",{ lesson, video, author: edit.userId, revision, cut: edit.saved });
+  if (!request) return "The video maker needs a render token.";
+  const { error } = await edit.db.rpc("request_video_edit", { p_video: video, p_revision: revision, p_request: request });
+  if (error) return error.message.includes("changed_edit") ? stale : videoRequestMessage(error);
+  if (isCloudWorkerConfigured()) await startVideoJob();
+  revalidatePath(`/lessons/${lesson}`);
+  return null;
 }
 
 export async function suggestLine(lesson: string, video: string, text: string, instruction: string) {
-  const store = await authorStore();
-  if (!store.entry("video", lesson, video) || !text?.trim() || text.length > 5000 || !instruction?.trim() || instruction.length > 1000)
+  if (!await workspace(lesson,video) || !text?.trim() || text.length > 5000 || !instruction?.trim() || instruction.length > 1000)
     return { error: "Choose a passage and describe your change." };
   try {
     const { writingProvider } = await import("@/lib/ai/writing-choice");

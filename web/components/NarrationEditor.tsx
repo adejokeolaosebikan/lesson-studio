@@ -7,12 +7,12 @@ import { fmt, slideTimecodes, type SpeedId } from "@/lib/timing";
 import { VOICES, voiceName } from "@/lib/voices";
 import type { Recording } from "@/lib/slide-voice";
 import type { NarrationEdit } from "@/lib/narration-edit";
-import type { VideoSummary } from "@/lib/video-data";
+import type { LessonVideo } from "@/lib/video-data";
 
 export type EditProps = {
   revision: number;
   sections: (NarrationEdit & { heading: string; recording?: Recording })[];
-  previous?: Pick<VideoSummary, "id" | "chapters">;
+  previous?: Pick<LessonVideo, "url" | "chapters">;
   hasVideos: boolean;
 };
 
@@ -75,7 +75,7 @@ export default function NarrationEditor({ lessonId, sections, previous, revision
       </div>
       <div className={previous ? "grid min-w-0 items-start gap-5 md:grid-cols-2" : ""}>
         {previous && <video ref={video} className="aspect-video w-full rounded-xl bg-black" controls playsInline
-          aria-label="Previous video" src={`/api/video/${lessonId}/${previous.id}#t=0.6`}
+          aria-label="Previous video" src={previous.url}
           onTimeUpdate={e => {
             if (!chapters) return;
             const time = e.currentTarget.currentTime;

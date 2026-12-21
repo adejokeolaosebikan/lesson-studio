@@ -3,7 +3,7 @@ import type { Screen } from "@/lib/screens";
 import type { Lesson, StepKey } from "@/lib/data";
 import type { Plan, Proposal } from "@/lib/ai/prompts";
 import { DEFAULTS, slideTimecodes, words, type LessonSettings } from "@/lib/timing";
-import { renderVoice } from "@/lib/voices";
+import { voiceName } from "@/lib/voices";
 
 export type IdeaState = {
   release?: import("./skill-release").Release;
@@ -31,9 +31,9 @@ export type LessonRow = {
   slides: Record<string, unknown> | null;
   created_at: string;
   updated_at: string;
-  /** Counts changes to the script and slides. */
+  /** Counts changes to the script and slides (migration 0007). Absent until that is run. */
   plan_rev?: number | null;
-  /** The approved video. */
+  /** The approved video (migration 0007). */
   final_video_id?: string | null;
 };
 
@@ -67,7 +67,7 @@ export function toLesson(row: LessonRow, now: number): Lesson {
     audience: proposal?.audience ?? "",
     stage: row.stage,
     durationSec: settings.durationSec,
-    voice: renderVoice(settings.voice).name,
+    voice: voiceName(settings.voice),
     slides: sections.length,
     captions: settings.captions,
     approved: row.final_video_id === undefined ? undefined : Boolean(row.final_video_id),

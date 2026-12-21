@@ -1,11 +1,10 @@
-import type { VideoSummary } from "@/lib/video-data";
+import type { LessonVideo } from "@/lib/video-data";
 import Link from "next/link";
 import Slide from "@/components/slide/Slide";
 import VideoSettings from "@/components/VideoSettings";
 import type { LessonRow } from "@/lib/lesson-view";
 import { DEFAULTS, fmt, lengths } from "@/lib/timing";
 import type { Theme } from "@/lib/theme";
-import { renderVoice } from "@/lib/voices";
 
 /**
  * Step 4: choose the voice and captions (saved as you pick), then queue the video. This page is for making a video; the
@@ -13,8 +12,8 @@ import { renderVoice } from "@/lib/voices";
  * progress is in the panel at the top of the page.
  */
 export default function VideoStep({
-  row, busy, theme, latest, videoCount, staleCount, reviewHref, slidesHref,
-}: { row: LessonRow; latest?: VideoSummary; busy: boolean; theme?: Theme; videoCount: number; staleCount: number; reviewHref: string; slidesHref: string }) {
+  row, busy, theme, latest, videoCount, staleCount, reviewHref, slidesHref, creditNote, renderingNote,
+}: { creditNote?: string; renderingNote?: string | null; row: LessonRow; latest?: LessonVideo | null; busy: boolean; theme?: Theme; videoCount: number; staleCount: number; reviewHref: string; slidesHref: string }) {
   const settings = { ...DEFAULTS, ...(row.settings ?? {}) };
   const sections = row.plan?.sections ?? [];
   const len = lengths(sections, settings.speed);
@@ -39,8 +38,8 @@ export default function VideoStep({
 
       <VideoSettings slidesHref={slidesHref} lessonId={row.id} speed={settings.speed} music={settings.music ?? true}
         revision={row.plan_rev ?? 0} sections={sections.map(({ heading, narration, speaker, recording }) => ({ heading, narration, speaker, recording }))}
-        previous={latest && latest.plan_rev === row.plan_rev ? { id: latest.id, chapters: latest.chapters } : undefined}
-        hasVideos={videoCount > 0} voice={renderVoice(settings.voice).id} captions={settings.captions} busy={busy} />
+        previous={latest && latest.plan_rev === row.plan_rev ? { url: latest.url, chapters: latest.chapters } : undefined}
+        hasVideos={videoCount > 0} voice={settings.voice} captions={settings.captions} busy={busy} note={creditNote} rendering={renderingNote} />
 
       <section className="grid gap-3" aria-label="Your slides">
         <div className="flex flex-wrap items-center justify-between gap-2">

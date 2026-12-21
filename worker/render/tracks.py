@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import tempfile
 import wave
@@ -11,7 +10,8 @@ from pathlib import Path
 import numpy as np
 
 from . import own_voice, qwen, voice
-from .config import SPEED_RATES, VOICE_IDS
+from .config import SPEED_RATES
+from .kokoro_voice import speed_of
 
 
 def peaks(path: str, count=320):
@@ -23,7 +23,7 @@ def peaks(path: str, count=320):
 
 def process(src: Path, target: str, scene: dict, pace: float):
     pitch = 2 ** (scene.get("pitch", 0) / 12)
-    filters = []
+    filters = ["aresample=24000"]
     if scene.get("denoise"):
         filters.append("afftdn=nr=12:nf=-42:tn=1")
     if pitch != 1:
@@ -37,36 +37,24 @@ def process(src: Path, target: str, scene: dict, pace: float):
                     "-ar", "24000", "-ac", "1", target], check=True, timeout=60)
 
 
-def prepare(scene, speaker, speed, target, fetch):
+def prepare_qwen(scene, speaker, speed, target, fetch):
     text = scene["narration"]
     raw = Path(target).with_suffix(".raw.wav")
-    rate = SPEED_RATES[speed]
-    pace = scene.get("pace", 1)
-    words = None
-    if scene.get("recording"):
-        own_voice.prepare([scene], fetch, [str(raw)])
-    elif speaker.startswith("qwen_") or scene.get("reference"):
-        reference = scene.get("reference")
-        meta = raw.with_suffix(".wav.json")
-        key = [qwen.MODELS["qwen-base" if reference else "qwen-tts"][1], text, speaker, reference]
-        if not (raw.exists() and meta.exists() and meta.read_text() == json.dumps(key)):
-            meta.unlink(missing_ok=True)
-            with tempfile.TemporaryDirectory() as folder:
-                example = None
-                if reference:
-                    example = str(Path(folder) / "example.wav")
-                    own_voice.prepare([dict(recording=reference, narration="Reference")], fetch, [example])
-                    if not 3 <= voice.duration(example) <= 90:
-                        raise ValueError("Use a clean 3 to 90 second recording of your own voice as a reference.")
-                qwen.synthesize(text, speaker, raw, example)
-            meta.write_text(json.dumps(key))
-        pace *= rate / SPEED_RATES["normal"]
-    else:
-        words = voice.recording(text, speaker, rate, raw)
-    process(raw, target, scene, pace)
-    if words is not None:
-        ratio = voice.duration(target) / voice.duration(str(raw))
-        return [{**w, "t": w["t"] * ratio, "d": w["d"] * ratio} for w in words]
+    reference = scene.get("reference")
+    meta = raw.with_suffix(".wav.json")
+    key = [qwen.MODELS["qwen-base" if reference else "qwen-tts"][1], text, speaker, reference]
+    if not (raw.exists() and meta.exists() and meta.read_text() == json.dumps(key)):
+        meta.unlink(missing_ok=True)
+        with tempfile.TemporaryDirectory() as folder:
+            example = None
+            if reference:
+                example = str(Path(folder) / "example.mp3")
+                own_voice.prepare([dict(recording=reference, narration="Reference")], fetch, [example])
+                if not 3 <= voice.duration(example) <= 90:
+                    raise ValueError("Use a clean 3 to 90 second recording of your own voice as a reference.")
+            qwen.synthesize(text, speaker, raw, example)
+        meta.write_text(json.dumps(key))
+    process(raw, target, scene, scene.get("pace", 1) * speed_of(SPEED_RATES[speed]))
 
 
 def apply_tones(path, words, tones):
@@ -106,32 +94,14 @@ def apply_tones(path, words, tones):
         wav.writeframes(samples.tobytes())
 
 
-def render(sections, default, speed, paths, fetch, report, audition=False):
-    speakers, timings, pending = [], [], []
-    for i, (scene, path) in enumerate(zip(sections, paths, strict=True)):
-        report(i, len(sections))
-        speaker = scene.get("speaker")
-        if speaker not in VOICE_IDS:
-            speaker = default
-        label = "Your own voice" if scene.get("recording") else "Personal Qwen voice" if scene.get("reference") else speaker
-        speakers.append(label)
-        try:
-            times = prepare(scene, speaker, speed, path, fetch)
-        except own_voice.VoiceError as exc:
-            raise own_voice.VoiceError(f"Scene {i+1}: check your recording or voice reference.") from exc
-        except ValueError:
-            raise
-        except Exception as exc:
-            raise voice.NarrationError(f"Voice failed on scene {i+1}") from exc
-        if times is None and (not audition or scene.get("tones")):
-            pending.append(i)
-        timings.append(times)
-    if pending:
-        aligned = qwen.align([(paths[i], sections[i]["narration"]) for i in pending])
-        for i, words in zip(pending, aligned, strict=True):
-            timings[i] = words
-    for scene, path, words in zip(sections, paths, timings, strict=True):
+def finish(sections, paths, outputs, timings, beats, synthesized):
+    """Apply the same effects and time map to the preview, captions, camera and export."""
+    for i, scene in enumerate(sections):
+        if i not in synthesized:
+            process(Path(paths[i]), outputs[i], scene, scene.get("pace", 1))
+            ratio = voice.duration(outputs[i]) / voice.duration(paths[i])
+            timings[i] = [{**w, "t": w["t"] * ratio, "d": w["d"] * ratio} for w in timings[i]]
+            if i in beats:
+                beats[i] = {k: t * ratio for k, t in beats[i].items()}
         if scene.get("tones"):
-            apply_tones(path, words, scene["tones"])
-    estimated = set(pending) if not os.getenv("QWEN_ALIGN_PYTHON") else set()
-    return speakers, timings, estimated
+            apply_tones(outputs[i], timings[i], scene["tones"])
