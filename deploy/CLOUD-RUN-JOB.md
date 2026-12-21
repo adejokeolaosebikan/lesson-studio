@@ -65,6 +65,18 @@ gcloud run jobs deploy lesson-worker --source lesson-studio/worker --region us-c
   --quiet
 ```
 
+**Optional: the premium Google voice (Fola).** A lesson set to Fola needs a Google AI Studio key in the job. Without it the job
+still makes the video, with Heart instead. Store the key from a file or pipe (never type it into a command line), let the job read it
+as in step 4, and attach it by adding `GEMINI_API_KEY=gemini-api-key:latest` to the `--set-secrets` list above:
+
+```bash
+... | gcloud secrets create gemini-api-key --data-file=-
+gcloud secrets add-iam-policy-binding gemini-api-key --member="serviceAccount:$SA" --role=roles/secretmanager.secretAccessor --quiet
+```
+
+Google limits a Tier 1 key to 100 requests a day for this voice. A lesson uses about one request per sentence, so roughly three to
+five lessons a day; when the limit is hit the job switches the whole video to Heart.
+
 The image also carries the free Kokoro voice (Heart, the default): PyTorch and the voice model, about 1.5 GB more than before, so the first
 build takes longer. The model is downloaded during the build, never during a video. If it can't run, videos use the Microsoft backup voice.
 

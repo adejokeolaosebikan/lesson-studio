@@ -1,6 +1,6 @@
 """The narration: one audio file per slide, with the time of every word (needed for captions and for card reveals).
 
-Two engines: voices starting "kokoro:" run locally (kokoro_voice.py); the rest use edge-tts, which talks to Microsoft's free read-aloud service. That is an unofficial service: fine for private testing,
+Three engines: voices starting "kokoro:" run locally (kokoro_voice.py); voices starting "gemini:" are Google's premium voices (gemini_voice.py, needs a key, falls back to the next voice without one); the rest use edge-tts, which talks to Microsoft's free read-aloud service. That is an unofficial service: fine for private testing,
 but not something to build a public product on. Everything that touches it is in this file, so swapping in Azure Speech
 later means rewriting `_speak` only.
 """
@@ -17,7 +17,7 @@ from collections.abc import Callable
 import edge_tts
 import imageio_ffmpeg
 
-from . import kokoro_voice
+from . import gemini_voice, kokoro_voice
 
 
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
@@ -80,6 +80,15 @@ def speak_all(
                     continue
                 if kokoro_voice.is_kokoro(v):  # runs here, no outside service; if it can't, the next voice takes the whole video
                     words = kokoro_voice.speak(text, v, rate, path)
+                    timings.append(words)
+                    with open(path + ".json", "w", encoding="utf-8") as f:
+                        json.dump({"text": text, "voice": v, "rate": rate, "words": words}, f)
+                    continue
+                if gemini_voice.is_gemini(v):  # Google's premium voice: no key or a refusal sends the whole video to the next voice
+                    key = gemini_voice.api_key()
+                    if not key:
+                        raise RuntimeError("no Gemini key is set")
+                    words = gemini_voice.speak(text, v, rate, path, key)
                     timings.append(words)
                     with open(path + ".json", "w", encoding="utf-8") as f:
                         json.dump({"text": text, "voice": v, "rate": rate, "words": words}, f)

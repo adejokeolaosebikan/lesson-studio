@@ -28,10 +28,14 @@ VOICE_FALLBACKS = ["en-US-EmmaMultilingualNeural", "en-US-JennyNeural", "en-US-G
 
 
 def voice_chain(voice: str) -> list[str]:
-    """The chosen voice, then its backups, without repeats. A Kokoro voice falls back first to the Microsoft voice of the same gender."""
-    from .kokoro_voice import VOICES, is_kokoro, voice_name  # imported here so config stays light
+    """The chosen voice, then its backups, without repeats. A Kokoro or Google voice falls back first to a voice of the same gender (Fola to Heart)."""
+    from . import gemini_voice, kokoro_voice  # imported here so config stays light
 
-    same_gender = [VOICES[voice_name(voice)]] if is_kokoro(voice) and voice_name(voice) in VOICES else []
+    same_gender: list[str] = []
+    if kokoro_voice.is_kokoro(voice) and kokoro_voice.voice_name(voice) in kokoro_voice.VOICES:
+        same_gender = [kokoro_voice.VOICES[kokoro_voice.voice_name(voice)]]
+    elif gemini_voice.is_gemini(voice) and gemini_voice.voice_name(voice) in gemini_voice.VOICES:
+        same_gender = [gemini_voice.VOICES[gemini_voice.voice_name(voice)]]
     chain = [voice]
     for v in same_gender + VOICE_FALLBACKS:
         if v not in chain:

@@ -1,8 +1,10 @@
 // The voice picker offers only the voices the team approved by ear (the others sounded shaky or flat). "kokoro:" voices are
-// Kokoro, a free voice the video maker runs itself; the others are Microsoft's free neural voices (Azure Speech serves the same
-// ids). If a voice can't run, the video maker makes the video with the Microsoft voice of the same gender instead.
+// Kokoro, a free voice the video maker runs itself; "gemini:" voices are Google's premium voices (they cost a little per video and
+// need a Google key on the video maker); the others are Microsoft's free neural voices (Azure Speech serves the same ids).
+// If a voice can't run, the video maker makes the video with a voice of the same gender instead (Fola falls back to Heart).
 export const VOICES = [
   { id: "kokoro:af_heart", name: "Heart", note: "Natural · female · recommended" },
+  { id: "gemini:Fola", name: "Fola", note: "Premium · most natural · female" },
   { id: "en-US-EmmaMultilingualNeural", name: "Emma", note: "Clear · female" },
   { id: "en-US-AndrewNeural", name: "Andrew", note: "Warm and confident · male" },
   { id: "en-US-EricNeural", name: "Eric", note: "Clear and even · male" },
