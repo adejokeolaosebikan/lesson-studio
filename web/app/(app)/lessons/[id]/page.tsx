@@ -1,6 +1,8 @@
 import { Suspense, type ReactNode } from "react";
 import { notFound } from "next/navigation";
-import { Cover, TopBar } from "@/components/ui";
+import { Cover } from "@/components/ui";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import AutoRefresh from "@/components/AutoRefresh";
 import ContinueLink from "@/components/ContinueLink";
 import IdeaStep from "@/components/IdeaStep";
@@ -73,7 +75,7 @@ async function LessonDetail({ params, searchParams }: { params: Promise<{ id: st
   } else if (shown === "outline") {
     // Step 2: set up the length first, then edit the written outline. Editable any time afterwards.
     step = !row.plan
-      ? <OutlineSetup lessonId={row.id} title={row.title} durationSec={settings.durationSec} speed={settings.speed} screens={normalizeScreens(row.idea?.screens)} />
+      ? <OutlineSetup lessonId={row.id} durationSec={settings.durationSec} speed={settings.speed} screens={normalizeScreens(row.idea?.screens)} />
       : (
         <>
           <LaterWorkNote videoCount={summaries.length} staleCount={staleCount} rendering={rendering} videoHref={hrefFor("video")} />
@@ -122,12 +124,15 @@ async function LessonDetail({ params, searchParams }: { params: Promise<{ id: st
 
   return (
     <LessonWorkProvider key={row.id}>
-      <h1 className="max-w-3xl text-2xl font-extrabold leading-tight sm:text-3xl">{row.title}</h1>
-      <ShareLesson lessonId={row.id} role={role} userId={userId} people={people} invites={invites} />
+      <header className="authoring-title">
+        <Link href="/lessons" className="authoring-link w-fit"><ArrowLeft size={16} aria-hidden /> Lessons</Link>
+        <ShareLesson lessonId={row.id} role={role} userId={userId} people={people} invites={invites} />
+      </header>
+      <h1>{row.title}</h1>
       {role === "commenter" && <p role="note" className="rounded-2xl bg-blue-soft px-4 py-3 text-sm">You can look at this lesson and watch its videos, but not change it.</p>}
       <LessonStatus {...status} lessonId={row.id} current={stage} viewing={viewing} details={lessonProgressDetails(row, lesson, theme.name, summaries)} />
       <AutoRefresh active={status.running || rendering} />
-      <section id="lesson-work" tabIndex={-1} aria-label={`${stageLabel(shown)} workspace`} className="grid min-w-0 gap-6 scroll-mt-4">{step}</section>
+      <section id="lesson-work" tabIndex={-1} aria-label={`${stageLabel(shown)} workspace`} className="authoring-stage grid min-w-0 gap-5">{step}</section>
       {ahead && next && <ContinueLink to={next} href={hrefFor(next)} />}
     </LessonWorkProvider>
   );
@@ -135,8 +140,7 @@ async function LessonDetail({ params, searchParams }: { params: Promise<{ id: st
 
 export default function LessonPage({ params, searchParams }: PageProps<"/lessons/[id]">) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
-      <TopBar back="/" />
+    <div className="lesson-authoring">
       <Suspense fallback={<div className="h-64 animate-pulse rounded-[28px] bg-blue-soft" />}>
         <LessonDetail params={params} searchParams={searchParams} />
       </Suspense>

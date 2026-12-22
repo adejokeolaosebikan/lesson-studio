@@ -10,7 +10,7 @@ export type TourStep = {
 export const TOUR_KEY = "lesson-studio-tour-done";
 
 export const TOUR_STEPS: TourStep[] = [
-  { target: "start", title: "Start here", text: "Type what you want to teach and press the arrow. You'll get three lesson ideas to choose from." },
+  { target: "start", title: "Start here", text: "Type what you want to teach and select Suggest lesson ideas. You'll get three lesson ideas to choose from." },
   { target: "nav-home", title: "Home", text: "Your lessons in progress, and what to do next on each one." },
   { target: "nav-lessons", title: "Lessons", text: "Every lesson and every video you've made." },
   { target: "nav-new", title: "New", text: "Start another lesson from here, any time." },

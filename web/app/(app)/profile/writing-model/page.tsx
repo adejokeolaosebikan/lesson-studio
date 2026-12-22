@@ -1,6 +1,8 @@
+import { ArrowLeft } from "lucide-react";
+import Link from "next/link";
 import { ownsZaiPlan, zaiPlanId } from "@/lib/ai/zai-plan";
 import { Suspense } from "react";
-import { TopBar } from "@/components/ui";
+
 import ModelPicker from "@/components/ModelPicker";
 import { configuredProviders } from "@/lib/ai/catalog/providers";
 import { aiLabel } from "@/lib/events";
@@ -22,12 +24,12 @@ async function Settings() {
 
 export default function WritingModelSettings() {
   return (
-    <div className="grid min-w-0 gap-5">
-      <TopBar back="/profile" />
-      <div>
-        <h1 className="text-3xl font-extrabold">Writing model</h1>
-        <p className="mt-2 text-muted">Choose the model for your next idea, outline, or slide revision.</p>
-      </div>
+    <div className="account-page">
+      <Link href="/profile" className="account-button account-back"><ArrowLeft size={16} aria-hidden /> Account</Link>
+      <header className="account-heading">
+        <h1>Writing model</h1>
+        <p className="text-muted">Choose the model for your next idea, outline, or slide revision.</p>
+      </header>
       <Suspense fallback={<p>Loading your preference…</p>}>
         <Settings />
       </Suspense>

@@ -31,17 +31,17 @@ export default function CropDialog({ src, initial, onApply, onCancel }: { src: s
   const end = () => { drag.current = null; };
 
   const pct = (n: number) => `${n * 100}%`;
-  const btn = "rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold transition hover:bg-blue-soft";
+  const btn = "rounded-xl border border-line bg-[var(--card)] px-4 py-2 text-sm font-semibold transition hover:bg-blue-soft";
 
   return (
     <Modal label="Crop picture" onCancel={onCancel} className="crop-window">
-      <div className="grid w-full gap-4 rounded-3xl bg-white p-5 shadow-2xl">
+      <div className="grid w-full gap-4 rounded-xl bg-[var(--surface)] p-5 shadow-2xl">
         <div className="grid gap-1">
           <h2 className="text-lg font-extrabold">Crop picture</h2>
           <p className="text-sm text-muted">Drag the box to move it. Drag its edges or corners to change the size.</p>
         </div>
 
-        <div className="grid place-items-center rounded-2xl bg-[#ececec] p-3">
+        <div className="grid place-items-center rounded-lg bg-[var(--canvas)] p-3">
           <div className="max-w-full overflow-hidden p-3">
           <div ref={area} className="relative inline-block max-w-full touch-none select-none" onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
             {/* eslint-disable-next-line @next/next/no-img-element -- a stored screenshot shown through the app */}
@@ -83,7 +83,7 @@ export default function CropDialog({ src, initial, onApply, onCancel }: { src: s
           <button type="button" className={btn} onClick={() => setCrop(WHOLE)}>Show whole picture</button>
           <span className="flex-1" />
           <button type="button" className={btn} onClick={onCancel}>Cancel</button>
-          <button type="button" onClick={() => onApply(normalizeCrop(crop))} className="rounded-xl bg-blue px-5 py-2 text-sm font-semibold text-white transition hover:bg-blue-deep">
+          <button type="button" onClick={() => onApply(normalizeCrop(crop))} className="rounded-xl bg-blue px-5 py-2 text-sm font-semibold text-[var(--on-blue)] transition hover:bg-blue-deep">
             Apply
           </button>
         </div>

@@ -20,14 +20,16 @@ async function Draft({ params }: PageProps<"/drafts/[id]">) {
   ]);
   if (!media.data || comments.error) notFound();
   const notes = comments.data.map(n => ({ id: n.id, mine: n.author_id === profile.id, seconds: n.seconds, note: n.note }));
-  return <section className="grid gap-4">
-    <Link className="text-sm font-bold text-blue" href={owner ? `/lessons/${draft.lesson_id}?step=review` : "/"}>
+  return <section className="media-workspace">
+    <div><Link className="media-button" href={owner ? `/lessons/${draft.lesson_id}?step=review` : "/"}>
       {owner ? "Back to Review" : "Back to Home"}
-    </Link>
-    <p className="text-xs font-semibold uppercase tracking-wider text-muted">Draft review</p>
-    <h1 className="text-2xl font-extrabold">{draft.title}</h1>
+    </Link></div>
+    <header className="media-heading"><div>
+      <p>Draft review</p>
+      <h1>{draft.title}</h1>
+    </div></header>
     <ReviewRoom id={id} review={draft.id} url={media.data.signedUrl} notes={notes} />
-    {owner && <Link className="font-bold text-blue" href={`/lessons/${draft.lesson_id}?step=video`}>Edit the current script and voice</Link>}
+    {owner && <div><Link className="media-button" href={`/lessons/${draft.lesson_id}?step=video`}>Edit script and voice</Link></div>}
   </section>;
 }
 

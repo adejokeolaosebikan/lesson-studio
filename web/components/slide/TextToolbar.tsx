@@ -1,42 +1,74 @@
 "use client";
 
 import { Bold, EyeOff, Italic, MessageSquare, Minus, Plus, Trash2, Underline } from "lucide-react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import type { ElementStyle } from "@/lib/element-style";
+import "./selection.css";
 
-const b = "inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-1.5 text-xs font-semibold transition hover:bg-blue-soft";
-
-/**
- * The small bar that floats above selected text, like the Artifacts editor's: size, colour, bold, italic, underline,
- * comment, hide. It only reports what was chosen; the editor applies it and keeps the undo history.
- */
 export default function TextToolbar({
-  style, canRemove, onChange, onSize, onComment, onHide,
+  style, canRemove, onChange, onSize, onComment, onHide, onReturnToSlide,
 }: {
   style: ElementStyle | undefined;
-  /** True for text boxes the person added: the last button deletes instead of hides. */
   canRemove?: boolean;
   onChange: (patch: Partial<ElementStyle>) => void;
   onSize: (direction: 1 | -1) => void;
   onComment?: () => void;
   onHide: () => void;
+  onReturnToSlide: () => void;
 }) {
-  const on = (v: boolean | undefined) => (v ? "bg-blue-soft text-blue" : "");
+  const tools = useRef<HTMLDivElement>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  function navigate(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      onReturnToSlide();
+      return;
+    }
+
+    const controls = Array.from(tools.current?.querySelectorAll<HTMLElement>("button, input") ?? []);
+    const index = controls.indexOf(event.target as HTMLElement);
+    if (index < 0) return;
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    const next = step ? (index + step + controls.length) % controls.length :
+      event.key === "Home" ? 0 : event.key === "End" ? controls.length - 1 : null;
+    if (next === null) return;
+    event.preventDefault();
+    controls[next].focus();
+  }
+
   return (
-    <div data-toolbar role="toolbar" aria-label="Text" className="pointer-events-auto flex items-center gap-0.5 rounded-xl border border-line bg-white p-1 shadow-lg">
-      <button type="button" className={b} onClick={() => onSize(-1)} aria-label="Smaller text"><Minus size={15} aria-hidden /></button>
-      <span className="w-10 text-center text-xs font-semibold tabular-nums">{Math.round((style?.scale ?? 1) * 100)}%</span>
-      <button type="button" className={b} onClick={() => onSize(1)} aria-label="Larger text"><Plus size={15} aria-hidden /></button>
-      <span aria-hidden className="mx-1 h-5 w-px bg-line" />
-      <label className={`${b} relative cursor-pointer`} title="Text colour">
-        <span aria-hidden className="h-5 w-5 rounded-md border border-line" style={{ background: style?.color ?? "#000000" }} />
-        <input type="color" aria-label="Text colour" value={style?.color ?? "#000000"} onChange={(e) => onChange({ color: e.target.value.toUpperCase() })} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
-      </label>
-      <button type="button" className={`${b} ${on(style?.bold)}`} aria-pressed={Boolean(style?.bold)} onClick={() => onChange({ bold: !style?.bold })} aria-label="Bold"><Bold size={15} aria-hidden /></button>
-      <button type="button" className={`${b} ${on(style?.italic)}`} aria-pressed={Boolean(style?.italic)} onClick={() => onChange({ italic: style?.italic ? undefined : true })} aria-label="Italic"><Italic size={15} aria-hidden /></button>
-      <button type="button" className={`${b} ${on(style?.underline)}`} aria-pressed={Boolean(style?.underline)} onClick={() => onChange({ underline: style?.underline ? undefined : true })} aria-label="Underline"><Underline size={15} aria-hidden /></button>
-      <span aria-hidden className="mx-1 h-5 w-px bg-line" />
-      {onComment && <button type="button" className={b} onClick={onComment} aria-label="Ask the AI about this"><MessageSquare size={15} aria-hidden /></button>}
-      <button type="button" className={b} onClick={onHide} aria-label={canRemove ? "Delete" : "Hide"}>{canRemove ? <Trash2 size={15} aria-hidden /> : <EyeOff size={15} aria-hidden />}</button>
+    <div
+      ref={tools} data-toolbar role="toolbar" aria-label="Text formatting" className="slide-formatting"
+      onKeyDown={navigate}
+      onFocus={(event) => {
+        const controls = Array.from(tools.current?.querySelectorAll<HTMLElement>("button, input") ?? []);
+        const index = controls.indexOf(event.target);
+        if (index < 0) return;
+        setActiveIndex(index);
+      }}
+    >
+      <div className="slide-formatting__group" role="group" aria-label="Text size">
+        <button data-slide-format type="button" tabIndex={activeIndex === 0 ? 0 : -1} onClick={() => onSize(-1)} aria-label="Smaller text"><Minus size={16} aria-hidden /></button>
+        <output className="slide-formatting__size" aria-label="Text size">{Math.round((style?.scale ?? 1) * 100)}%</output>
+        <button type="button" tabIndex={activeIndex === 1 ? 0 : -1} onClick={() => onSize(1)} aria-label="Larger text"><Plus size={16} aria-hidden /></button>
+      </div>
+      <div className="slide-formatting__group" role="group" aria-label="Text style">
+        <label className="slide-formatting__colour" title="Text colour">
+          <span aria-hidden style={{ background: style?.color ?? "#000000" }} />
+          <input type="color" tabIndex={activeIndex === 2 ? 0 : -1} aria-label="Text colour" value={style?.color ?? "#000000"} onChange={(e) => onChange({ color: e.target.value.toUpperCase() })} />
+        </label>
+        <button type="button" tabIndex={activeIndex === 3 ? 0 : -1} aria-pressed={Boolean(style?.bold)} onClick={() => onChange({ bold: !style?.bold })} aria-label="Bold"><Bold size={16} aria-hidden /></button>
+        <button type="button" tabIndex={activeIndex === 4 ? 0 : -1} aria-pressed={Boolean(style?.italic)} onClick={() => onChange({ italic: style?.italic ? undefined : true })} aria-label="Italic"><Italic size={16} aria-hidden /></button>
+        <button type="button" tabIndex={activeIndex === 5 ? 0 : -1} aria-pressed={Boolean(style?.underline)} onClick={() => onChange({ underline: style?.underline ? undefined : true })} aria-label="Underline"><Underline size={16} aria-hidden /></button>
+      </div>
+      <div className="slide-formatting__group" role="group" aria-label="Element actions">
+        {onComment && <button type="button" tabIndex={activeIndex === 6 ? 0 : -1} onClick={onComment} aria-label="Ask the AI about this"><MessageSquare size={16} aria-hidden /></button>}
+        <button type="button" tabIndex={activeIndex === (onComment ? 7 : 6) ? 0 : -1} onClick={onHide} aria-label={canRemove ? "Delete" : "Hide"}>
+          {canRemove ? <Trash2 size={16} aria-hidden /> : <EyeOff size={16} aria-hidden />}
+        </button>
+      </div>
     </div>
   );
 }

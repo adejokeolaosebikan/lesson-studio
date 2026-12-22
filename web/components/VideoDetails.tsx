@@ -22,13 +22,16 @@ export default function VideoDetails({ video, facts }: { video: LessonVideo; fac
     ["Made", made],
   ];
   return (
-    <dl aria-label="Video details" className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-2xl border border-line p-4 text-sm sm:grid-cols-4">
-      {rows.map(([k, v]) => (
-        <div key={k} className="grid gap-0.5">
-          <dt className="text-xs font-semibold uppercase tracking-wider text-muted">{k}</dt>
-          <dd className="font-semibold [overflow-wrap:anywhere]">{v}</dd>
-        </div>
-      ))}
-    </dl>
+    <details className="media-disclosure">
+      <summary className="media-summary">Video details</summary>
+      <dl aria-label="Video details" className="grid grid-cols-2 gap-x-5 gap-y-3 p-4 text-sm sm:grid-cols-3 lg:grid-cols-4">
+        {rows.map(([k, v]) => (
+          <div key={k} className="grid gap-0.5">
+            <dt className="text-xs font-medium text-muted">{k}</dt>
+            <dd className="font-semibold [overflow-wrap:anywhere]">{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
   );
 }

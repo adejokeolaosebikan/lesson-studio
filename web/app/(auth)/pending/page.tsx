@@ -15,16 +15,16 @@ async function PendingContent() {
   const suspended = !!profile?.suspended;
   return (
     <div className="grid gap-4">
-      <div>
-        <h1 className="text-2xl font-extrabold">{suspended ? "Account paused" : "Waiting for approval"}</h1>
-        <p className="mt-2 text-muted">
+      <div className="account-heading">
+        <h1>{suspended ? "Account paused" : "Waiting for approval"}</h1>
+        <p className="text-sm text-muted">
           {suspended
             ? "This account is paused. Contact the owner if you think that's a mistake."
             : `You're signed in as ${user.email}. Lesson Studio is invite-only, so the owner needs to approve your account before you can make lessons.`}
         </p>
       </div>
       <form action={signOut}>
-        <button className="rounded-2xl border border-line px-5 py-3 text-sm font-bold transition hover:bg-blue-soft">Sign out</button>
+        <button className="account-button">Sign out</button>
       </form>
     </div>
   );

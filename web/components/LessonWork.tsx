@@ -9,6 +9,13 @@ const ReportWork = createContext<Dispatch<SetStateAction<Work | null>> | null>(n
 
 export function LessonWorkProvider({ children }: { children: ReactNode }) {
   const [work, report] = useState<Work | null>(null);
+  // The target may arrive after the router has already tried to follow the fragment.
+  useEffect(() => {
+    if (window.location.hash !== "#lesson-work") return;
+    const target = document.getElementById("lesson-work");
+    target?.scrollIntoView({ block: "start" });
+    target?.focus({ preventScroll: true });
+  }, []);
   return <ReportWork.Provider value={report}><CurrentWork.Provider value={work}>{children}</CurrentWork.Provider></ReportWork.Provider>;
 }
 

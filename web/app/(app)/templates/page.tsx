@@ -1,17 +1,16 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { ArrowLeft, Plus } from "lucide-react";
 import DeleteTemplateButton from "@/components/DeleteTemplateButton";
 import Slide from "@/components/slide/Slide";
 import TemplateCardActions from "@/components/TemplateCardActions";
-import { TopBar } from "@/components/ui";
 import { normalizeSection } from "@/lib/ai/prompts";
 import { listTemplates } from "@/lib/templates";
 import { DEFAULT_THEME } from "@/lib/theme";
 
 const COVER = normalizeSection({ design: "cover", heading: "Your brand lesson", points: ["A short subtitle"], narration: "" });
 
-const Badge = () => <span className="rounded-full bg-blue px-2.5 py-0.5 text-xs font-semibold text-white">Default for new lessons</span>;
+const Badge = () => <span className="rounded-md border border-blue/40 bg-blue-soft px-2 py-1 text-xs font-semibold text-blue">Default for new lessons</span>;
 
 async function Templates() {
   const { templates, ready, canDefault } = await listTemplates();
@@ -19,39 +18,39 @@ async function Templates() {
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="grid gap-1">
-          <h1 className="text-2xl font-extrabold sm:text-3xl">Templates</h1>
-          <p className="max-w-xl text-muted">A template is your brand on every slide and video: colours, fonts, logo and footer. New lessons start with your default; change it on any lesson&apos;s Slides step.</p>
-        </div>
-        <Link href="/templates/new" className="inline-flex items-center gap-2 rounded-2xl bg-blue px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-deep"><Plus size={18} aria-hidden /> New template</Link>
+        <header className="account-heading">
+          <h1>Templates</h1>
+          <p className="max-w-xl text-muted">Set the colours, fonts, logo, and footer for your slides. You can choose a different template in any lesson’s Slides step.</p>
+        </header>
+        <Link href="/templates/new" className="account-button" data-variant="primary"><Plus size={18} aria-hidden /> New template</Link>
       </div>
 
       {!ready && (
-        <p role="status" className="rounded-2xl bg-[#fff2d6] px-4 py-3 text-sm text-[#8e5b00]">
+        <p role="status" className="account-status" data-tone="notice">
           Templates aren&apos;t set up yet. Run <code className="font-semibold">supabase/migrations/0005_templates.sql</code> in the Supabase SQL Editor, then reload this page.
         </p>
       )}
       {ready && !canDefault && (
-        <p role="status" className="rounded-2xl bg-[#fff2d6] px-4 py-3 text-sm text-[#8e5b00]">
+        <p role="status" className="account-status" data-tone="notice">
           To choose a default template for new lessons, run <code className="font-semibold">supabase/migrations/0006_default_template.sql</code> in the Supabase SQL Editor, then reload this page.
         </p>
       )}
 
-      <ul className="grid gap-4 sm:grid-cols-2">
-        <li className="grid gap-3 rounded-3xl border border-line p-4">
-          <div className="overflow-hidden rounded-xl border border-line"><Slide content={COVER} theme={DEFAULT_THEME} /></div>
+      <ul className="template-grid">
+        <li className="account-panel grid gap-3">
+          <div className="min-w-0 overflow-hidden rounded-lg border border-line"><Slide content={COVER} theme={DEFAULT_THEME} /></div>
           <div className="grid gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <p className="font-bold">Found42</p>
               {!anyDefault && canDefault && <Badge />}
             </div>
-            <p className="text-xs text-muted">Built in. It can&apos;t be changed, but you can make a copy and edit that.</p>
+            <p className="text-xs text-muted">Built-in template. Make a copy to customise it.</p>
             {ready && <TemplateCardActions id="builtin" isDefault={!anyDefault} canDefault={canDefault} />}
           </div>
         </li>
         {templates.map((t) => (
-          <li key={t.id} className="grid gap-3 rounded-3xl border border-line p-4">
-            <div className="overflow-hidden rounded-xl border border-line"><Slide content={COVER} theme={t.theme} /></div>
+          <li key={t.id} className="account-panel grid gap-3">
+            <div className="min-w-0 overflow-hidden rounded-lg border border-line"><Slide content={COVER} theme={t.theme} /></div>
             <div className="grid gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="font-bold [overflow-wrap:anywhere]">{t.name}</p>
@@ -60,7 +59,7 @@ async function Templates() {
               <p className="text-xs text-muted">{t.source === "pptx" ? "From a PowerPoint" : "Made here"}</p>
               <div className="flex flex-wrap items-start gap-2">
                 <TemplateCardActions id={t.id} isDefault={t.isDefault} canDefault={canDefault} />
-                <Link href={`/templates/${t.id}`} className="rounded-xl border border-line px-3 py-1.5 text-xs font-semibold transition hover:bg-blue-soft">Edit</Link>
+                <Link href={`/templates/${t.id}`} className="account-button">Edit</Link>
                 <DeleteTemplateButton id={t.id} name={t.name} />
               </div>
             </div>
@@ -74,8 +73,8 @@ async function Templates() {
 
 export default function TemplatesPage() {
   return (
-    <div className="grid gap-6">
-      <TopBar back="/profile" />
+    <div className="account-page">
+      <Link href="/profile" className="account-button account-back"><ArrowLeft size={16} aria-hidden /> Account</Link>
       <Suspense fallback={<div className="h-64 animate-pulse rounded-[28px] bg-blue-soft" />}>
         <Templates />
       </Suspense>

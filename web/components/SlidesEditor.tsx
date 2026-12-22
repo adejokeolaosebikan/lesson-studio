@@ -3,8 +3,8 @@
 import { SaveStatus, useAutosave } from "./useAutosave";
 import { useReportLessonWork } from "./LessonWork";
 
-import { ArrowUp, Camera, Circle, Download, Crop as CropIcon, EyeOff, Focus, ImagePlus, Monitor, MoveUpLeft, Plus, Redo2, SlidersHorizontal, Square, Type, Undo2 } from "lucide-react";
-import { memo, useActionState, useRef, useState, useTransition } from "react";
+import { ArrowUp, Camera, Circle, Download, Crop as CropIcon, EyeOff, Film, Focus, ImagePlus, Monitor, MoveUpLeft, Plus, Redo2, SlidersHorizontal, Square, Type, Undo2 } from "lucide-react";
+import { memo, useActionState, useEffect, useId, useRef, useState, useTransition } from "react";
 import type { FormState } from "@/app/(app)/lessons/actions";
 import { approveSlides, askForChange, resolveChange, restoreVersion, saveSlides, setLessonTemplate } from "@/app/(app)/lessons/slide-actions";
 import EditableSlide from "@/components/slide/EditableSlide";
@@ -31,10 +31,10 @@ import { addShotSpot, hasRoomForShot, roomForShot, setShotSkipped, SHOT_SLOT, sh
 import { fmt, MAX_SLIDES, slideTimecodes, tc, words, type SpeedId } from "@/lib/timing";
 
 const SLOT_AREA = { top: SHOT_SLOT.y, height: SHOT_SLOT.h, left: SHOT_SLOT.x, width: SHOT_SLOT.w };
-const btn = "rounded-xl border border-line bg-white px-3 py-1.5 text-xs font-semibold transition hover:bg-blue-soft disabled:cursor-not-allowed disabled:opacity-50";
+const btn = "slides-workbench__button border border-line bg-[var(--surface)]";
 /** The time, read from a function outside the component: it is only used inside click handlers, never while drawing. */
 const clock = () => Date.now();
-const bar = "inline-flex h-9 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-semibold transition hover:bg-blue-soft disabled:cursor-not-allowed disabled:opacity-45";
+const bar = "slides-workbench__button";
 
 const Thumb = memo(function Thumb({ section, page, theme }: { section: Section; page: number; theme: Theme }) {
   return (
@@ -75,13 +75,41 @@ export default function SlidesEditor({
   const tab = useTabShare((m) => setImageNote(m));
   const { canShare, sharing } = tab;
   // After a screenshot lands on a slide that asked for one, the AI finds the thing to point at; this remembers what it chose so it can be undone.
+  const [taking, setTaking] = useState(false);
   const [locating, setLocating] = useState(false);
   const [placement, setPlacement] = useState<{ index: number; imageId: string; arrowId: string; target: Box; aspect: number; zoomed: boolean; canZoom: boolean; point: string } | null>(null);
   const [selSize, setSelSize] = useState<{ w: number; h: number } | null>(null);
   const [showThumbs, setShowThumbs] = useState(true);
   const [showPanel, setShowPanel] = useState(true);
+  const filmstrip = useRef<HTMLDivElement>(null);
+  const activeThumb = useRef<HTMLButtonElement>(null);
+  const inspectorId = useId();
+
+  // Bring the active thumbnail into view without scrolling the entire workbench.
+  useEffect(() => {
+    const strip = filmstrip.current;
+    const thumb = activeThumb.current;
+    if (!strip || !thumb) return;
+    const revealActive = () => {
+      const view = strip.getBoundingClientRect();
+      const chosen = thumb.getBoundingClientRect();
+      if (strip.scrollWidth > strip.clientWidth) {
+        if (chosen.left < view.left + 6) strip.scrollLeft += chosen.left - view.left - 6;
+        else if (chosen.right > view.right - 6) strip.scrollLeft += chosen.right - view.right + 6;
+      }
+      if (strip.scrollHeight > strip.clientHeight) {
+        if (chosen.top < view.top + 6) strip.scrollTop += chosen.top - view.top - 6;
+        else if (chosen.bottom > view.bottom - 6) strip.scrollTop += chosen.bottom - view.bottom + 6;
+      }
+    };
+    revealActive();
+    const observer = new ResizeObserver(revealActive);
+    observer.observe(strip);
+    return () => observer.disconnect();
+  }, [sel, ids, showThumbs]);
   const [zoom, setZoom] = useState(100);
   const [askOpen, setAskOpen] = useState(false);
+  const [toolsMount, setToolsMount] = useState<HTMLDivElement | null>(null);
   const [askQuote, setAskQuote] = useState(""); // what the comment box says it is about (read when it opens)
   // Undo history for styling only (typing has the browser's own undo). Each entry is one slide's styling before a change.
   type Snap = { i: number; styling: Styling };
@@ -127,7 +155,7 @@ export default function SlidesEditor({
     if (res.versions) setVersions(res.versions);
   };
 
-  const select = (i: number) => { setSel(i); setReveal(99); setSelectedText(""); setMessage(null); setSelectedEl(null); };
+  const select = (i: number) => { if (taking) return; setSel(i); setReveal(99); setSelectedText(""); setMessage(null); setSelectedEl(null); };
   const lockedHint = anyOpen ? "Accept or dismiss the suggestions first" : undefined;
 
   const move = (to: number) => {
@@ -220,7 +248,7 @@ export default function SlidesEditor({
       setSelectedEl(extraKey(arrow ?? extra));
       if (arrow && s.shot) void suggestPlacement(index, src, extra.id, arrow.id, s.shot, width / height);
     }, setImageNote);
-  const busy = processing || uploading || locating;
+  const busy = processing || uploading || locating || taking;
   const toggleZoom = () => {
     if (!placement) return;
     const zoomed = !placement.zoomed;
@@ -281,7 +309,8 @@ export default function SlidesEditor({
   const askAbout = () => {
     if (selectedText) return selectedText;
     if (!selectedEl) return "";
-    const text = previewRef.current?.querySelector("[data-selected]")?.textContent?.trim();
+    const node = previewRef.current?.querySelector<HTMLElement>("[data-selected]");
+    const text = (node?.innerText ?? node?.textContent)?.replace(/\s+/g, " ").trim();
     return text || describeElement(selectedEl).label;
   };
   const ask = () =>
@@ -294,16 +323,17 @@ export default function SlidesEditor({
   const restore = (id: string) => startWork(async () => take(await restoreVersion(lessonId, id, save.revision)));
 
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
-      <div className="grid gap-1">
-        <p className="text-xs font-semibold uppercase tracking-wider text-muted">Step 3 · Slides</p>
-        <h2 className="text-2xl font-extrabold">Your slides</h2>
-        <p className="text-muted">Type directly on a slide, or select some text and ask the AI to change it.</p>
-        <p className="text-sm text-muted"><SaveStatus {...save} />
-          {" · "}Video length <strong className="tabular-nums">{fmt(meter.autoSec)}</strong> of {fmt(meter.targetSec)}
-          {meter.verdict !== "ok" && <span className="text-[#8e5b00]"> · {meter.hint}</span>}
-        </p>
-      </div>
+    <div className="slides-workbench">
+      <header className="slides-workbench__header">
+        <div className="grid gap-1">
+          <h2>Slides</h2>
+          <div className="slides-workbench__metrics">
+            <SaveStatus {...save} />
+            <span>Video length <strong className="tabular-nums">{fmt(meter.autoSec)}</strong> of {fmt(meter.targetSec)}</span>
+          </div>
+        </div>
+        <a className="authoring-link" href="#slide-content">Edit slide text</a>
+      </header>
 
       {cropping && selectedPicture?.src && selectedEl && (
         <CropDialog
@@ -316,38 +346,196 @@ export default function SlidesEditor({
         />
       )}
 
-      <ShotChecklist summary={shots} onJump={select} />
-
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
+      <div className="slides-workbench__workspace grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3" data-filmstrip={showThumbs}>
         {/* filmstrip */}
-        {showThumbs && <div className="hide-scrollbar -mx-1 flex gap-3 overflow-x-auto px-1 pb-1" role="group" aria-label="Choose a slide">
+        {showThumbs && <div ref={filmstrip} className="slides-workbench__filmstrip" role="group" aria-label="Choose a slide">
           {sections.map((sec, i) => (
             <button
               key={ids[i]} type="button" disabled={busy} onClick={() => select(i)} aria-current={i === index}
-              className={`w-36 shrink-0 rounded-xl p-1.5 text-left transition ${i === index ? "bg-blue-soft ring-2 ring-blue" : "hover:bg-blue-soft/60"}`}
+              ref={i === index ? activeThumb : undefined}
+              className="slides-workbench__thumb"
+              aria-label={`Slide ${i + 1}: ${sec.heading || "Untitled"}${sec.recording ? ", recorded" : ""}`}
             >
-              <Thumb section={sec} page={i + 1} theme={theme} />
-              <span className="mt-1 flex items-center justify-between text-xs font-semibold text-muted">
-                <span>{i + 1}</span>
-                {comments.some((c) => c.slide_index === i && c.status === "open" && c.patch) && <span className="rounded-full bg-blue px-2 py-0.5 text-[10px] text-white">suggestion</span>}
+              <div aria-hidden="true"><Thumb section={sec} page={i + 1} theme={theme} /></div>
+              <span className="slides-workbench__thumb-label mt-1" aria-hidden="true">{sec.heading || "Untitled"}</span>
+              <span aria-hidden="true" className="mt-1 flex items-center justify-between text-xs font-semibold text-muted">
+                <span>{i + 1}{sec.recording && " · Recorded"}</span>
+                {comments.some((c) => c.slide_index === i && c.status === "open" && c.patch) && <span className="rounded-sm bg-blue px-1 py-0.5 text-[10px] text-[var(--on-blue)]">suggestion</span>}
               </span>
             </button>
           ))}
-          <button type="button" disabled={busy || sections.length >= MAX_SLIDES} onClick={add} className={btn + " w-36 shrink-0 self-start"}>Add a slide</button>
         </div>}
 
         {/* selected slide */}
-        <div className="grid min-w-0 content-start gap-5">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="grid min-w-0 content-start gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
             <strong className="text-sm">Slide {index + 1} of {sections.length}</strong>
+            {sections.some(s => s.recording) && <span className={small}>{sections.filter(s => s.recording).length} recorded</span>}
             <span className="rounded-md bg-blue-soft px-2 py-0.5 text-xs tabular-nums text-muted">{tc(codes[index].start)}–{tc(codes[index].end)}</span>
-            <span className="flex-1" />
-            {!s.shot && index > 0 && (
-              <button type="button" className={btn} disabled={busy || anyOpen} title={lockedHint ?? "Reserve a place on this slide for a screenshot"} onClick={() => { record(); setSections((a) => a.map((x, j) => (j === index ? addShotSpot(x) : x))); }}><Camera size={14} className="mr-1 inline" aria-hidden />Add a screenshot spot</button>
-            )}
-            <button type="button" className={btn} disabled={busy || anyOpen || index === 0} title={lockedHint} onClick={() => move(index - 1)}>Move up</button>
-            <button type="button" className={btn} disabled={busy || anyOpen || index === sections.length - 1} title={lockedHint} onClick={() => move(index + 1)}>Move down</button>
-            <button type="button" className={btn} disabled={busy || anyOpen || sections.length <= 2} title={lockedHint} onClick={remove}>Remove</button>
+            <details className="slides-workbench__menu">
+              <summary className={bar} aria-label="Slide options">Options</summary>
+              <div className="slides-workbench__menu-panel">
+                {!s.shot && index > 0 && (
+                  <button type="button" className={bar} disabled={busy || anyOpen} title={lockedHint ?? "Reserve a place on this slide for a screenshot"} onClick={() => { record(); setSections((a) => a.map((x, j) => (j === index ? addShotSpot(x) : x))); }}>
+                    <Camera size={14} aria-hidden /> Add screenshot spot
+                  </button>
+                )}
+                <button type="button" className={bar} disabled={busy || anyOpen || index === 0} title={lockedHint} onClick={() => move(index - 1)}>Move up</button>
+                <button type="button" className={bar} disabled={busy || anyOpen || index === sections.length - 1} title={lockedHint} onClick={() => move(index + 1)}>Move down</button>
+                <button type="button" className={bar} disabled={busy || anyOpen || sections.length <= 2} title={lockedHint} onClick={remove}>Remove slide</button>
+              </div>
+            </details>
+          </div>
+
+          <div className="slides-workbench__body" data-inspector={showPanel}>
+            <div className="slides-workbench__frame" role="region" aria-label="Slide canvas">
+              <div className="slides-workbench__toolbar" role="group" aria-label="Slide canvas controls">
+                <button type="button" className={bar} aria-label="Add slide" title="Add slide" disabled={busy || sections.length >= MAX_SLIDES} onClick={add}>
+                  <Plus size={16} aria-hidden /><span className="slides-workbench__tool-label">Add slide</span>
+                </button>
+                <button type="button" className={bar} aria-pressed={showThumbs} aria-label="Slide thumbnails" title="Slide thumbnails" onClick={() => setShowThumbs(v => !v)}>
+                  <Film size={16} aria-hidden />
+                </button>
+                <a aria-disabled={busy || save.dirty} href={busy || save.dirty ? undefined : `/export/${lessonId}`} target="_blank" rel="noopener"
+                  className={bar + " no-underline"} aria-label="Export slides" title="Open the slides as a PDF you can save and share">
+                  <Download size={16} aria-hidden /><span className="slides-workbench__tool-label">Export</span>
+                </a>
+                <button type="button" className={bar} disabled={busy || past.length === 0} onClick={undo} aria-label="Undo style change" title="Undo style change">
+                  <Undo2 size={16} aria-hidden />
+                </button>
+                <button type="button" className={bar} disabled={busy || future.length === 0} onClick={redo} aria-label="Redo style change" title="Redo style change">
+                  <Redo2 size={16} aria-hidden />
+                </button>
+                <button type="button" className={bar} aria-expanded={showPanel} aria-controls={inspectorId} aria-label="Properties panel" title="Properties panel" onClick={() => setShowPanel(v => !v)}>
+                  <SlidersHorizontal size={16} aria-hidden />
+                </button>
+                <select aria-label="Zoom" className={bar + " bg-[var(--surface)]"} value={zoom} onChange={(e) => setZoom(Number(e.target.value))}>
+                  {[50, 75, 100].map((z) => <option key={z} value={z}>{z}%</option>)}
+                </select>
+              </div>
+
+              <div className="slides-workbench__stage">
+                <div className="mx-auto w-full" style={{ maxWidth: `${zoom}%` }}>
+                  <div ref={previewRef} onMouseUp={onPreviewSelect} onKeyUp={onPreviewSelect} className="relative overflow-hidden rounded-sm bg-white shadow-md">
+                    {shotState(s) === "needed" && (
+                      <div
+                        aria-hidden
+                        className="pointer-events-none absolute z-10 grid place-items-center rounded-lg border-2 border-dashed border-blue bg-blue-soft/85 p-1 text-center text-blue"
+                        style={{ left: `${(SHOT_SLOT.x / 960) * 100}%`, top: `${(SHOT_SLOT.y / 540) * 100}%`, width: `${(SHOT_SLOT.w / 960) * 100}%`, height: `${(SHOT_SLOT.h / 540) * 100}%` }}
+                      >
+                        <span className="slides-workbench__placeholder"><Camera size={18} aria-hidden />Screenshot goes here</span>
+                      </div>
+                    )}
+                    {preview ? (
+                      <Slide content={preview} reveal={reveal} page={index + 1} theme={theme} />
+                    ) : (
+                      <EditableSlide
+                        content={s} reveal={reveal} page={index + 1} theme={theme} selected={selectedEl} toolsMount={toolsMount}
+                        onSelect={(k) => { setSelectedEl(k); setAskOpen(false); setSelectedText(""); }}
+                        onEdit={onInlineEdit} onFinish={onInlineFinish} onStyleStart={startStyle} onStyle={liveStyle} onSize={setSelSize} onRemove={removeKey}
+                        onComment={() => { const a = askAbout(); setAskQuote(selectedEl && a === describeElement(selectedEl).label ? "" : a); setAskOpen(true); }}
+                        popover={askOpen && selectedEl ? (
+                          <AskPopover
+                            where={`Slide ${index + 1} › ${describeElement(selectedEl).label}`} quote={askQuote}
+                            value={instruction} busy={busy || save.dirty} error={message} onChange={setInstruction} onSend={ask} onClose={() => setAskOpen(false)}
+                          />
+                        ) : null}
+                      />
+                    )}
+                  </div>
+                </div>
+                <div ref={setToolsMount} />
+              </div>
+
+              <div className="slides-workbench__secondary">
+                {pending && !preview && (
+                  <div role="status" className="flex flex-wrap items-center gap-2 text-sm">
+                    This suggestion refers to an earlier draft.
+                    <button type="button" className={btn} disabled={busy || save.dirty} onClick={() => resolve(pending.id, false)}>Dismiss</button>
+                  </div>
+                )}
+                {pending && preview && (
+                  <div role="status" className="flex flex-wrap items-center gap-2 rounded-xl bg-blue-soft px-4 py-2.5 text-sm text-ink">
+                    <span className="min-w-0 flex-1 [overflow-wrap:anywhere]"><strong>The AI suggests a change</strong> for “{pending.body}”: {diffSections(s, pending.patch!).map((d) => d.label).join(", ") || "no visible change"}</span>
+                    <button type="button" disabled={busy || save.dirty} onClick={() => resolve(pending.id, true)} className="rounded-lg bg-blue px-4 py-1.5 font-semibold text-[var(--on-blue)] transition hover:bg-blue-deep disabled:opacity-60">Accept</button>
+                    <button type="button" disabled={busy || save.dirty} onClick={() => resolve(pending.id, false)} className="rounded-lg border border-line px-4 py-1.5 font-semibold transition hover:bg-[var(--surface)] disabled:opacity-60">Dismiss</button>
+                  </div>
+                )}
+                <div className="slides-workbench__toolbar-group" role="group" aria-label="Add to this slide">
+                  <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addNew("text")}><Type size={16} aria-hidden /> Text</button>
+                  <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addNew("shape", "rect")}><Square size={16} aria-hidden /> Box</button>
+                  <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addNew("shape", "ellipse")}><Circle size={16} aria-hidden /> Circle</button>
+                  <span aria-hidden className="mx-1 h-5 w-px bg-line" />
+                  <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => picker.current?.click()} title="Add a screenshot. You can also paste one with Ctrl+V."><ImagePlus size={16} aria-hidden /> {uploading ? "Adding…" : "Picture"}</button>
+                  {canShare && (
+                    <button
+                      type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS}
+                      onClick={() => (sharing ? void takeFromShare() : void startSharing())}
+                      title={sharing ? "Take a picture of the tab you are sharing, as it looks right now" : "Share a browser tab, then take pictures of it"}
+                    ><Monitor size={16} aria-hidden /> {sharing ? "Take screenshot" : "Capture a tab"}</button>
+                  )}
+                  <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addMark("arrow")} title="An arrow that points at something"><MoveUpLeft size={16} aria-hidden /> Arrow</button>
+                  <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addMark("ring")} title="A ring around something"><Focus size={16} aria-hidden /> Ring</button>
+                  <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addMark("blur")} title="Blur out something private"><EyeOff size={16} aria-hidden /> Blur</button>
+                  {selectedPicture?.src && (
+                    <button type="button" className={bar} disabled={busy} onClick={event => { event.currentTarget.focus(); setCropping(true); }} title="Trim the picture"><CropIcon size={16} aria-hidden /> Crop</button>
+                  )}
+                  <input
+                    ref={picker} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" tabIndex={-1} aria-label="Choose a picture"
+                    onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload([f]); e.target.value = ""; }}
+                  />
+                </div>
+                {tab.stream && (
+                  <div className="mx-auto flex flex-wrap items-center justify-center gap-3 rounded-xl bg-blue-soft p-3 text-sm">
+                    <SharePreview stream={tab.stream} />
+                    <div className="grid max-w-xs gap-2">
+                      <p><strong>This is the tab you shared, live.</strong> Go to it, open the page you want, come back, and press Take screenshot. You get exactly what is shown here.</p>
+                      <button type="button" className={`${btn} justify-self-start`} onClick={endSharing}>Stop sharing</button>
+                    </div>
+                  </div>
+                )}
+                {locating && <p role="status" className="mx-auto text-sm text-muted">Finding the spot to point at…</p>}
+                {placement && placement.index === index && !locating && (
+                  <p className="mx-auto flex flex-wrap items-center justify-center gap-2 rounded-xl bg-blue-soft px-3 py-2 text-sm">
+                    <span>{placement.zoomed ? "The AI zoomed in and pointed at" : "The AI pointed at"} &ldquo;{placement.point.replace(/[.\s]+$/, "")}&rdquo;. Check it&apos;s the right spot.</span>
+                    {placement.canZoom && <button type="button" className={btn} onClick={toggleZoom}>{placement.zoomed ? "Show the whole picture" : "Zoom in"}</button>}
+                    <button type="button" className={btn} onClick={() => setPlacement(null)}>Looks right</button>
+                  </p>
+                )}
+                {imageNote && <p role="alert" className="mx-auto text-sm text-[#ffc4cd]">{imageNote}</p>}
+                <form
+                  onSubmit={(e) => { e.preventDefault(); if (instruction.trim() && !busy && !save.dirty && !pending) ask(); }}
+                  className="grid w-full max-w-xl grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg border border-line bg-[var(--surface)] p-1.5 pl-3"
+                >
+                  {selectedText && <span className="col-span-full min-w-0 truncate rounded-lg bg-blue-soft px-2 py-1 text-xs font-semibold" title={selectedText}>“{selectedText}”</span>}
+                  <input
+                    value={instruction} onChange={(e) => setInstruction(e.target.value)} disabled={busy || Boolean(pending)} maxLength={1000} aria-label="Describe a change for the AI"
+                    placeholder={selectedEl ? `Describe a change to ${describeElement(selectedEl).label.toLowerCase()}` : "Describe a change"} className="min-w-0 flex-1 bg-transparent py-2 text-sm outline-none"
+                  />
+                  <button type="submit" disabled={busy || save.dirty || Boolean(pending) || !instruction.trim()} aria-label="Send to the AI" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-blue text-[var(--on-blue)] transition hover:bg-blue-deep disabled:opacity-50">
+                    {asking ? <span aria-hidden className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> : <ArrowUp size={18} aria-hidden />}
+                  </button>
+                </form>
+                {message && !askOpen && <p role="alert" className="mx-auto w-full max-w-xl rounded-xl bg-[#3e252a] px-4 py-3 text-sm text-[#ffc4cd]">{message}</p>}
+                <details className="authoring-disclosure">
+                  <summary>Editing shortcuts</summary>
+                  <p className="mt-2 text-muted">Select an element to edit it. Drag to move, use the handles to resize, or select it again to type. Arrow keys nudge. Delete hides the element.</p>
+                </details>
+              </div>
+            </div>
+
+            <div id={inspectorId} className="slides-workbench__inspector" hidden={!showPanel}>
+              {showPanel && <PropertiesPanel
+                selected={selectedEl} style={selectedEl ? s.overrides?.[selectedEl] : undefined} size={selSize} background={s.background}
+                hidden={hiddenKeys(s.overrides)} hasStyling={Boolean(s.overrides || s.background)} disabled={busy} theme={theme}
+                templates={templates} templateId={templateId} onTemplate={changeTemplate}
+                onStyle={(p) => selectedEl && restyle(selectedEl, p)}
+                onSize={(d) => selectedEl && restyle(selectedEl, { scale: stepScale(s.overrides?.[selectedEl]?.scale, d) })}
+                onReset={() => { if (selectedEl) restyle(selectedEl, null); }}
+                onShow={(k) => restyle(k, { hidden: undefined })}
+                onResetAll={resetAllStyling} onBackground={setBackground} onRemove={removeKey}
+              />}
+            </div>
           </div>
 
           {s.shot && (
@@ -361,155 +549,16 @@ export default function SlidesEditor({
           )}
 
           {shotState(s) === "needed" && !hasRoomForShot(s) && (
-            <p className="flex flex-wrap items-center gap-2 rounded-xl bg-[#fff2d6] px-3 py-2 text-sm text-[#8e5b00]">
+            <p className="flex flex-wrap items-center gap-2 rounded-xl bg-[#352a20] px-3 py-2 text-sm text-[#ffdda4]">
               This slide&apos;s text takes up the space the screenshot needs.
               <button type="button" className={btn} disabled={busy} onClick={() => { record(); setSections((a) => a.map((x, j) => (j === index ? roomForShot(x) : x))); }}>Make room for it</button>
             </p>
           )}
 
-          <div className={`grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-4 ${showPanel ? "xl:grid-cols-[minmax(0,1fr)_300px]" : ""}`}>
-            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-3xl bg-[#ececec] p-3 sm:p-4" aria-label="Slide canvas">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="relative flex flex-wrap items-center gap-1 rounded-2xl bg-white p-1 shadow-sm" role="group" aria-label="Slides">
-                  <button type="button" className={bar} disabled={busy || sections.length >= MAX_SLIDES} onClick={add}><Plus size={16} aria-hidden /> Add slide</button>
-                  <details className="sm:relative">
-                    <summary className={bar + " cursor-pointer list-none"}>View <span aria-hidden>▾</span></summary>
-                    <div className="absolute left-0 top-full z-20 mt-1 grid min-w-48 gap-0.5 rounded-2xl border border-line bg-white p-1.5 shadow-lg">
-                      <label className="flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-blue-soft"><input type="checkbox" checked={showThumbs} onChange={(e) => setShowThumbs(e.target.checked)} className="accent-blue" /> Slide thumbnails</label>
-                      <label className="flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-blue-soft"><input type="checkbox" checked={showPanel} onChange={(e) => setShowPanel(e.target.checked)} className="accent-blue" /> Properties panel</label>
-                    </div>
-                  </details>
-                  <span aria-hidden className="mx-1 h-5 w-px bg-line" />
-                  <a aria-disabled={busy || save.dirty} href={busy || save.dirty ? undefined : `/export/${lessonId}`} target="_blank" rel="noopener" className={bar + " no-underline"} title="Open the slides as a PDF you can save and share"><Download size={16} aria-hidden /> Export</a>
-                  <span aria-hidden className="mx-1 h-5 w-px bg-line" />
-                  <button type="button" className={bar} disabled={busy || past.length === 0} onClick={undo} aria-label="Undo style change"><Undo2 size={16} aria-hidden /></button>
-                  <button type="button" className={bar} disabled={busy || future.length === 0} onClick={redo} aria-label="Redo style change"><Redo2 size={16} aria-hidden /></button>
-                </div>
-                <div className="flex items-center gap-1 rounded-2xl bg-white p-1 shadow-sm">
-                  <button type="button" className={`${bar} ${showPanel ? "bg-blue-soft" : ""}`} aria-pressed={showPanel} aria-label="Properties panel" onClick={() => setShowPanel((v) => !v)}><SlidersHorizontal size={16} aria-hidden /></button>
-                  <select aria-label="Zoom" className="h-9 rounded-xl bg-transparent px-2 text-sm font-semibold outline-none hover:bg-blue-soft" value={zoom} onChange={(e) => setZoom(Number(e.target.value))}>
-                    {[50, 75, 100].map((z) => <option key={z} value={z}>{z}%</option>)}
-                  </select>
-                </div>
-              </div>
-
-              <div className="mx-auto w-full" style={{ maxWidth: `${zoom}%` }}>
-                <div ref={previewRef} onMouseUp={onPreviewSelect} onKeyUp={onPreviewSelect} className="relative overflow-hidden rounded-xl bg-white shadow-md">
-                  {shotState(s) === "needed" && (
-                    <div
-                      aria-hidden
-                      className="pointer-events-none absolute z-10 grid place-items-center rounded-lg border-2 border-dashed border-blue bg-blue-soft/70 p-3 text-center text-blue"
-                      style={{ left: `${(SHOT_SLOT.x / 960) * 100}%`, top: `${(SHOT_SLOT.y / 540) * 100}%`, width: `${(SHOT_SLOT.w / 960) * 100}%`, height: `${(SHOT_SLOT.h / 540) * 100}%` }}
-                    >
-                      <span className="grid justify-items-center gap-1 text-sm font-semibold"><Camera size={22} aria-hidden />Screenshot goes here{s.shot?.capture && <span className="text-xs font-normal text-muted">{s.shot.capture}</span>}</span>
-                    </div>
-                  )}
-                  {preview ? (
-                    <Slide content={preview} reveal={reveal} page={index + 1} theme={theme} />
-                  ) : (
-                    <EditableSlide
-                      content={s} reveal={reveal} page={index + 1} theme={theme} selected={selectedEl}
-                      onSelect={(k) => { setSelectedEl(k); setAskOpen(false); setSelectedText(""); }}
-                      onEdit={onInlineEdit} onFinish={onInlineFinish} onStyleStart={startStyle} onStyle={liveStyle} onSize={setSelSize} onRemove={removeKey}
-                      onComment={() => { const a = askAbout(); setAskQuote(selectedEl && a === describeElement(selectedEl).label ? "" : a); setAskOpen(true); }}
-                      popover={askOpen && selectedEl ? (
-                        <AskPopover
-                          where={`Slide ${index + 1} › ${describeElement(selectedEl).label}`} quote={askQuote}
-                          value={instruction} busy={busy || save.dirty} error={message} onChange={setInstruction} onSend={ask} onClose={() => setAskOpen(false)}
-                        />
-                      ) : null}
-                    />
-                  )}
-                </div>
-              </div>
-              {pending && !preview && (
-                <div role="status" className="flex flex-wrap items-center gap-2 text-sm">
-                  This suggestion refers to an earlier draft.
-                  <button type="button" className={btn} disabled={busy || save.dirty} onClick={() => resolve(pending.id, false)}>Dismiss</button>
-                </div>
-              )}
-              {pending && preview && (
-                <div role="status" className="flex flex-wrap items-center gap-2 rounded-2xl bg-blue px-4 py-2.5 text-sm text-white shadow-md">
-                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]"><strong>The AI suggests a change</strong> for “{pending.body}”: {diffSections(s, pending.patch!).map((d) => d.label).join(", ") || "no visible change"}</span>
-                  <button type="button" disabled={busy || save.dirty} onClick={() => resolve(pending.id, true)} className="rounded-xl bg-white px-4 py-1.5 font-bold text-blue transition hover:bg-blue-soft disabled:opacity-60">Accept</button>
-                  <button type="button" disabled={busy || save.dirty} onClick={() => resolve(pending.id, false)} className="rounded-xl border border-white/60 px-4 py-1.5 font-bold transition hover:bg-white/10 disabled:opacity-60">Dismiss</button>
-                </div>
-              )}
-              <div className="mx-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-2xl bg-white p-1 shadow-sm" role="group" aria-label="Add to this slide">
-                <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addNew("text")}><Type size={16} aria-hidden /> Text</button>
-                <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addNew("shape", "rect")}><Square size={16} aria-hidden /> Box</button>
-                <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addNew("shape", "ellipse")}><Circle size={16} aria-hidden /> Circle</button>
-                <span aria-hidden className="mx-1 h-5 w-px bg-line" />
-                <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => picker.current?.click()} title="Add a screenshot. You can also paste one with Ctrl+V."><ImagePlus size={16} aria-hidden /> {uploading ? "Adding…" : "Picture"}</button>
-                {canShare && (
-                  <button
-                    type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS}
-                    onClick={() => (sharing ? void takeFromShare() : void startSharing())}
-                    title={sharing ? "Take a picture of the tab you are sharing, as it looks right now" : "Share a browser tab, then take pictures of it"}
-                  ><Monitor size={16} aria-hidden /> {sharing ? "Take screenshot" : "Capture a tab"}</button>
-                )}
-                <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addMark("arrow")} title="An arrow that points at something"><MoveUpLeft size={16} aria-hidden /> Arrow</button>
-                <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addMark("ring")} title="A ring around something"><Focus size={16} aria-hidden /> Ring</button>
-                <button type="button" className={bar} disabled={busy || (s.extras?.length ?? 0) >= MAX_EXTRAS} onClick={() => addMark("blur")} title="Blur out something private"><EyeOff size={16} aria-hidden /> Blur</button>
-                {selectedPicture?.src && (
-                  <button type="button" className={bar} disabled={busy} onClick={event => { event.currentTarget.focus(); setCropping(true); }} title="Trim the picture"><CropIcon size={16} aria-hidden /> Crop</button>
-                )}
-                <input
-                  ref={picker} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" tabIndex={-1} aria-label="Choose a picture"
-                  onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload([f]); e.target.value = ""; }}
-                />
-              </div>
-              {tab.stream && (
-                <div className="mx-auto flex flex-wrap items-center justify-center gap-3 rounded-2xl bg-blue-soft p-3 text-sm">
-                  <SharePreview stream={tab.stream} />
-                  <div className="grid max-w-xs gap-2">
-                    <p><strong>This is the tab you shared, live.</strong> Go to it, open the page you want, come back, and press Take screenshot. You get exactly what is shown here.</p>
-                    <button type="button" className={`${btn} justify-self-start`} onClick={endSharing}>Stop sharing</button>
-                  </div>
-                </div>
-              )}
-              {locating && <p role="status" className="mx-auto text-sm text-muted">Finding the spot to point at…</p>}
-              {placement && placement.index === index && !locating && (
-                <p className="mx-auto flex flex-wrap items-center justify-center gap-2 rounded-2xl bg-blue-soft px-3 py-2 text-sm">
-                  <span>{placement.zoomed ? "The AI zoomed in and pointed at" : "The AI pointed at"} &ldquo;{placement.point.replace(/[.\s]+$/, "")}&rdquo;. Check it&apos;s the right spot.</span>
-                  {placement.canZoom && <button type="button" className={btn} onClick={toggleZoom}>{placement.zoomed ? "Show the whole picture" : "Zoom in"}</button>}
-                  <button type="button" className={btn} onClick={() => setPlacement(null)}>Looks right</button>
-                </p>
-              )}
-              {imageNote && <p role="alert" className="mx-auto text-sm text-[#b0281f]">{imageNote}</p>}
-              <form
-                onSubmit={(e) => { e.preventDefault(); if (instruction.trim() && !busy && !save.dirty && !pending) ask(); }}
-                className="mx-auto flex w-full max-w-xl items-center gap-2 rounded-2xl bg-white p-1.5 pl-4 shadow-sm"
-              >
-                {selectedText && <span className="max-w-40 truncate rounded-lg bg-blue-soft px-2 py-1 text-xs font-semibold" title={selectedText}>“{selectedText}”</span>}
-                <input
-                  value={instruction} onChange={(e) => setInstruction(e.target.value)} disabled={busy || Boolean(pending)} maxLength={1000} aria-label="Describe a change for the AI"
-                  placeholder={selectedEl ? `Describe a change to ${describeElement(selectedEl).label.toLowerCase()}` : "Describe a change"} className="min-w-0 flex-1 bg-transparent py-2 text-sm outline-none"
-                />
-                <button type="submit" disabled={busy || save.dirty || Boolean(pending) || !instruction.trim()} aria-label="Send to the AI" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-blue text-white transition hover:bg-blue-deep disabled:opacity-50">
-                  {asking ? <span aria-hidden className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> : <ArrowUp size={18} aria-hidden />}
-                </button>
-              </form>
-              {message && !askOpen && <p role="alert" className="mx-auto w-full max-w-xl rounded-2xl bg-[#fde8e6] px-4 py-3 text-sm text-[#b0281f]">{message}</p>}
-              <p className={small}>Click an element to select it. Drag to move, use the handles to resize, click again to type. Arrow keys nudge, Delete hides.</p>
-            </div>
-
-            {showPanel && (
-              <PropertiesPanel
-                selected={selectedEl} style={selectedEl ? s.overrides?.[selectedEl] : undefined} size={selSize} background={s.background}
-                hidden={hiddenKeys(s.overrides)} hasStyling={Boolean(s.overrides || s.background)} disabled={busy} theme={theme}
-                templates={templates} templateId={templateId} onTemplate={changeTemplate}
-                onStyle={(p) => selectedEl && restyle(selectedEl, p)}
-                onSize={(d) => selectedEl && restyle(selectedEl, { scale: stepScale(s.overrides?.[selectedEl]?.scale, d) })}
-                onReset={() => { if (selectedEl) restyle(selectedEl, null); }}
-                onShow={(k) => restyle(k, { hidden: undefined })}
-                onResetAll={resetAllStyling} onBackground={setBackground} onRemove={removeKey}
-              />
-            )}
-          </div>
+          <ShotChecklist summary={shots} onJump={select} />
 
           {cardCount > 1 && (
-            <label className="flex items-center gap-3 rounded-2xl bg-blue-soft px-4 py-2.5 text-sm font-semibold">
+            <label className="flex items-center gap-3 rounded-xl bg-blue-soft px-4 py-2.5 text-sm font-semibold">
               Cards shown
               <input type="range" min={0} max={cardCount} value={Math.min(reveal, cardCount)} onChange={(e) => setReveal(Number(e.target.value))} className="flex-1 accent-blue" />
               <span className="w-10 text-right tabular-nums">{Math.min(reveal, cardCount)} / {cardCount}</span>
@@ -517,12 +566,12 @@ export default function SlidesEditor({
           )}
 
           {here.some((c) => c.status !== "open") && (
-            <details className="rounded-2xl border border-line p-4 text-sm">
+            <details className="rounded-xl border border-line p-4 text-sm">
               <summary className="cursor-pointer font-semibold">Earlier comments on this slide</summary>
               <ul className="mt-2 grid gap-1.5">
                 {here.filter((c) => c.status !== "open").map((c) => (
                   <li key={c.id} className="flex flex-wrap gap-2 text-muted">
-                    <span className={c.status === "applied" ? "font-semibold text-[#1d7a4c]" : "font-semibold"}>{c.status === "applied" ? "Applied" : "Dismissed"}</span>
+                    <span className={c.status === "applied" ? "font-semibold text-[#8bd8b2]" : "font-semibold"}>{c.status === "applied" ? "Applied" : "Dismissed"}</span>
                     <span className="[overflow-wrap:anywhere]">“{c.body}”</span><Time iso={c.created_at} />
                   </li>
                 ))}
@@ -531,20 +580,21 @@ export default function SlidesEditor({
           )}
 
           {/* edit by hand */}
-          <section className="grid gap-3 rounded-3xl border border-line p-4 sm:p-5" aria-label="Edit this slide">
-            <h3 className="text-base font-bold">Edit this slide</h3>
+          <section id="slide-content" tabIndex={-1} className="authoring-surface authoring-stage grid gap-4" aria-label="Edit this slide">
+            <h3 className="text-base font-semibold">Slide text and narration</h3>
+            {meter.verdict !== "ok" && <p className="text-sm text-muted">{meter.hint}</p>}
             <label className={label}>
               Slide title
               <input id={fieldId(index, "heading")} className={input} value={s.heading} disabled={busy} onChange={(e) => patch({ heading: e.target.value })} />
             </label>
-            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+            <div className="slides-workbench__form">
               <SlideFields key={ids[index]} index={index} section={s} disabled={busy} onChange={patch} refreshKey={fieldsKey} />
               <div className="grid content-start gap-3">
                 <label className={label}>
                   <span>Voiceover <span className={small}>{words(s.narration)} words</span></span>
                   <textarea id={fieldId(index, "narration")} rows={9} className={input} value={s.narration} disabled={busy} onChange={(e) => patch({ narration: e.target.value })} />
                 </label>
-                <VoiceRecorder key={ids[index]} lessonId={lessonId} recording={s.recording} disabled={busy} onChange={(recording) => patch({ recording })} />
+                <VoiceRecorder key={ids[index]} lessonId={lessonId} recording={s.recording} onBusy={setTaking} disabled={busy} onChange={(recording) => patch({ recording })} />
               </div>
             </div>
           </section>
@@ -552,7 +602,7 @@ export default function SlidesEditor({
       </div>
 
       {versions.length > 0 && (
-        <details className="rounded-2xl border border-line p-4">
+        <details className="rounded-xl border border-line p-4">
           <summary className="cursor-pointer text-sm font-semibold">Version history ({versions.length})</summary>
           <p className={small + " mt-2"}>A version is saved before each accepted suggestion. Restoring one keeps your current slides as a new version first.</p>
           <ul className="mt-3 grid gap-2">
@@ -572,8 +622,8 @@ export default function SlidesEditor({
           <input type="hidden" name="lessonId" value={lessonId} />
           <input type="hidden" name="revision" value={save.revision} />
           <input type="hidden" name="sections" value={save.json} />
-          {approveState?.error && <p role="alert" className="rounded-2xl bg-[#fde8e6] px-4 py-3 text-sm text-[#b0281f]">{approveState.error}</p>}
-          {shots.needed > 0 && <p className="rounded-2xl bg-[#fff6dd] px-4 py-3 text-sm text-[#8e5b00]">{shots.needed === 1 ? "1 slide still needs a screenshot." : `${shots.needed} slides still need a screenshot.`} You can approve without {shots.needed === 1 ? "it" : "them"}, and the video will show those slides as they are.</p>}
+          {approveState?.error && <p role="alert" className="rounded-xl bg-[#3e252a] px-4 py-3 text-sm text-[#ffc4cd]">{approveState.error}</p>}
+          {shots.needed > 0 && <p className="rounded-xl bg-[#352a20] px-4 py-3 text-sm text-[#ffdda4]">{shots.needed === 1 ? "1 slide still needs a screenshot." : `${shots.needed} slides still need a screenshot.`} You can approve without {shots.needed === 1 ? "it" : "them"}, and the video will show those slides as they are.</p>}
           <div className="flex justify-end">
             <SubmitButton pending={approving} pendingText="Approving…" disabled={busy || save.dirty}>Approve slides</SubmitButton>
           </div>

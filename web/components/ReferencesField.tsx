@@ -9,9 +9,9 @@ import {
 
 /**
  * "References": skills, plugin files, notes and links the lesson should be written from. Files are read in the browser;
- * what gets sent is one `sources` text field. On the blue home card it uses white-on-blue colours (`tone="blue"`).
+ * what gets sent is one `sources` text field.
  */
-export default function ReferencesField({ disabled = false, tone = "plain", onBusy }: { onBusy: (busy: boolean) => void; disabled?: boolean; tone?: "plain" | "blue" }) {
+export default function ReferencesField({ disabled = false, onBusy }: { onBusy: (busy: boolean) => void; disabled?: boolean }) {
   const [refs, setRefs] = useState<Reference[]>([]);
   const [paste, setPaste] = useState("");
   const [focused, setFocused] = useState(false);
@@ -84,14 +84,6 @@ export default function ReferencesField({ disabled = false, tone = "plain", onBu
     }
   }
 
-  const blue = tone === "blue";
-  const field = blue ? "bg-white text-ink placeholder:text-muted" : "border border-line bg-white focus:border-blue";
-  const button = blue
-    ? "bg-blue-deep text-white hover:bg-ink"
-    : "border border-line bg-white text-ink hover:bg-blue-soft";
-  const subtle = blue ? "text-white" : "text-muted";
-  const chip = blue ? "bg-white text-ink" : "border border-line bg-white";
-
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
       {!combined.trimmed && refs.length === 1 && refs[0].release &&
@@ -101,17 +93,17 @@ export default function ReferencesField({ disabled = false, tone = "plain", onBu
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button" disabled={disabled || busy || refs.length >= MAX_REFERENCES} onClick={() => picker.current?.click()}
-          className={`rounded-full px-3.5 py-2 text-sm font-medium transition disabled:opacity-60 ${button}`}
+          className="authoring-option"
         >
           {busy ? "Reading…" : "Add a skill or file"}
         </button>
         <button type="button" disabled={disabled || busy || refs.length >= MAX_REFERENCES} onClick={() => folder.current?.click()}
-          className={`rounded-full px-3.5 py-2 text-sm font-medium transition disabled:opacity-60 ${button}`}>
+          className="authoring-option">
           Add a folder
         </button>
         <input ref={folder} type="file" {...{ webkitdirectory: "" }} className="sr-only" tabIndex={-1}
           aria-label="Choose a skill or plugin folder" onChange={e => void addFiles(e.currentTarget)} />
-        <span className={`text-xs ${subtle}`}>SKILL.md, .skill, plugin ZIP, Skill Swap JSON, Markdown or text</span>
+        <span className="text-xs text-muted">SKILL.md, .skill, plugin ZIP, Skill Swap JSON, Markdown or text</span>
         <input
           ref={picker} type="file" multiple accept={ACCEPTED_TYPES} className="sr-only" tabIndex={-1} aria-label="Choose skill or text files"
           onChange={(e) => void addFiles(e.currentTarget)}
@@ -124,11 +116,11 @@ export default function ReferencesField({ disabled = false, tone = "plain", onBu
           onChange={(e) => setAddress(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void addFromGithub(); } }}
           placeholder="Or paste a GitHub link: owner/repo"
-          className={`min-w-0 flex-1 rounded-full px-3.5 py-2 text-sm outline-none ${field}`}
+          className="authoring-input min-w-0 flex-1 basis-52 text-sm"
         />
         <button
           type="button" disabled={disabled || busy || !address.trim() || refs.length >= MAX_REFERENCES} onClick={() => void addFromGithub()}
-          className={`rounded-full px-3.5 py-2 text-sm font-medium transition disabled:opacity-60 ${button}`}
+          className="authoring-option"
         >
           {busy ? "Reading…" : "Read it from GitHub"}
         </button>
@@ -137,7 +129,7 @@ export default function ReferencesField({ disabled = false, tone = "plain", onBu
       {refs.length > 0 && (
         <ul className="grid grid-cols-[minmax(0,1fr)] gap-2" aria-label="Added references">
           {refs.map((r) => (
-            <li key={r.id} className={`flex items-center gap-3 rounded-2xl px-3 py-2 text-sm ${chip}`}>
+            <li key={r.id} className="flex min-w-0 items-center gap-3 rounded-lg border border-line bg-[var(--surface)] px-3 py-2 text-sm">
               <span aria-hidden className="text-blue">
                 {r.kind === "skill" ? <Sparkles size={18} /> : r.kind === "note" ? <StickyNote size={18} /> : <FileText size={18} />}
               </span>
@@ -155,7 +147,7 @@ export default function ReferencesField({ disabled = false, tone = "plain", onBu
               <button
                 type="button" disabled={disabled || busy} aria-label={`Remove ${r.name}`}
                 onClick={() => setRefs((cur) => cur.filter((x) => x.id !== r.id))}
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted transition hover:bg-blue-soft hover:text-ink"
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-muted transition hover:bg-blue-soft hover:text-ink"
               >
                 <X size={16} aria-hidden />
               </button>
@@ -164,22 +156,22 @@ export default function ReferencesField({ disabled = false, tone = "plain", onBu
         </ul>
       )}
 
-      <label htmlFor={`${id}-paste`} className={`text-sm font-medium ${blue ? "text-white" : "text-ink"}`}>Material for the lesson <span className={`font-normal ${subtle}`}>(optional)</span></label>
+      <label htmlFor={`${id}-paste`} className="text-sm font-medium text-ink">Material for the lesson <span className="font-normal text-muted">(optional)</span></label>
       <textarea
         id={`${id}-paste`} rows={focused || paste ? 5 : 1} disabled={disabled} value={paste} onChange={(e) => setPaste(e.target.value)}
         onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
         placeholder={"Paste an article, notes or a policy"}
-        className={`w-full rounded-2xl p-3 text-base outline-none ${field}`}
+        className="authoring-input text-base"
       />
 
-      {problem && <p role="alert" className={`text-sm ${blue ? "rounded-2xl bg-white px-3 py-2 text-[#b0281f]" : "text-[#b0281f]"}`}>{problem}</p>}
+      {problem && <p role="alert" className="rounded-lg bg-[#3e252a] px-3 py-2 text-sm text-[#ffc4cd]">{problem}</p>}
       {combined.trimmed && (
-        <p className={`text-xs ${subtle}`}>
+        <p className="text-xs text-muted">
           Only part of the material fits. The lesson will use {combined.included} of {all.length} references and may shorten them.
         </p>
       )}
       {all.length > 0 && !combined.trimmed && (
-        <p className={`text-xs ${subtle}`}>{all.length === 1 ? "One reference added." : `${all.length} references added.`}</p>
+        <p className="text-xs text-muted">{all.length === 1 ? "One reference added." : `${all.length} references added.`}</p>
       )}
     </div>
   );

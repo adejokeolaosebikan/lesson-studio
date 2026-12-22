@@ -3,26 +3,20 @@
 import { useActionState, useRef, useState } from "react";
 import { createLesson, type FormState } from "@/app/(app)/lessons/actions";
 import ReferencesField from "@/components/ReferencesField";
-import { useReportLessonWork } from "./LessonWork";
 import SubmitButton from "@/components/SubmitButton";
 import { TOPIC_IDEAS } from "@/lib/onboarding";
 
-const box = "rounded-2xl border border-line bg-white p-4 font-normal outline-none focus:border-blue";
+const box = "authoring-input font-normal";
 
-/**
- * The topic box. On its own page it also has a sources box; on the home page (`compact`) sources are tucked away so the
- * first thing a new person sees is one box and one button.
- */
-export default function NewLessonForm({ compact = false, submitLabel = "Suggest ideas" }: { compact?: boolean; submitLabel?: string }) {
+/** A lesson brief with example topics and optional reference material. */
+export default function NewLessonForm() {
   const [state, action, pending] = useActionState<FormState, FormData>(createLesson, null);
-  useReportLessonWork(pending, "idea", "Writing lesson ideas");
   const [reading, setReading] = useState(false);
   const [prompt, setPrompt] = useState("");
   const promptBox = useRef<HTMLTextAreaElement>(null);
 
   const sources = (
     <div className="grid gap-2 text-sm font-semibold">
-      <span>References <span className="font-normal text-muted">(optional)</span></span>
       <ReferencesField onBusy={setReading} disabled={pending} />
     </div>
   );
@@ -30,21 +24,27 @@ export default function NewLessonForm({ compact = false, submitLabel = "Suggest 
   return (
     <form action={action} className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <label className="grid gap-2 text-sm font-semibold">
-        {compact ? <span className="sr-only">What do you want to teach?</span> : "Your idea"}
+        Your idea
         <textarea
-          ref={promptBox} name="prompt" rows={compact ? 3 : 4} required maxLength={2000} disabled={pending} value={prompt} onChange={(e) => setPrompt(e.target.value)}
-          placeholder="Example: How new team leads can give feedback that actually lands" className={box}
+          ref={promptBox} name="prompt" rows={4} required maxLength={2000} disabled={pending} value={prompt} onChange={(e) => setPrompt(e.target.value)}
+          placeholder="How should a new team lead give useful feedback?" className={box}
         />
       </label>
 
+      {state?.error && <p role="alert" className="rounded-xl bg-[#3e252a] px-4 py-3 text-sm text-[#ffc4cd]">{state.error}</p>}
+
+      <div>
+        <SubmitButton disabled={reading} pending={pending} pendingText="Writing lesson ideas…">Suggest ideas</SubmitButton>
+      </div>
+
       <div className="grid gap-2" role="group" aria-label="Topic ideas">
-        <p className="text-sm font-semibold">Stuck? <span className="font-normal text-muted">Tap one and change it.</span></p>
+        <p className="text-sm font-semibold">Example topics</p>
         <div className="flex flex-wrap gap-2">
           {TOPIC_IDEAS.map((t) => (
             <button
               key={t.label} type="button" disabled={pending}
               onClick={() => { setPrompt(t.text); promptBox.current?.focus(); }}
-              className="rounded-full border border-line bg-white px-3.5 py-2 text-left text-sm transition hover:bg-blue-soft disabled:opacity-60"
+              className="authoring-option"
             >
               {t.label}
             </button>
@@ -52,18 +52,11 @@ export default function NewLessonForm({ compact = false, submitLabel = "Suggest 
         </div>
       </div>
 
-      {compact ? (
-        <details className="text-sm">
-          <summary className="cursor-pointer font-semibold text-blue">Add references (optional)</summary>
-          <div className="mt-3">{sources}</div>
-        </details>
-      ) : sources}
+      <details className="authoring-disclosure">
+        <summary>Add references <span className="font-normal text-muted">(optional)</span></summary>
+        <div className="mt-3">{sources}</div>
+      </details>
 
-      {state?.error && <p role="alert" className="rounded-2xl bg-[#fde8e6] px-4 py-3 text-sm text-[#b0281f]">{state.error}</p>}
-
-      <div>
-        <SubmitButton disabled={reading} pending={pending} pendingText="Thinking up ideas…">{submitLabel}</SubmitButton>
-      </div>
     </form>
   );
 }

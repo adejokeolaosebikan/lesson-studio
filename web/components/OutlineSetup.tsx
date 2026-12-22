@@ -12,7 +12,7 @@ import SubmitButton from "@/components/SubmitButton";
 import { setupSummary } from "@/lib/outline";
 import { MAX_SECONDS, MIN_SECONDS, type SpeedId } from "@/lib/timing";
 
-export default function OutlineSetup({ lessonId, title, durationSec: d0, speed: s0, screens: saved }: { lessonId: string; title: string; durationSec: number; speed: SpeedId; screens?: Screen[] }) {
+export default function OutlineSetup({ lessonId, durationSec: d0, speed: s0, screens: saved }: { lessonId: string; durationSec: number; speed: SpeedId; screens?: Screen[] }) {
   const [state, action, pending] = useActionState<FormState, FormData>(writeOutline, null);
   useReportLessonWork(pending, "outline", "Writing the outline and script");
   const [durationSec, setDuration] = useState(d0);
@@ -25,13 +25,11 @@ export default function OutlineSetup({ lessonId, title, durationSec: d0, speed: 
   const tooMany = screens.length > maxScreens(durationSec);
 
   return (
-    <form action={action} className="grid max-w-2xl gap-6">
+    <form action={action} className="authoring-surface grid max-w-3xl gap-5">
       <div className="grid gap-1">
-        <p className="text-xs font-semibold uppercase tracking-wider text-muted">Step 2 · Outline &amp; script</p>
-        <h2 className="text-2xl font-extrabold">Set up the outline</h2>
-        <p className="text-muted">Choose how long the lesson runs and how fast it&apos;s spoken. We write the outline to fit.</p>
+        <h2 className="text-xl font-bold">Set up the outline</h2>
+        <p className="text-sm text-muted">Set a target length and speaking pace for the script.</p>
       </div>
-      <p><strong>Lesson: </strong>{title}</p>
 
       <input type="hidden" name="lessonId" value={lessonId} />
       <input type="hidden" name="screens" value={JSON.stringify(toScreens(screens))} />
@@ -43,7 +41,7 @@ export default function OutlineSetup({ lessonId, title, durationSec: d0, speed: 
       <p className="text-sm text-muted">
         {valid ? setupSummary({ durationSec, speed }) : `Pick a length between ${MIN_SECONDS} and ${MAX_SECONDS} seconds.`}
       </p>
-      {state?.error && <p role="alert" className="rounded-2xl bg-[#fde8e6] px-4 py-3 text-sm text-[#b0281f]">{state.error}</p>}
+      {state?.error && <p role="alert" className="rounded-xl bg-[#3e252a] px-4 py-3 text-sm text-[#ffc4cd]">{state.error}</p>}
       <div className="flex justify-end">
         <SubmitButton pending={pending} pendingText="Writing your outline…" disabled={!valid || reading || tooMany || left > 0}>{reading ? "Reading your screens…" : left > 0 ? `Check your screens first (${left} left)` : "Write outline and script"}</SubmitButton>
       </div>
