@@ -37,6 +37,30 @@ const scripted = (answers: unknown[]) => {
 const input = { proposal: { title: "Stand-ups that work" }, idea: "run a stand-up", settings: st };
 
 describe("writePlan check-and-repair", () => {
+  it("repairs a spliced quote once, and rejects a repair that drops the evidence", async () => {
+    const sources = "Without a clear order the meeting wanders. Time is short. People explain instead of share.";
+    const draft = goodAnswer();
+    Object.assign(draft.sections[1], { source: "meeting wanders People explain" });
+    for (const source of ["Without a clear order the meeting wanders.", ""]) {
+      const fixed = goodAnswer();
+      Object.assign(fixed.sections[1], { source });
+      const t = scripted([draft, fixed]);
+      const plan = await writePlan(t.ai, { ...input, sources });
+      expect(t.prompts).toHaveLength(2);
+      expect(t.prompts[1]).toContain("exact continuous quote");
+      expect(plan?.sections[1].source).toBe(source || "meeting wanders People explain");
+    }
+  });
+
+  it("uses visible words and warns the author if repair and timing leave a silent slide", async () => {
+    const silent = goodAnswer();
+    silent.sections[2].narration = "";
+    const t = scripted([silent, silent, []]);
+    const plan = await writePlan(t.ai, input);
+    expect(plan?.sections[2].narration).toContain("Start on time.");
+    expect(plan?.assumptions?.[0]).toContain("blank on slides 3");
+  });
+
   it("makes a single call when the first answer is already good", async () => {
     const t = scripted([goodAnswer()]);
     const trace = newTrace();
@@ -166,4 +190,73 @@ it("retains a usable script when a length rewrite is malformed, less accurate or
     expect(trace.fitted).toBe(true);
     expect(result?.sections.map(s => s.narration)).toEqual(a.sections.map(s => s.narration));
   }
+});
+
+describe("motion proposals from a weak outline writer", () => {
+  it("keeps every step and the label when one checklist group comes back", async () => {
+    const good = goodAnswer();
+    const slides = [...good.sections.slice(0,3), {design:"checklists",heading:"At the desk",
+      cards:[{title:"Intake",items:["Stamp the slip","Store the form"]}],treatment:"checklist",narration:say(budget)},good.sections[4]];
+    const draft = {...good, sections:slides};
+    const plan = await writePlan(scripted([draft,draft]).ai, input);
+    expect(plan?.sections[3]).toMatchObject({design:"steps",subtitle:"Intake",treatment:"checklist",
+      cards:[{body:"Stamp the slip"},{body:"Store the form"}]});
+  });
+
+  it("sends copied layout directions to repair and blocks a repeated leak", async () => {
+    const draft = goodAnswer();
+    draft.sections[2].narration = "Show successive calculations with the operation as title and expression as body.";
+    const t = scripted([draft,draft,[]]);
+    await expect(writePlan(t.ai,input)).rejects.toThrow("layout instructions");
+    expect(t.prompts[1]).toContain("repeats layout instructions");
+  });
+
+  it("flags incompatible chart data left after a repair", async () => {
+    const draft=goodAnswer();
+    Object.assign(draft.sections[1],{treatment:"bars"});
+    const result = await writePlan(scripted([draft,draft]).ai,input);
+    expect(result?.assumptions?.join(" ")).toContain("Check slides 2.");
+  });
+});
+
+it("recovers a complete spoken series only with exact source agreement", async () => {
+  const series = "North 20, South 30, East 10";
+  for (const idea of [series, "North 20, South 30, East 100", "North 20, South 30, East 10, West 4", ""]) {
+    const draft = goodAnswer();
+    Object.assign(draft.sections[1], {cards:[], narration:`Count: ${series}. Total: 60.`});
+    const plan = await writePlan(scripted([draft, draft, []]).ai, {...input, idea});
+    const slide = plan!.sections[1];
+    if (idea === series) {
+      expect(slide.treatment).toBe("bars");
+      expect(slide.cards?.map(c=>c.body)).toEqual(["20","30","10"]);
+    } else {
+      expect(slide.cards).toEqual([]);
+      expect(plan?.assumptions?.join(" ")).toContain("missing content");
+    }
+  }
+});
+
+it("preserves leading spaces, tabs and long code through terminal script repair", async () => {
+  const draft = goodAnswer();
+  const lines = ["if ready:", "    launch()", "\tlog('" + "item ".repeat(27) + "')"];
+  Object.assign(draft.sections[1], {treatment:"terminal",
+    cards:lines.map((body,i)=>({title:["Check","Execute","Record"][i],body}))});
+  const plan = await writePlan(scripted([draft,draft,[]]).ai, input);
+  expect(plan?.sections[1].cards?.map(c=>c.body)).toEqual(lines);
+});
+
+it("repairs a heading-only slide but respects space for screenshots", async () => {
+  const a = goodAnswer();
+  a.sections[1] = { design: "bullets", heading: "Loop", points: [], narration: say(budget) };
+  const t = scripted([a, goodAnswer()]);
+  const plan = await writePlan(t.ai, input);
+  expect(t.prompts[1]).toContain("no visible example");
+  expect(plan?.sections[1].cards).toHaveLength(3);
+  expect(planProblems({ ...plan!, sections: plan!.sections.map(s => ({
+    ...s, design: "bullets" as const, screen: 1, points: [],
+  })) }, st).join()).not.toContain("no visible example");
+  a.sections[1].narration = "Use a wildcard. Read the matching files.";
+  const retry = await writePlan(scripted([a,a,[]]).ai, input);
+  expect(retry?.sections[1].points).toEqual(["Use a wildcard.", "Read the matching files."]);
+  expect(retry?.assumptions?.join()).toContain("empty list");
 });

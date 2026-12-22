@@ -14,14 +14,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (failed(access)) return new Response(null, { status: 404 });
   const { row, supabase: db } = access;
   if (!row.plan) return new Response(null, { status: 404 });
-  const text = guide(row.plan);
+
   const name = videoFileName(row.title).slice(0, -4);
   const headers = new Headers({ "Cache-Control": "private, no-store" });
   const videoId = new URL(request.url).searchParams.get("video");
   if (!videoId) {
     headers.set("Content-Type", "text/plain; charset=utf-8");
     headers.set("Content-Disposition", `attachment; filename="${name}-guide.txt"`);
-    return new Response(text, { headers });
+    return new Response(guide(row.plan), { headers });
   }
 
   const { data: video } = await db.from("videos").select("storage_path,plan_rev,captions")
@@ -29,6 +29,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (!video || row.final_video_id !== videoId || !row.plan_rev || video.plan_rev !== row.plan_rev) {
     return new Response("Approve a render of the current script first.", { status: 409 });
   }
+  const job = await db.from("jobs").select("result").eq("lesson_id",id).eq("kind","video")
+    .eq("state","done").eq("result->>video_id",videoId).maybeSingle();
+  if (job.error) return new Response("Could not load the approved script.", { status: 503 });
+  const text = guide(job.data?.result?.source ?? row.plan);
   const media = await db.storage.from("videos").createSignedUrl(video.storage_path, 300);
   if (!media.data) return new Response(null, { status: 404 });
   return Response.json({

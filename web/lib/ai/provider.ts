@@ -1,9 +1,13 @@
+import { bindTables, visualProblems } from "../evidence";
 import { isDirectZaiEndpoint, zaiPlanNotice } from "./zai-plan";
 import { completeScreenPlan, screenProblems } from "./screen-plan";
 import { anthropicProvider } from "@/lib/ai/anthropic";
 import { AIUserError } from "@/lib/ai/errors";
 import { openAICompatibleProvider } from "@/lib/ai/openai-compatible";
-import { clampPlan, ideaProblems, planProblems, planScore, repairPrompt } from "@/lib/ai/validate";
+import { isStory, supportsStory } from "../story";
+import { checkGrounding, quoteFound } from "../grounding";
+import { motionFor } from "../motion";
+import { clampPlan, copiedDirection, emptyBulletSlide, ideaProblems, planProblems, planScore, repairPrompt } from "@/lib/ai/validate";
 import type { DesignKind } from "@/lib/designs";
 import { parseTarget, type Box } from "@/lib/placement";
 import { parseClaims, verifyPrompt, type Claim, type VerifyInput } from "@/lib/ai/verify";
@@ -167,6 +171,22 @@ export async function proposeIdeas(ai: AIProvider, idea: string, previous: Propo
   return usableIdeas(ideas);
 }
 
+// Recover only a single complete list repeated literally in the author's source
+// and speech. Never match a prefix of a longer list or an ambiguous OCR token.
+function spokenCounts(narration: string, source: Set<string>) {
+  const matches = countLines(narration).filter(line => source.has(line) && line.includes(","));
+  if (matches.length !== 1) return;
+  const cards = [];
+  for (const pair of matches[0].split(",")) {
+    const match = /^([\p{L}]+)\s+([0-9]{1,9})$/u.exec(pair.trim());
+    if (!match) return;
+    cards.push({ title: match[1], body: match[2] });
+  }
+  return supportsStory("bars", cards) ? cards : undefined;
+}
+
+const countLines = (text: string) => text.split(/(?:[.!?](?=\s|$)|:\s+|\n)/).map(s => s.trim());
+
 /**
  * The outline and script. Checked against the lesson rules; if it breaks any, the model is told exactly what and
  * asked once to fix it; then the voiceover length is fitted, and anything still over a limit is trimmed in code.
@@ -177,16 +197,35 @@ export async function writePlan(ai: AIProvider, input: PlanPromptInput, trace?: 
   const ask = (p: string) => { if (trace) trace.calls++; return ai.json({ kind: "plan", title, screens: input.screens, settings: input.settings, prompt: p }); };
 
   const raw = await ask(prompt);
-  let plan = normalizePlan(raw, title);
+  const compile = (value: unknown) => {
+    const draft = normalizePlan(value, title);
+    if (draft && input.sources && !input.currentPlan && !input.screens?.length)
+      bindTables(draft.sections, input.sources);
+    return draft;
+  };
+  let plan = compile(raw);
   const screens = input.screens ?? [];
   const checkScreens = (candidate: Plan) => screenProblems(candidate.sections, screens.length, input.keepOrder);
-  const score = (candidate: Plan) => planScore(candidate, input.settings) + checkScreens(candidate).length * MAX_SLIDES;
-  const problems = plan ? [...checkScreens(plan), ...planProblems(plan, input.settings)] : ["Your answer was not the lesson JSON in the expected shape."];
+  // Give invented or spliced citations the same bounded repair as malformed
+  // layouts. Never trade a valid layout for a better quote. Missing citations
+  // still surface in review even when the writer cannot provide one.
+  const badQuotes = (candidate: Plan) => candidate.sections.flatMap((s, i) =>
+    input.sources && s.source && s.treatment !== "table" && !s.screen && i > 0 && i < candidate.sections.length - 1 &&
+      !quoteFound(s.source, input.sources)
+      ? [`Slide ${i+1} combines or invents source text. Use one exact continuous quote and narrow the explanation to what it supports.`] : []);
+  const visual = (p: Plan) => input.sources && !screens.length ? visualProblems(p.sections,input.sources) : [];
+  const score = (candidate: Plan) => planScore(candidate, input.settings) + visual(candidate).length + checkScreens(candidate).length * MAX_SLIDES;
+  const problems = plan ? [...checkScreens(plan), ...planProblems(plan, input.settings), ...badQuotes(plan), ...visual(plan)] : ["Your answer was not the lesson JSON in the expected shape."];
   if (trace) trace.firstProblems = problems;
   if (problems.length) {
     if (trace) trace.repaired = true;
-    const fixed = normalizePlan(await ask(repairPrompt(prompt, raw, problems)), title);
-    if (fixed && (!plan || score(fixed) < score(plan))) plan = fixed; // only if it really is better
+    const fixed = compile(await ask(repairPrompt(prompt, raw, problems)));
+    if (fixed) {
+      const betterEvidence = plan && input.sources && badQuotes(plan).length > 0 &&
+        checkGrounding(fixed.sections, input.sources).notes.length < checkGrounding(plan.sections, input.sources).notes.length;
+      const improved = plan ? score(plan) - score(fixed) : 1;
+      if (improved > 0 || (improved === 0 && betterEvidence)) plan = fixed;
+    }
   }
   if (!plan || plan.sections.length < 2) return null;
   if (checkScreens(plan).length) {
@@ -209,7 +248,80 @@ export async function writePlan(ai: AIProvider, input: PlanPromptInput, trace?: 
   }
   // Only the author may choose a different narrator for an individual slide.
   for (const section of plan.sections) delete section.speaker;
+  if (plan.sections.some(copiedDirection)) {
+    throw new AIUserError("The writer repeated layout instructions. Regenerate the outline or simplify the source.");
+  }
+  // A small writer may return one list instead of groups. Keep its label and
+  // each original item, never duplicate a group or discard a note to force motion.
+  for (const s of plan.sections) {
+    if (s.design !== "checklists" || s.treatment !== "checklist" || s.cards?.length !== 1 ||
+        s.note || s.screen || s.shot || s.extras?.length || s.overrides) continue;
+    const [group] = s.cards;
+    const items = group.items ?? [];
+    if (items.length < 2 || items.length > 5 || items.some(t => !t.trim()) ||
+        group.body || (group.title && s.subtitle)) continue;
+    s.design = "steps";
+    s.subtitle = s.subtitle || group.title;
+    s.cards = items.map(body => ({body}));
+  }
+  // If repair still leaves a title alone, reuse only complete short
+  // statements. Never truncate a qualification or expose a quiz answer.
+  for (const [i, s] of plan.sections.entries()) {
+    if (!i || !emptyBulletSlide(s)) continue;
+    const lines = s.narration.trim().split(/(?<=[.!])\s+/u);
+    const fits = lines.length <= 3 && lines.every(line =>
+      !line.includes("?") && /[.!]$/.test(line) && words(line) <= 12);
+    if (fits) s.points = lines;
+    const reason = fits ? "Used the voiceover for an empty list." : "The writer left the list empty.";
+    plan.assumptions = [`Check slides ${i + 1}. ${reason}`, ...(plan.assumptions ?? [])];
+  }
+  const lines = new Set(countLines(input.sources?.trim() || input.idea));
+  const empty: number[] = [], restored: number[] = [];
+  plan.sections.forEach((s, i) => {
+    if (!i || s.screen || s.shot || s.extras?.length || s.overrides || s.points.length ||
+        !["cards", "steps", "numbered-list"].includes(s.design) || s.cards?.length) return;
+    const cards = s.design === "cards" && (!s.treatment || s.treatment === "bars")
+      ? spokenCounts(s.narration, lines) : undefined;
+    if (cards) {
+      s.cards = cards;
+      s.treatment = "bars";
+      restored.push(i + 1);
+    } else {
+      empty.push(i + 1);
+    }
+  });
+  if (restored.length) plan.assumptions = [
+    `Check slides ${restored.join(", ")}. Restored the missing chart from counts repeated in the source and narration.`,
+    ...(plan.assumptions ?? []),
+  ];
+  if (empty.length) plan.assumptions = [
+    `Check slides ${empty.join(", ")} for missing content. The writer left the cards empty.`,
+    ...(plan.assumptions ?? []),
+  ];
   plan = clampPlan(plan);
+  const plain = plan.sections.flatMap((s,i) =>
+    !s.screen && isStory(s.treatment) && motionFor(s) === "classic" ? [i+1] : []);
+  if (plain.length) {
+    plan.assumptions = [`Check slides ${plain.join(", ")}. Their content does not fit the proposed animation. They will use the original layout.`, ...(plan.assumptions ?? [])];
+  }
+  // A writer can still return silent scenes after repair and fitting. Use only
+  // approved screen descriptions or visible copy, and flag the draft for review.
+  const recovered: number[] = [];
+  plan.sections.forEach((s, i) => {
+    if (s.narration.trim()) return;
+    const screen = s.screen ? screens[s.screen - 1] : undefined;
+    const text = screen ? [screen.note || screen.shows || s.caption || s.heading]
+      : [s.heading, ...(s.cards?.flatMap(c => [c.title, c.body, ...(c.items ?? [])]) ?? []), ...s.points];
+    const sentences = text.filter((line): line is string => !!line && /[\p{L}\p{N}]/u.test(line))
+      .map(line => line.trim().replace(/([^.!?])$/u, "$1."));
+    if (sentences.length) {
+      s.narration = [...new Set(sentences)].join(" ");
+      recovered.push(i + 1);
+    }
+  });
+  if (recovered.length) {
+    plan.assumptions = [`The writer left narration blank on slides ${recovered.join(", ")}. Check the draft narration taken from the slide or screen text.`, ...(plan.assumptions ?? [])];
+  }
   if (trace) trace.finalProblems = planProblems(plan, input.settings);
   return plan;
 }
@@ -232,7 +344,14 @@ export async function locateTarget(ai: AIProvider, shot: { capture: string; poin
 
 /** A second, separate look at a finished lesson: every specific claim that none of the author's sources says. Throws if the AI can't be reached. */
 export async function checkClaims(ai: AIProvider, input: VerifyInput): Promise<Claim[]> {
-  return parseClaims(await ai.json({ kind: "verify", prompt: verifyPrompt(input) }), input.slides.length);
+  return (await verifyLesson(ai, input)).claims;
+}
+
+export async function verifyLesson(ai: AIProvider, input: VerifyInput) {
+  const raw = await ai.json({ kind: "verify", prompt: verifyPrompt(input) });
+  const claims = parseClaims(raw, input.slides.length);
+  const evidence = raw && typeof raw === "object" && "evidence" in raw ? raw.evidence : undefined;
+  return { claims, evidence };
 }
 
 /** What one screenshot shows and what to click on it, read by the AI. Always returns something, even if it saw little. */

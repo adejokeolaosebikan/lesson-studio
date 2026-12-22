@@ -22,6 +22,24 @@ describe("prompts", () => {
     expect(p).toContain(`about ${total} words`);
   });
 
+  it("directs tables, captions and commands without changing source evidence", () => {
+    const prompt = (sources: string) => planPrompt({ proposal: { title: "T" }, idea: "i", settings, sources });
+    const csv = "Site,Count\nEast,30\nWest,12";
+    expect(prompt(csv)).toContain(csv);
+    const groups = "[Note: scores]\nTeam,Day,Points\nRed,1,2\nBlue,1,5\nRed,2,3\nBlue";
+    expect(prompt(groups)).toContain("last record is incomplete");
+    expect(prompt(groups + ",2,4")).not.toContain("last record is incomplete");
+    expect(prompt(groups.replace("Red,2", "Green,2"))).not.toContain("last record is incomplete");
+    expect(prompt(csv)).toContain("For delimited data");
+    expect(prompt(csv)).toContain("show that exact cell under its header");
+    expect(prompt("00:01:21,000 --> 00:01:23,300\nFrom this diagram")).toContain("Rejoin adjacent captions");
+    expect(prompt("... elif count == 1:")).toContain("Use decision cards");
+    expect(prompt("// Expected output: 4")).toContain("resulting output side by side");
+    expect(prompt("Release notes for version 2")).toContain("match a specific need");
+    expect(prompt("$ pwd\n/tmp")).toContain("Distinguish prompt from typed input");
+    expect(prompt("Two clauses, one sentence.")).not.toContain("For delimited data");
+  });
+
   it("design rules list every design and the cover rule", () => {
     const rules = designRulesText();
     for (const id of DESIGN_IDS) expect(rules).toContain(`  ${id} `);

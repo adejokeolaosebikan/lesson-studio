@@ -86,7 +86,7 @@ export function screensBlock(screens: Screen[]): string {
     .join("\n");
 }
 
-type SectionLike = { screen?: number; caption?: string; design: string; points: string[]; extras?: Extra[] };
+type SectionLike = { treatment?: string; screen?: number; caption?: string; design: string; points: string[]; extras?: Extra[] };
 
 /**
  * Puts each screen's picture on the slide the AI gave it to, with an arrow on the thing to click. A screen slide keeps only its
@@ -102,6 +102,8 @@ export function attachScreens<S extends SectionLike>(sections: S[], screens: Scr
     const sc = screen ? screens[screen - 1] : undefined;
     if (!screen || !sc || used.has(screen) || index === 0) return rest; // never on the opening slide, or twice
     used.add(screen);
+    // Screen attachment replaces the card layout. Preserve an explicit opt-out.
+    if (rest.treatment !== "classic") delete rest.treatment;
     const taken = (rest.extras ?? []).map((e) => e.id);
     const base = imageExtra(sc.src, sc.w, sc.h, sc.shows || sc.note || "Screenshot", taken);
     const words = (caption ?? "").replace(/\s+/g, " ").trim().slice(0, 160);
@@ -114,7 +116,7 @@ export function attachScreens<S extends SectionLike>(sections: S[], screens: Scr
     const picture: Extra = { ...base, w, h, x: Math.round((960 - w) / 2), y: Math.round(area.top + (area.height - h) / 2) };
     const arrow = sc.box ? newExtra("mark", [...taken, picture.id], undefined, "rect", "arrow") : null;
     const text: Extra | null = words ? { ...newExtra("text", [...taken, picture.id, ...(arrow ? [arrow.id] : [])]), x: 64, y: captionTop, w: 832, h: captionHeight, text: words } : null;
-    let next = { ...rest, design: "bullets", points: [] as string[], extras: [...(rest.extras ?? []), picture, ...(arrow ? [arrow] : []), ...(text ? [text] : [])] };
+    let next = { ...rest, ...(sc.click && arrow ? { targetLabel: sc.click } : {}), design: "bullets", points: [] as string[], extras: [...(rest.extras ?? []), picture, ...(arrow ? [arrow] : []), ...(text ? [text] : [])] };
     if (arrow && sc.box) next = placeOnTarget(next, picture.id, arrow.id, sc.box, sc.w / sc.h, false, area);
     return next;
   });

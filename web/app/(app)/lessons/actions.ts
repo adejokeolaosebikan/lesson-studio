@@ -235,6 +235,7 @@ export async function writeOutline(_prev: FormState, fd: FormData): Promise<Form
       screens: screens.length ? screens : undefined,
       keepOrder,
     });
+    if (plan) plan = await reviewPlan(plan, idea, screens, note, keepOrder, current ? undefined : { writer: writer.ai, settings });
   } catch (e) {
     console.error(`[writeOutline] ${(e as Error).message}`);
     const message = aiErrorMessage(e, "Couldn't write the outline just now. Try again in a moment.");
@@ -247,8 +248,6 @@ export async function writeOutline(_prev: FormState, fd: FormData): Promise<Form
     revalidatePath(`/lessons/${row.id}`);
     return { error: "The AI's answer came back in the wrong shape. Try again." };
   }
-
-  plan = await reviewPlan(plan, idea, screens, note, keepOrder);
 
   const result = await saveRevision(supabase, row, revision, {
     title: plan.title, settings, idea: { ...idea, screens }, plan: { ...plan, rev: (row.plan?.rev ?? 0) + 1, approved: false },
