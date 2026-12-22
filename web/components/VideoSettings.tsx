@@ -8,7 +8,7 @@ import { SPEEDS, type SpeedId } from "@/lib/timing";
 import Link from "next/link";
 import { narratorSummary } from "@/lib/slide-voice";
 import { musicEnabled } from "@/lib/music";
-import { pickerVoices, voiceName } from "@/lib/voices";
+import { pickerVoices, voiceName, voiceSampleUrl } from "@/lib/voices";
 
 /** Voice and captions for the video. Saved as soon as they change. */
 export default function VideoSettings({ slidesHref, lessonId, voice: v0, captions: c0, busy, music: m0, speed: s0, note, rendering, ...editor }: EditProps & { note?: string; rendering?: string | null; slidesHref: string; music: boolean; speed: SpeedId; lessonId: string; voice: string; captions: boolean; busy: boolean }) {
@@ -37,7 +37,7 @@ export default function VideoSettings({ slidesHref, lessonId, voice: v0, caption
       return;
     }
     setPlaying(id);
-    audio.src = "/voices/af_heart.mp3";
+    audio.src = voiceSampleUrl(id);
     try {
       await audio.play();
     } catch (error) {
@@ -77,7 +77,7 @@ export default function VideoSettings({ slidesHref, lessonId, voice: v0, caption
         voice={voice} speed={speed} onDirty={dirty => setEditing(dirty ? displayed : null)} />}
       <fieldset className="grid gap-2">
         <legend className="mb-1 text-sm font-semibold">Default voice</legend>
-        <span className="text-sm text-muted">Preview Heart without making a video. Studio uses this voice unless a slide has its own recording or voice selection.</span>
+        <span className="text-sm text-muted">Press Play to hear each voice without making a video. Studio uses this voice unless a slide has its own recording or voice selection.</span>
         <audio ref={player} onEnded={() => setPlaying(undefined)} />
         {previewError && <p role="alert">Couldn’t play this sample. Try again.</p>}
         <div role="radiogroup" className="grid gap-2 sm:grid-cols-2">
@@ -90,10 +90,10 @@ export default function VideoSettings({ slidesHref, lessonId, voice: v0, caption
                   <span className="text-xs text-muted">{x.note}</span>
                 </span>
               </label>
-              {x.id === "kokoro:af_heart" && <button type="button" onClick={() => preview(x.id)} aria-label={`${playing === x.id ? "Stop" : "Play"} ${x.name} sample`}
+              <button type="button" onClick={() => preview(x.id)} aria-label={`${playing === x.id ? "Stop" : "Play"} ${x.name} sample`}
                 className="rounded-xl border border-line bg-white px-3 py-2 text-sm font-semibold text-blue hover:border-blue">
                 {playing === x.id ? "Stop" : "Play"}
-              </button>}
+              </button>
             </div>
           ))}
         </div>

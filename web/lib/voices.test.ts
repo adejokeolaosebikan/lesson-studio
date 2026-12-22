@@ -1,24 +1,19 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { DEFAULTS, withDefaultVoice } from "./timing";
-import { isKnownVoice, LEGACY_VOICES, pickerVoices, VOICES, voiceName } from "./voices";
+import { isKnownVoice, LEGACY_VOICES, pickerVoices, VOICES, voiceName, voiceSampleUrl } from "./voices";
 
-// Heart (Kokoro) won the team's blind listening test and is the default. Emma Multilingual is Microsoft's best free voice and Heart's backup.
+// Fola (Google) is the default the owner chose, with Heart (Kokoro) as her backup. Emma Multilingual is Microsoft's best free voice.
 const HEART = "kokoro:af_heart";
+const FOLA = "gemini:Fola";
 const STEADY = "en-US-EmmaMultilingualNeural";
 
 describe("the voice list", () => {
-  it("makes Heart the default and offers her first", () => {
-    expect(DEFAULTS.voice).toBe(HEART);
-    expect(VOICES[0].id).toBe(HEART);
-  });
-
-  it("offers Fola, the Google premium voice, second, and Heart stays the default", () => {
-    expect(VOICES[1]).toMatchObject({ id: "gemini:Fola", name: "Fola" });
-    expect(voiceName("gemini:Fola")).toBe("Fola");
-    expect(isKnownVoice("gemini:Fola")).toBe(true);
-    expect(DEFAULTS.voice).toBe(HEART);
+  it("makes Fola the default, offers her first and Heart second", () => {
+    expect(DEFAULTS.voice).toBe(FOLA);
+    expect(VOICES[0]).toMatchObject({ id: FOLA, name: "Fola" });
+    expect(VOICES[1]).toMatchObject({ id: HEART, name: "Heart" });
   });
 
   it("only offers the default voice once, with a unique id for every voice", () => {
@@ -32,7 +27,7 @@ describe("the voice list", () => {
 
   it("offers only the voices the team approved by ear", () => {
     expect(VOICES.map((v) => v.id)).toEqual([
-      HEART, "gemini:Fola", STEADY, "en-US-AndrewNeural", "en-US-EricNeural", "en-US-RogerNeural",
+      FOLA, HEART, STEADY, "en-US-AndrewNeural",
     ]);
   });
 
@@ -51,16 +46,16 @@ describe("the voice list", () => {
 describe("withDefaultVoice", () => {
   it("replaces the database's built-in Jenny, which new lessons are created with", () => {
     const fromDatabase = { durationSec: 90, voice: "en-US-JennyNeural", speed: "normal", captions: true };
-    expect(withDefaultVoice(fromDatabase)).toEqual({ ...fromDatabase, voice: HEART });
+    expect(withDefaultVoice(fromDatabase)).toEqual({ ...fromDatabase, voice: FOLA });
   });
 
   it("keeps every other setting, including the slide template", () => {
-    expect(withDefaultVoice({ templateId: "T1" })).toEqual({ templateId: "T1", voice: HEART });
+    expect(withDefaultVoice({ templateId: "T1" })).toEqual({ templateId: "T1", voice: FOLA });
   });
 
   it("copes with a lesson that has no settings yet", () => {
-    expect(withDefaultVoice(null)).toEqual({ voice: HEART });
-    expect(withDefaultVoice(undefined)).toEqual({ voice: HEART });
+    expect(withDefaultVoice(null)).toEqual({ voice: FOLA });
+    expect(withDefaultVoice(undefined)).toEqual({ voice: FOLA });
   });
 });
 
@@ -84,5 +79,18 @@ describe("the voice picker", () => {
   it("accepts every approved and older voice when saving, and nothing else", () => {
     for (const v of [...VOICES, ...LEGACY_VOICES]) expect(isKnownVoice(v.id)).toBe(true);
     expect(isKnownVoice("en-US-Nope")).toBe(false);
+  });
+});
+
+describe("voice samples", () => {
+  it("builds a safe file name from a voice id", () => {
+    expect(voiceSampleUrl("kokoro:af_heart")).toBe("/voices/kokoro_af_heart.mp3");
+    expect(voiceSampleUrl("en-US-AndrewNeural")).toBe("/voices/en-US-AndrewNeural.mp3");
+  });
+
+  it("has a listening sample file for every voice the picker can show", () => {
+    for (const v of [...VOICES, ...LEGACY_VOICES]) {
+      expect(existsSync(path.join(process.cwd(), "public", voiceSampleUrl(v.id))), v.id).toBe(true);
+    }
   });
 });

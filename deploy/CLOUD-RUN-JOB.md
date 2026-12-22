@@ -77,7 +77,7 @@ gcloud secrets add-iam-policy-binding gemini-api-key --member="serviceAccount:$S
 Google limits a Tier 1 key to 100 requests a day for this voice. A lesson uses about one request per sentence, so roughly three to
 five lessons a day; when the limit is hit the job switches the whole video to Heart.
 
-The image also carries the free Kokoro voice (Heart, the default): PyTorch and the voice model, about 1.5 GB more than before, so the first
+The image also carries the free Kokoro voice (Heart, the backup for Fola, which is the default): PyTorch and the voice model, about 1.5 GB more than before, so the first
 build takes longer. The model is downloaded during the build, never during a video. If it can't run, videos use the Microsoft backup voice.
 
 Why these numbers: 4 CPUs because frame drawing is CPU-bound and `RENDER_WORKERS=4` uses them all; 8 GiB because Chromium plus
