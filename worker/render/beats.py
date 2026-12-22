@@ -17,8 +17,8 @@ FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 
 # A short breath between beats so sentences recorded separately don't run together.
 GAP = 0.12
-# A card starts this long after its sentence starts, so the eye is already on the slide when the first word lands.
-LAG = 0.1
+# Start a fraction of the entrance early so the card is visible on its first word.
+LAG = -0.18
 
 
 def _squash(text: str) -> str:
