@@ -44,7 +44,7 @@ def take_shots(
     """Saves state{n}.png (n from 0) for every picture and returns the paths in order."""
     os.makedirs(out_dir, exist_ok=True)
     paths = [os.path.join(out_dir, f"state{n}.png") for n in range(len(states))]
-    url = f"{app_url.rstrip('/')}/render/slide?token={token}"
+    url = f"{app_url.rstrip('/')}/render/slide"
 
     with sync_playwright() as p:
         try:
@@ -54,6 +54,8 @@ def take_shots(
         try:
             ctx = browser.new_context(viewport={"width": W, "height": H}, device_scale_factor=SHOT_SCALE)
             page = ctx.new_page()
+            # Attach the shared secret only to this navigation, never a URL or asset.
+            page.route(url, lambda r: r.continue_(headers={**r.request.headers, "x-render-token": token}), times=1)
             resp = page.goto(url, wait_until="load", timeout=load_timeout_ms)
             if resp is None or resp.status != 200:
                 raise RuntimeError(f"The app's slide page answered {resp.status if resp else 'nothing'}. Is the app running at {app_url}, and does RENDER_TOKEN match?")
