@@ -6,7 +6,7 @@ export const STEPS: { key: StepKey; label: string; hint: string }[] = [
   { key: "idea", label: "Idea", hint: "Pick one of three lesson ideas" },
   { key: "outline", label: "Outline & script", hint: "Length, pace, design and voiceover" },
   { key: "slides", label: "Slides", hint: "Edit slides or comment for changes" },
-  { key: "video", label: "Video", hint: "Voice and captions" },
+  { key: "video", label: "Video", hint: "Voice, pace and captions" },
   { key: "review", label: "Review", hint: "Watch and approve" },
   { key: "published", label: "Published", hint: "Download or export to Drive" },
 ];

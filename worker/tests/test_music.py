@@ -27,3 +27,17 @@ def test_a_very_short_video_still_gets_music(tmp_path):
 
 def test_music_sits_far_under_the_voice():
     assert MUSIC_VOLUME == 0.02
+
+
+def test_music_requires_both_deployment_and_author_opt_in(monkeypatch):
+    from render.config import music_volume
+    opted = dict(music=True, musicTrack="studio")
+    monkeypatch.delenv("BACKGROUND_MUSIC", raising=False)
+    assert music_volume(opted) == 0
+    monkeypatch.setenv("BACKGROUND_MUSIC", "1")
+    assert music_volume({"music": True}) == 0
+    assert music_volume(opted) == .02
+    assert music_volume({**opted, "musicLevel": 8}) == .08
+    assert music_volume({**opted, "music": False}) == 0
+    for bad in [0, -1, True, None, 21, "5", float("nan")]:
+        assert music_volume({**opted, "musicLevel": bad}) == 0

@@ -73,21 +73,19 @@ def test_caption_space_stays_clear_during_pauses():
     assert plain.getpixel((W // 2, H - 1)) == (0, 0, 255)
 
 
-def test_recordings_override_speakers_and_fallback_applies_only_within_a_group(monkeypatch):
+def test_recordings_override_speakers_and_unrecorded_slides_keep_their_voice(monkeypatch):
     from render import pipeline
     calls = []
 
-    def fake_speak(texts, voices, rate, paths, on_slide):
-        calls.append((texts, voices[0], paths))
-        for i in range(len(paths)):
-            on_slide(i, len(paths))
-        return voices[0], [[{"w": t}] for t in texts]
+    def fake_speak(text, speaker, rate, path):
+        calls.append((text, speaker, path))
+        return [{"w": text}]
 
-    monkeypatch.setattr(pipeline, "speak_all", fake_speak)
-    slides = [{"narration": "first"}, {"narration": "mine", "speaker": "en-US-EricNeural"},
-              {"narration": "third", "speaker": "en-US-RogerNeural"}, {"narration": "last"}]
+    monkeypatch.setattr(pipeline, "speak", fake_speak)
+    slides = [{"narration": "first"}, {"narration": "mine", "speaker": "kokoro:af_heart"},
+              {"narration": "third", "speaker": "kokoro:am_puck"}, {"narration": "last"}]
     voices, timings = pipeline.narrate(slides, "kokoro:af_heart", "+0%", list("abcd"),
                                        {1: [{"w": "mine"}]}, lambda *args: None)
-    assert calls == [(["first", "last"], "kokoro:af_heart", ["a", "d"]), (["third"], "en-US-RogerNeural", ["c"])]
-    assert voices == ["kokoro:af_heart", "Your own voice", "en-US-RogerNeural", "kokoro:af_heart"]
+    assert calls == [("first", "kokoro:af_heart", "a"), ("third", "kokoro:am_puck", "c"), ("last", "kokoro:af_heart", "d")]
+    assert voices == ["kokoro:af_heart", "Your own voice", "kokoro:am_puck", "kokoro:af_heart"]
     assert [s[0]["w"] for s in timings] == ["first", "mine", "third", "last"]

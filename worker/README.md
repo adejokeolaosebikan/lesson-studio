@@ -1,20 +1,18 @@
 # Lesson Studio video worker
 
-Turns an approved lesson into a narrated 1080p video: slide pictures + a voice + captions. Background music is built in but switched off (see below).
+Turns an approved lesson into a narrated 1080p video: slides, narration, optional webcam takes and captions.
 
 ## How it works, in order
 
 1. **Pictures.** The web app has a hidden page (`/render/slide`) that draws any slide. `render/shots.py` opens it in Chrome and
    photographs each slide state at 4K. Cards that appear one at a time get one photo per step.
    *Why this way:* the video then looks exactly like the slides the user approved, because it is the same drawing code.
-2. **Voice.** `render/voice.py` records each slide's narration with `edge-tts` and keeps the time of every word.
+2. **Voice.** `render/voice.py` uses the selected voice or the slide recording and keeps the time of every word.
    *Why word times:* they decide when a card appears (just before the voice says it) and which word is highlighted in the captions.
 3. **Timeline.** `render/timeline.py` does the arithmetic: when each slide starts and ends, when each card appears, the captions.
    It has no I/O, so it is easy to test.
 4. **Frames.** `render/video.py` draws 30 frames a second (slow camera push, crossfades, captions) and streams them to ffmpeg.
-5. **Sound.** The voice and a generated music track (`render/music.py`, no licence needed) are mixed; the music dips while someone speaks.
-   **Music is off for now.** To bring it back, set `BACKGROUND_MUSIC=1` on the video maker and `NEXT_PUBLIC_BACKGROUND_MUSIC=1`
-   on the website (in `web/apphosting.yaml`, then redeploy). Both are needed.
+5. **Sound.** The export includes narration and explicit sound cues. Webcam takes occupy a reserved column during their own slide.
 
 ## Set up (once)
 
@@ -25,7 +23,9 @@ python -m venv C:\Users\adejo\.lesson-studio\venv
 C:\Users\adejo\.lesson-studio\venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-It uses the Chrome already installed on this PC, so nothing else needs downloading.
+Use an installed Chrome or run `playwright install chromium`. From this folder, run `python -m render.model` once in the worker environment. It installs the checksummed Kokoro graph and voice bundle. Set `KOKORO_MODEL_DIR` consistently if the installer and runtime have different home directories. The [container](Dockerfile) performs this step during its build.
+
+Kokoro generates speech on the video worker. Heart is the default, with seven other English voices in the same bundle. Speech generation needs no API key or runtime download. A failed take stops the job. Correct the model installation or input and retry. [Word timing and music](../docs/research/slide-narration-providers.md) describes verification and opt-in controls.
 
 ## Make a test video
 
@@ -66,7 +66,5 @@ predict the video's length.
 
 ## Known limits
 
-- **edge-tts is an unofficial service.** Good for private testing, not for a public launch. Swapping in Azure Speech means
-  changing `_speak` in `voice.py` only.
 - **Captions use a Windows system font** (Segoe UI). For hosting elsewhere, set `CAPTION_FONT` to a bundled `.ttf` file.
 - **Development-mode first photo is slow** (Next.js compiles the page the first time). A production build is much faster.

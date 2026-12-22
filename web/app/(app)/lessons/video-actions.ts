@@ -9,13 +9,14 @@ import { saveRevision, submittedRevision, changedScript, whyNotEditable } from "
 import { advanceStage, canDeleteVideo } from "@/lib/lesson-steps";
 import { isUuid } from "@/lib/ids";
 import { videoRequestMessage } from "@/lib/video-errors";
+import { musicSettings } from "@/lib/music";
 import { isKnownVoice } from "@/lib/voices";
 import type { StepKey } from "@/lib/data";
 import { failed, loadLesson } from "@/lib/lesson-access";
 import { DEFAULTS, SPEEDS, type SpeedId } from "@/lib/timing";
 
 /** Saves the voice and captions choice on the Video step. Returns an error message, or null on success. */
-export async function saveVideoSettings(lessonId: string, voice: string, captions: boolean, music: boolean, speed: SpeedId): Promise<{ error?: string }> {
+export async function saveVideoSettings(lessonId: string, voice: string, captions: boolean, speed: SpeedId, music = false): Promise<{ error?: string }> {
   if (typeof music !== "boolean" || typeof captions !== "boolean" || !SPEEDS.some(s => s.id === speed)) return { error: "Check your settings." };
   if (!isKnownVoice(voice)) return { error: "Pick one of the listed voices." };
 
@@ -27,7 +28,7 @@ export async function saveVideoSettings(lessonId: string, voice: string, caption
 
   const { data: saved, error } = await supabase
     .from("lessons")
-    .update({ settings: { ...DEFAULTS, ...(row.settings ?? {}), voice, captions, music, speed } })
+    .update({ settings: { ...DEFAULTS, ...(row.settings ?? {}), voice, captions, speed, ...musicSettings({ music, musicTrack: "studio" }) } })
     .eq("id", row.id).eq("updated_at", row.updated_at).select("id").maybeSingle();
   if (!error && !saved) return { error: "Your settings changed. Refresh and try again." };
   if (error) {

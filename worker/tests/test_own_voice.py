@@ -90,11 +90,40 @@ def test_a_recording_that_cannot_be_downloaded_stops_the_video_with_a_clear_mess
         ov.prepare(sections, lambda p: None, [str(tmp_path / "v.mp3")])
 
 
-def test_speak_all_skips_slides_that_have_their_own_recording(monkeypatch, tmp_path):
-    spoken = []
-    async def fake_speak(text, voice, rate, path):
-        spoken.append(text); open(path, "wb").write(b"mp3"); return [{"t": 0, "d": 1, "w": "hi"}]
-    monkeypatch.setattr(v, "_speak", fake_speak)
-    own = {0: [{"t": 0, "d": 1, "w": "mine"}]}
-    used, timings = v.speak_all(["one", "two"], ["en-US-X"], "+0%", [str(tmp_path / "a.mp3"), str(tmp_path / "b.mp3")], own=own)
-    assert spoken == ["two"] and timings[0] == own[0] and used == "en-US-X"
+def test_camera_keeps_silence_and_synchronizes_cards_to_recorded_phrases(tmp_path, monkeypatch):
+    from render.pipeline import record_tracks
+    from render.timeline import layer_times
+    from render.beats import LAG
+
+    monkeypatch.delenv("QWEN_ALIGN_PYTHON", raising=False)
+    src = tmp_path / "take.wav"
+    tone_wav(str(src), [(.6, False), (1.5, True), (.5, False), (1.5, True), (.4, False)])
+    recording = {"src": ov.PREFIX + GOOD.replace(".webm", ".camera.webm"), "denoise": True}
+    slide = dict(design="compare", cards=[{}, {}], narration="First. Later.", recording=recording,
+                 beats=[dict(say="First.", show=1), dict(say="Later.", show=2)], pace=1.25)
+    paths = [str(tmp_path / f"v{i}.mp3") for i in range(2)]
+    sections = [dict(recording=recording, narration="Intro."), slide]
+    cameras = {}
+    own = ov.prepare(sections, lambda _: src.read_bytes(), paths, cameras)
+    assert cameras[1][1] == pytest.approx(4.5, abs=.02)
+    _, words, estimated, tracks, beats = record_tracks(sections, "unused", "normal", paths, own, lambda *_: None)
+    assert estimated == {0, 1}
+    assert v.duration(tracks[1]) == pytest.approx(4.5 / 1.25, abs=.07)
+    assert [w["t"] for w in words[1]] == pytest.approx([.6 / 1.25, 2.6 / 1.25], abs=.04)
+    for at, word in zip(layer_times(2, beats[1], 5, 3.6), words[1], strict=True):
+        assert at == pytest.approx(5 + word["t"] + LAG, abs=.04)
+
+
+def test_personal_takes_keep_pause_timings_if_optional_alignment_fails(tmp_path, monkeypatch):
+    from render import pipeline
+    monkeypatch.setenv("QWEN_ALIGN_PYTHON", "missing")
+    def unavailable(items):
+        raise ValueError("alignment unavailable")
+    monkeypatch.setattr(pipeline.qwen, "align", unavailable)
+    src = tmp_path / "take.wav"
+    tone_wav(str(src), [(1., True)])
+    scene = {"narration": "Hello.", "recording": {"src": ov.PREFIX + GOOD}}
+    paths = [str(tmp_path / "take.mp3")]
+    own = ov.prepare([scene], lambda _: src.read_bytes(), paths)
+    _, words, estimated, _, _ = pipeline.record_tracks([scene], "unused", "normal", paths, own, lambda *_: None)
+    assert estimated == {0} and words[0][0]["w"] == "Hello"

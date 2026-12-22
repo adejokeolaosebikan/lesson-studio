@@ -1,82 +1,66 @@
-"""Kokoro voice engine: word timings from its pieces, pace, and what happens when it isn't installed. The model is faked."""
-import numpy as np
+import socket
+import wave
+
 import pytest
 
-from render import kokoro_voice as k
-from render import voice as v
-from render.config import voice_chain
+from render import model, onnx_voice, pipeline, voice
+from render.config import VOICES
 
 
-class Tok:
-    def __init__(self, text, start=None, end=None):
-        self.text, self.start_ts, self.end_ts = text, start, end
+def test_no_runtime_download(tmp_path, monkeypatch):
+    monkeypatch.setenv("KOKORO_MODEL_DIR", str(tmp_path))
+    monkeypatch.setattr(model, "urlopen", lambda *_: pytest.fail("unexpected download"))
+    with pytest.raises(RuntimeError, match="Kokoro is missing"):
+        model.installed()
 
 
-class Piece:
-    def __init__(self, seconds, tokens):
-        self.audio = (np.sin(np.arange(int(24000 * seconds)) * 0.1) * 0.3).astype(np.float32)
-        self.tokens = tokens
+def test_failed_take_never_retries_another_voice(tmp_path, monkeypatch):
+    calls = []
+
+    def fail(text, preset, speed, path):
+        calls.append(preset)
+        raise RuntimeError("unavailable")
+
+    monkeypatch.setattr(onnx_voice, "record", fail)
+    with pytest.raises(RuntimeError, match="unavailable"):
+        pipeline.narrate([dict(narration="Hi.")], "kokoro:af_bella", "+0%", [str(tmp_path / "v.mp3")],
+                         {}, lambda *_: None)
+    assert calls == ["af_bella"]
 
 
-def test_ids_and_pace():
-    assert k.is_kokoro("kokoro:af_heart") and not k.is_kokoro("en-US-EmmaNeural")
-    assert k.voice_name("kokoro:af_heart") == "af_heart"
-    assert k.speed_of("+0%") == 1.0 and k.speed_of("-10%") == 0.9 and k.speed_of("+10%") == 1.1
+def test_only_identical_local_takes_reuse_the_cache(tmp_path, monkeypatch):
+    calls = []
 
+    def record(text, preset, speed, path):
+        calls.append((preset, speed))
+        with wave.open(str(path), "wb") as wav:
+            wav.setparams((1, 2, 24000, 0, "NONE", "uncompressed"))
+            wav.writeframes(bytes(48000))
+        return [dict(t=.1, d=.5, w=text)]
 
-def test_words_get_their_times_and_later_pieces_start_after_earlier_ones():
-    pieces, words = k.collect([
-        Piece(2.0, [Tok("Hello", 0.1, 0.5), Tok(",", None, None), Tok("there", 0.6, 1.0)]),
-        Piece(1.0, [Tok("Again", 0.2, 0.7)]),
-    ])
-    assert [w["w"] for w in words] == ["Hello,", "there", "Again"]
-    assert words[0]["t"] == 0.1 and words[1]["t"] == 0.6
-    assert abs(words[2]["t"] - 2.2) < 0.01  # second piece starts after the 2 s first piece
-    assert len(pieces) == 2
-
-
-def test_a_word_without_times_follows_the_one_before_it():
-    _, words = k.collect([Piece(2.0, [Tok("One", 0.0, 0.5), Tok("two"), Tok("three", 1.0, 1.4)])])
-    assert words[1]["t"] == 0.5 and words[1]["d"] > 0
-
-
-def test_punctuation_is_not_a_word_but_sentence_marks_stay_on_the_word_before_so_captions_break_there():
-    _, words = k.collect([Piece(2.0, [Tok("...", 0.0, 0.1), Tok("Okay", 0.1, 0.6), Tok("!", 0.6, 0.7), Tok("Next", 0.8, 1.2), Tok(",", None, None), Tok("one", 1.3, 1.6)])])
-    assert [w["w"] for w in words] == ["Okay!", "Next,", "one"]
-
-
-def test_speak_writes_an_mp3_and_returns_timings(monkeypatch, tmp_path):
-    class Fake:
-        def __call__(self, text, voice, speed):
-            assert voice == "af_heart" and speed == 1.0
-            yield Piece(2.0, [Tok("Hello", 0.1, 0.6), Tok("world", 0.7, 1.2)])
-    monkeypatch.setattr(k, "_load", lambda: Fake())
+    monkeypatch.setattr(onnx_voice, "record", record)
     path = str(tmp_path / "v.mp3")
-    words = k.speak("Hello world.", "kokoro:af_heart", "+0%", path)
-    assert [w["w"] for w in words] == ["Hello", "world"] and (tmp_path / "v.mp3").stat().st_size > 1000
+    for name in ("kokoro:af_heart", "kokoro:af_heart", "kokoro:af_sarah"):
+        assert voice.speak("Hello.", name, "+0%", path)[0]["w"] == "Hello."
+    voice.speak("Hello.", "kokoro:af_sarah", "-10%", path)
+    assert calls == [("af_heart", .9), ("af_sarah", .9), ("af_sarah", .81)]
 
 
-def test_a_model_that_fails_becomes_a_plain_error_not_a_crash(monkeypatch, tmp_path):
-    class Broken:
-        def __call__(self, *a, **kw):
-            raise ValueError("boom with details")
-    monkeypatch.setattr(k, "_load", lambda: Broken())
-    with pytest.raises(RuntimeError, match="Kokoro voice failed: ValueError"):
-        k.speak("Hi.", "kokoro:af_heart", "+0%", str(tmp_path / "v.mp3"))
+@pytest.mark.skipif(not (model.directory() / model.MODEL).exists(), reason="run python -m render.model first")
+def test_all_picker_voices_work_offline(tmp_path, monkeypatch):
+    monkeypatch.setattr(socket.socket, "connect", lambda *_: pytest.fail("unexpected network access"))
+    for name in VOICES:
+        path = str(tmp_path / f"{name}.mp3")
+        marks = voice.speak("Choose a lesson.", "kokoro:" + name, "+0%", path)
+        assert [m["w"] for m in marks] == ["Choose", "a", "lesson."]
+        assert marks[-1]["t"] + marks[-1]["d"] <= voice.duration(path) + .001
 
 
-def test_when_kokoro_is_not_installed_the_video_uses_the_backup_voice(monkeypatch, tmp_path):
-    monkeypatch.setattr(k, "_pipeline", None)
-    import builtins
-    real = builtins.__import__
-    monkeypatch.setattr(builtins, "__import__", lambda name, *a, **kw: (_ for _ in ()).throw(ImportError()) if name == "kokoro" else real(name, *a, **kw))
-    async def fake_speak(text, voice, rate, path):
-        open(path, "wb").write(b"mp3"); return [{"t": 0, "d": 1, "w": "hi"}]
-    monkeypatch.setattr(v, "_speak", fake_speak)
-    monkeypatch.setattr(v.time, "sleep", lambda s: None)
-    used, timings = v.speak_all(["Hi there."], voice_chain("kokoro:af_heart"), "+0%", [str(tmp_path / "a.mp3")])
-    assert used == "en-US-EmmaMultilingualNeural" and len(timings) == 1
+@pytest.mark.skipif(not (model.directory() / model.MODEL).exists(), reason="run python -m render.model first")
+def test_audition_uses_local_kokoro(tmp_path, monkeypatch):
+    from render.audition import preview
 
-
-def test_heart_falls_back_to_the_steady_microsoft_voice_first():
-    assert voice_chain("kokoro:af_heart")[:2] == ["kokoro:af_heart", "en-US-EmmaMultilingualNeural"]
+    monkeypatch.setattr(socket.socket, "connect", lambda *_: pytest.fail("unexpected network access"))
+    data = dict(scene=dict(narration="Read this."), speaker="kokoro:bm_george", speed="normal")
+    audio = preview(data, tmp_path, lambda _: pytest.fail("unexpected recording"))
+    assert audio.startswith(b"RIFF") and len(audio) > 12000

@@ -49,6 +49,7 @@ You can open the [pre-rendered sample](web/public/samples/sample-lesson.mp4) for
    python3.12 -m venv "$HOME/.lesson-studio/venv"
    source "$HOME/.lesson-studio/venv/bin/activate"
    python -m pip install -r requirements.txt
+   python -m render.model
    ```
 
    If Chrome is unavailable, install the bundled browser with `python -m playwright install chromium`. On macOS, point [CAPTION_FONT](#caption_font) to a local font before rendering.
@@ -98,9 +99,9 @@ The [schema migrations](web/supabase/migrations) add the profile signup trigger,
 
 ### Video jobs and rendering
 
-Rendering can take several minutes, so the app sends requests to the Supabase job queue. The worker claims a job and uses Playwright to capture slide states from the app's token-protected `/render/slide` page. It uses `edge-tts` for narration and word timings. Those timings drive slide reveals and captions. FFmpeg encodes the 1080p MP4. The worker uploads the file to private storage and updates the job so the video appears in **Review**.
+Rendering can take several minutes, so the app sends requests to the Supabase job queue. The worker claims a job and uses Playwright to capture slide states from the app's token-protected `/render/slide` page. Kokoro generates narration locally on the worker. Authors can preview eight voices and adjust pace, pitch and level. Heart is the default. A slide’s own audio or webcam take overrides generated speech. The worker times each animation against narration. Those timings drive slide reveals and captions. FFmpeg encodes the 1080p MP4. The worker uploads the file to private storage and updates the job so the video appears in **Review**.
 
-The [worker notes](worker/README.md) cover the render stages, timing tests, and the limitations of the current speech service.
+The [worker notes](worker/README.md) cover the render stages, timing tests, and local voice installation.
 
 ## Guides
 
@@ -149,7 +150,7 @@ The web suite checks writing, lesson state, and editor behavior. The worker suit
 | The slide renderer returns 404 | Check the worker's [APP_URL](#app_url) and compare the [RENDER_TOKEN](#render_token) used by the app and worker. Restart the app after changing its environment. |
 | **The slide fonts didn't load** | Check that the worker can download the bundled slide fonts from the same web app. Use a current worker that recognizes Chrome's `openSans` family name. [See the font check.](worker/render/shots.py) |
 | The caption font is missing | Set [CAPTION_FONT](#caption_font) to an existing TrueType font on the worker machine. |
-| The voice service didn't respond | Check the worker's network connection and try again. The worker log shows the speech error. |
+| Local Kokoro narration failed | Check the selected voice, installed model and worker log. Run `python -m render.model` from `worker/` to verify the bundle. |
 
 ## Reference
 
@@ -229,7 +230,7 @@ Run `python -m render` from `worker/` to [render a local lesson file](#render-a-
 | `--out` | Required output directory for the MP4 and render files. |
 | `--app-url` | Overrides [APP_URL](#app_url). |
 | `--token` | Overrides [RENDER_TOKEN](#render_token). Set the token in the environment or `web/.env.local` for routine use. |
-| `--voice` | Overrides the plan's narration voice, for example `en-US-JennyNeural`. |
+| `--voice` | Overrides the plan's narration voice, for example `kokoro:af_heart`. |
 | `--speed` | Overrides speaking pace with `slower`, `normal`, or `faster`. |
 | `--no-captions` | Turns off on-screen captions for the render. |
 | `-h`, `--help` | Prints the usage and exits. |
@@ -260,8 +261,9 @@ Firebase App Hosting continues to serve the website. Supabase Auth, Postgres and
 
 ### Rolling out the changes
 
-1. Keep the existing Firebase and Supabase settings, secrets and migrations 0001–0011. Rebuild the existing [Cloud Run worker](deploy/CLOUD-RUN-JOB.md) before enabling the new speaker and music controls. Older jobs and lesson plans still work with the updated worker.
-2. Release the web app through the usual [Firebase workflow](deploy/FIREBASE.md). Test sign-in, an existing lesson, a new render and private playback. The original voice picker, Heart default and fallback voices remain available.
+1. Keep the existing Firebase and Supabase settings, secrets and migrations 0001–0011. Rebuild the existing [Cloud Run worker](deploy/CLOUD-RUN-JOB.md) and verify the [local Kokoro model](worker/README.md) before releasing the new recording controls. Older jobs and lesson plans still work with the updated worker.
+2. Release the web app through the usual [Firebase workflow](deploy/FIREBASE.md). Test sign-in, an existing lesson, a new render and private playback. Retired selections open as Heart for future renders. Existing videos keep their audio. Background music stays disabled unless [explicitly enabled](deploy/FIREBASE.md#local-narration-and-optional-music) and added to a lesson.
 3. To enable shared drafts, review and run [0012_draft_reviews.sql](web/supabase/migrations/0012_draft_reviews.sql) separately in Supabase after 0011. It adds isolated review tables, permissions and approval guards. Without it, shared review controls stay hidden. The existing account, lesson and file data stays in place.
-5. To let a lesson's owner share it with teammates (editors who can change the script and slides and make videos on their own daily limit, viewers, approval requests and the notification bell), run [0013_lesson_members.sql](web/supabase/migrations/0013_lesson_members.sql) in the Supabase SQL Editor **before** releasing the web app that uses it. It changes who can read and write lessons; with no invitations every lesson behaves as before. Test it on an empty disposable Postgres with `web/supabase/tests/sharing.sql` (`psql -v ON_ERROR_STOP=1 -f web/supabase/tests/sharing.sql`).
-4. Before rolling back to a version without review controls, end open reviews while the current UI is available. Restore the prior web and worker releases together. Keep the added tables in place. The SQL test fixture in `web/supabase/tests` is for an empty disposable database only.
+4. To let a lesson's owner share it with teammates (editors who can change the script and slides and make videos on their own daily limit, viewers, approval requests and the notification bell), run [0013_lesson_members.sql](web/supabase/migrations/0013_lesson_members.sql) in the Supabase SQL Editor **before** releasing the web app that uses it. It changes who can read and write lessons; with no invitations every lesson behaves as before. Test it on an empty disposable Postgres with `web/supabase/tests/sharing.sql` (`psql -v ON_ERROR_STOP=1 -f web/supabase/tests/sharing.sql`).
+5. After [0014_video_edits.sql](web/supabase/migrations/0014_video_edits.sql), apply [0015_webcam.sql](web/supabase/migrations/0015_webcam.sql) before releasing webcam recording. It adds WebM and MP4 video MIME types to the existing private 8 MiB bucket. Retain the bucket and recorded media during rollback. Older clients cannot use webcam takes. Apply [0016_kokoro_default.sql](web/supabase/migrations/0016_kokoro_default.sql) to set Heart for new database rows.
+6. Before rolling back to a version without review controls, end open reviews while the current UI is available. Restore the prior web and worker releases together. Keep the added tables in place. The SQL test fixture in `web/supabase/tests` is for an empty disposable database only.
