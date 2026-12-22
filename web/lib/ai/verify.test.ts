@@ -13,6 +13,22 @@ describe("verifyPrompt", () => {
     expect(p).toContain("NONE of the sources says");
     expect(p).toContain('{"problems"');
   });
+  it("distinguishes the visible chart from the full reference", () => {
+    const p = verifyPrompt({ slides: [{ heading: "Totals", treatment: "bars", cards: [{ title: "A", body: "3" }], narration: "Look at the cost." }], references: "name,total,cost\nA,3,2" });
+    expect(p).toContain("Layout: bars");
+    expect(p).toContain("A - 3");
+    expect(p).toContain("chart shows another column");
+  });
+  it("checks recall against the evidence available before the reveal", () => {
+    const quiz = { treatment: "recall", cards: [
+      { title: "Question", body: "What was the second reading?" },
+      { title: "Answer", body: "12" },
+    ] };
+    const prompt = verifyPrompt({ slides: [{ heading: "First reading, 10" }, quiz], references: "First 10, second 12" });
+    expect(prompt).toContain("what the viewer knows BEFORE the answer");
+    expect(prompt).toContain("earlier slides, the question card and speech through the question mark");
+    expect(verifyPrompt({ slides: [{ ...quiz, treatment: "compare" }] })).not.toContain("BEFORE the answer");
+  });
   it("says so when there are no sources", () => {
     expect(verifyPrompt({ slides: [{ heading: "x" }] })).toContain("(none)");
   });

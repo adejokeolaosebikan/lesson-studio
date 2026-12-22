@@ -1,5 +1,7 @@
 // Quality rules for what the AI writes. Pure functions: they check an answer, trim it to the limits, and write the
 // "please fix this" message. They work the same for every provider, so a weaker free model gets the same safety net.
+import { isStory, stories } from "../story";
+import { motionFor } from "../motion";
 import type { Plan, Proposal, Section } from "@/lib/ai/prompts";
 import { DESIGNS, type Card, type DesignKind, type DesignSpec } from "@/lib/designs";
 import { MAX_SLIDES, slideCount, targetWords, words, type LessonSettings } from "@/lib/timing";
@@ -40,6 +42,25 @@ export function clampWords(text: string | undefined, max: number): string {
 
 const limits = (design: Section["design"]) => (design in DESIGNS ? DESIGNS[design as DesignKind] : null);
 
+const directions = [
+  "A treatment is optional JSON metadata",
+  "Allowed optional treatment IDs for cards",
+  "Only mention these IDs inside the treatment field",
+  "For charts give one number per body with matching units",
+  ...Object.values(stories).map(([,rule]) => rule).filter(rule => rule.length >= 42),
+];
+
+export function copiedDirection(s: Section) {
+  const fields = [s.heading, s.subtitle, s.narration, s.note, ...s.points,
+    ...(s.cards ?? []).flatMap(c => [c.title,c.body,...(c.items ?? [])])];
+  return fields.some(field => field && directions.some(rule => field.includes(rule)));
+}
+
+export function emptyBulletSlide(s: Section) {
+  return s.design === "bullets" && !s.points.some(p => p.trim()) &&
+    !s.screen && !s.shot && !s.extras?.length && !s.overrides;
+}
+
 /** What is wrong with a written lesson, in words the model can act on. Empty when it is fine. */
 export function planProblems(plan: Plan, st: Settings): string[] {
   const out: string[] = [];
@@ -52,11 +73,33 @@ export function planProblems(plan: Plan, st: Settings): string[] {
 
   plan.sections.forEach((s, i) => {
     const k = i + 1;
+    if (copiedDirection(s)) add(`Slide ${k} repeats layout instructions. Use only the lesson material.`);
+    if (!s.screen && isStory(s.treatment) && motionFor(s) === "classic")
+      add(`Slide ${k} cannot use ${s.treatment}. ${stories[s.treatment][1]} Use plain cards or omit the treatment.`);
+    if (i && emptyBulletSlide(s))
+      add(`Slide ${k} has no visible example. Use the cards design with at least two cards or supply points for the bullet list.`);
     if (!s.heading.trim()) add(`Slide ${k} has no heading.`);
     const w = wc(s.narration);
     if (!w) add(`Slide ${k} has no voiceover.`);
     else if (w > budget * 1.8) add(`Slide ${k}'s voiceover is ${w} words. Shorten it or move a step to a nearby slide.`);
     else if (i > 0 && i < plan.sections.length - 1 && w < budget * 0.35) add(`Slide ${k}'s voiceover is ${w} words. Explain the step using the supplied details.`);
+
+    if (s.treatment === "terminal" && s.cards?.some((card, j, all) =>
+      /^(?:if |elif |else\b).*:$/u.test(card.body?.trim() ?? "") &&
+      (j === all.length - 1 || /^(?:elif |else:)/.test(all[j + 1].body?.trim() ?? ""))))
+      add(`Slide ${k} shows a branch with no body. Use decision cards pairing each condition with the corresponding action.`);
+
+    // Spend the existing single repair attempt on audible artifacts too.
+    if (/\x60{3}|=>|===?|\w+\(\)|\b\d{1,3}(?:,\d{3}){2,}\b|\b\d{7,}\b|\d\d:\d\d:\d\d/.test(s.narration))
+      add(`Slide ${k} reads code, timecodes or long numbers aloud. Keep the literal example on screen and explain its meaning in speech.`);
+    if (/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b|\w_\w|\d,(?:-?\d+,){2}/.test(s.narration))
+      add(`Slide ${k} reads raw fields or slash dates aloud. Keep the exact row on screen. Say the field in ordinary words and use a spoken date only if its meaning is clear.`);
+    if ((s.narration.match(/\b\d+\.\d+\b/g)?.length ?? 0) >= 3)
+      add(`Slide ${k} speaks three or more decimal values. Leave the exact values on screen and describe the relationship in words.`);
+    else if ((s.narration.match(/\b\d+(?:,\d{3})*(?:\.\d+)?\b/g)?.length ?? 0) >= 4 && /[,:]/.test(s.narration))
+      add(`Slide ${k} reads a list of numbers aloud. Keep the figures on screen. Name the rows, then explain the difference using only one or two spoken values.`);
+    if (s.treatment === "recall" && !/^[^?]+\?[^?]*[\p{L}\p{N}][^?]*$/u.test(s.narration))
+      add(`Slide ${k} needs one spoken question ending in ? followed by its answer so the reveal can be timed.`);
 
     const spec = limits(s.design);
     if (spec) {
@@ -99,7 +142,7 @@ export function ideaProblems(ideas: Proposal[]): string[] {
 
 // ---------- fitting a card to what its design actually shows ----------
 
-const stripNumbering = (t: string) => t.replace(/^\s*(?:step\s*)?\d+\s*[.):\-–]\s*/i, "").trim();
+const stripNumbering = (t: string) => t.replace(/^\s*(?:step\s*)?\d+\s*[.):\-–](?!\d)\s*/i, "").trim();
 
 /**
  * Models tend to fill every field of every card. A design only shows some of them: numbered steps show one text,
@@ -129,8 +172,16 @@ export function clampPlan(plan: Plan): Plan {
   return {
     ...plan,
     sections: plan.sections.slice(0, MAX_SLIDES).map((s): Section => {
+      // A writer can send four or five chart observations as cards. Use a
+      // layout that holds the entire series, including in the static fallback.
+      if (s.design === "cards" && (s.cards?.length ?? 0) > DESIGNS.cards.units && isStory(motionFor(s))) {
+        s = { ...s, design: "numbered-list" };
+      }
       const spec = limits(s.design);
       if (!spec) return { ...s, heading: clampWords(s.heading, 8), points: s.points.map((p) => clampWords(p, 12)) };
+      // Source keys, headers and cells are literal. Number stripping or
+      // shortening one would change its identity. Measure the full table.
+      if (s.treatment === "table") return { ...s, heading: clampWords(s.heading, spec.headingMaxWords + 1) };
       const r = spec.roles;
       return {
         ...s,
@@ -138,10 +189,13 @@ export function clampPlan(plan: Plan): Plan {
         heading: clampWords(s.heading, spec.headingMaxWords + 1),
         subtitle: s.subtitle ? clampWords(s.subtitle, (spec.subtitleMaxWords ?? 10) + 2) : s.subtitle,
         note: s.note ? clampWords(s.note, (spec.noteMaxWords ?? 14) + 3) : s.note,
-        cards: (s.cards ?? []).slice(0, spec.units).map((raw) => shapeCard(raw, r)).map((c) => ({
+        cards: (s.cards ?? []).slice(0, spec.units).map((raw) => shapeCard(raw, r)).map((c, i) => ({
           ...c,
           title: r.title ? clampWords(c.title, r.title.maxWords + 1) : c.title,
-          body: r.body ? clampWords(c.body, Math.ceil(r.body.maxWords * 1.3)) : c.body,
+          // Indentation and literal whitespace are part of the program. Let
+          // the renderer measure the complete line before deciding it fits.
+          body: s.treatment === "terminal" && r.title && r.body ? s.cards![i].body
+            : r.body ? clampWords(c.body, Math.ceil(r.body.maxWords * 1.3)) : c.body,
           items: r.items ? (c.items ?? []).slice(0, r.items.count).map((it) => clampWords(it, Math.ceil(r.items!.maxWords * 1.3))) : c.items,
         })),
       };

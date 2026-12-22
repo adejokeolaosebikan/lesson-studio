@@ -45,3 +45,29 @@ describe("quoteSupports", () => {
     expect(r.notes).toEqual(["Slide 2 quotes your references, but the quote isn't what the slide says. Check the slide says what the reference says."]);
   });
 });
+
+it("allows a quote to span consecutive timed captions, preserving the actual speech", () => {
+  const srt = "One change to the weight\r\n\r\n12\r\n00:00:12,050 --> 00:00:15,550\r\naffects the final cost.";
+  expect(quoteFound("weight affects the final cost", srt)).toBe(true);
+  expect(quoteFound("weight reduces the final cost", srt)).toBe(false);
+  expect(quoteFound("weight affects the final cost", srt.replace("12\r", "omitted speech\r"))).toBe(false);
+});
+
+it("reads through markup without dropping qualifications from a quote", () => {
+  expect(quoteFound("return a truthy value", "return a [truthy](/glossary/truthy) value")).toBe(true);
+  expect(quoteFound("f-strings have changed", ":term:`f-strings <f-string>` have changed")).toBe(true);
+  expect(quoteFound("return a truthy value", "return a [truthy](/docs/truthy) conditional value")).toBe(false);
+  expect(quoteFound("may be read", "may (in some cases) be read")).toBe(false);
+});
+
+it("binds short chart keys to adjacent rows, a visible group and exact signed values", () => {
+  const table = "key,band,value\nA,1-2,-2.3\nBB,1-2,2.6\nC,2-3,3.1";
+  const cards = [{ title: "A", body: "-2.3" }, { title: "BB", body: "2.6" }];
+  const test = (items = cards, heading = "Band 1-2", source = "A,1-2,-2.3 BB,1-2,2.6") =>
+    checkGrounding([{ design: "cover" }, { design: "cards", heading, source, cards: items }, { design: "cards" }], table).notes;
+  expect(test()).toEqual([]);
+  expect(test([...cards].reverse())).toHaveLength(1);
+  expect(test(cards, "Band 11-2")).toHaveLength(1);
+  expect(test([{ ...cards[0], body: "2.3" }, cards[1]], "Band 1-2", "A,1-2,2.3 BB,1-2,2.6")).toHaveLength(1);
+  expect(test(cards, "Band 1-2", "A,1-2,-2.3 C,2-3,3.1")).toHaveLength(1);
+});
