@@ -4,6 +4,7 @@
 
 import type { Overrides } from "@/lib/element-style";
 import type { Extra } from "@/lib/extras";
+import type { Look } from "@/lib/looks";
 
 export type DesignKind = "columns" | "steps" | "cards" | "checklists" | "numbered-list" | "flow" | "compare" | "command" | "chat";
 
@@ -11,6 +12,8 @@ export type Card = { title?: string; body?: string; items?: string[]; tag?: stri
 
 export type SlideContent = {
   design: DesignKind | "cover" | "bullets";
+  /** Another way of drawing this design. See lib/looks.ts. */
+  look?: Look;
   heading: string;
   subtitle?: string;
   cards?: Card[];

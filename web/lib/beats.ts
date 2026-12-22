@@ -22,7 +22,7 @@ const squash = (t: string) => t.replace(/\s+/g, " ").trim();
  * Usable means: the sentences add up to the narration, `show` points at real cards in ascending order without repeats,
  * and (for build-up designs) every card is shown.
  */
-export function validBeats(raw: unknown, narration: string, design: string, cardCount: number): Beat[] | undefined {
+export function validBeats(raw: unknown, narration: string, design: string, cardCount: number, look?: string): Beat[] | undefined {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > 24) return undefined;
   const beats: Beat[] = [];
   let last = 0;
@@ -36,8 +36,9 @@ export function validBeats(raw: unknown, narration: string, design: string, card
     beats.push({ say: squash(say), show });
   }
   if (squash(beats.map((b) => b.say).join(" ")) !== squash(narration)) return undefined;
-  if (BUILD_UP.has(design) && last !== cardCount) return undefined;
-  if (BUILD_UP.has(design) && beats.filter((b) => b.show).length !== cardCount) return undefined;
+  const buildsUp = BUILD_UP.has(design) || (design === "steps" && look === "lit");
+  if (buildsUp && last !== cardCount) return undefined;
+  if (buildsUp && beats.filter((b) => b.show).length !== cardCount) return undefined;
   return beats;
 }
 

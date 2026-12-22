@@ -16,6 +16,20 @@ CARD_DESIGNS = {"columns", "steps", "cards", "checklists", "numbered-list", "flo
 # instead of holding some steps for one frame and some for two, which looked like stutter.
 _F = 0.032
 SCENE_DESIGNS = {"flow": (8, _F), "compare": (8, _F), "command": (16, _F), "chat": (16, _F)}
+
+
+def scene_timing(sec: dict) -> tuple[int, float] | None:
+    """How a slide builds up, or None for a slide that only crossfades. "steps" drawn with the "lit" look builds up too."""
+    if sec.get("design") == "steps" and sec.get("look") == "lit":
+        return (8, _F)
+    return SCENE_DESIGNS.get(sec.get("design"))
+
+
+def motion_key(sec: dict) -> str:
+    """The design and its look together ("compare:crossout"), for choosing how cards arrive (see layers.py)."""
+    return f"{sec.get('design', '')}:{sec['look']}" if sec.get("look") else sec.get("design", "")
+
+
 # Designs that also have a tip bar, revealed last.
 NOTE_DESIGNS = {"checklists"}
 
@@ -70,7 +84,7 @@ def _scene_states(sec: dict, cards: list[dict], i: int, states: list["State"], e
 
     Card k is `reveal = k + progress`: the page draws it part of the way in. Every one of these pictures is a hard cut
     (the video maker doesn't crossfade them) because they follow each other too fast for a fade."""
-    steps, gap = SCENE_DESIGNS[sec.get("design")]
+    steps, gap = scene_timing(sec)
     states.append(State(content=sec, reveal=0, show_note=False, page=i + 1))
     entry.states.append(len(states) - 1)
     entry.reveals.append({"start": True})
@@ -96,7 +110,7 @@ def build_states(sections: list[dict], title: str, layered: set[int] | None = No
         if i > 0 and design in CARD_DESIGNS and cards:
             note = (sec.get("note") or "").strip()
             has_note = design in NOTE_DESIGNS and bool(note)
-            if design in SCENE_DESIGNS and i in (layered or ()):
+            if scene_timing(sec) and i in (layered or ()):
                 # one picture of the empty slide; the cards are photographed as layers and placed by the video maker
                 states.append(State(content=sec, reveal=0, show_note=False, page=i + 1, layers=len(cards)))
                 entry.states.append(len(states) - 1)
@@ -104,7 +118,7 @@ def build_states(sections: list[dict], title: str, layered: set[int] | None = No
                 entry.layered = len(cards)
                 entries.append(entry)
                 continue
-            if design in SCENE_DESIGNS:
+            if scene_timing(sec):
                 _scene_states(sec, cards, i, states, entry)
                 entries.append(entry)
                 continue

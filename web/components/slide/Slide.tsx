@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Check, Zap } from "lucide-react";
 import type { Card, SlideContent } from "@/lib/designs";
+import { validLook } from "@/lib/looks";
 import { DEFAULT_THEME, themeVars, type Theme } from "@/lib/theme";
 import type { ElementStyle } from "@/lib/element-style";
 import { DEFAULT_ICONS, ICON_COMPONENTS } from "@/components/slide/icons";
@@ -103,12 +104,12 @@ export default function Slide({ content, reveal = Infinity, showNote = true, pag
   switch (content.design) {
     case "cover": body = <Cover c={content} theme={theme} />; footer = false; break;
     case "columns": body = <Columns c={content} cards={cards} reveal={reveal} />; break;
-    case "steps": body = <Steps c={content} cards={cards} reveal={reveal} />; break;
+    case "steps": body = validLook(content.look, "steps", cards) ? <LitSteps c={content} cards={cards} reveal={reveal} /> : <Steps c={content} cards={cards} reveal={reveal} />; break;
     case "cards": body = <Cards c={content} cards={cards} reveal={reveal} />; break;
     case "checklists": body = <Checklists c={content} cards={cards} reveal={reveal} showNote={showNote} />; break;
     case "numbered-list": body = <NumberedList c={content} cards={cards} reveal={reveal} />; break;
-    case "flow": body = <Flow c={content} cards={cards} reveal={reveal} />; break;
-    case "compare": body = <Compare c={content} cards={cards} reveal={reveal} />; break;
+    case "flow": body = validLook(content.look, "flow", cards) ? <Timeline c={content} cards={cards} reveal={reveal} /> : <Flow c={content} cards={cards} reveal={reveal} />; break;
+    case "compare": body = validLook(content.look, "compare", cards) ? <Crossout c={content} cards={cards} reveal={reveal} /> : <Compare c={content} cards={cards} reveal={reveal} />; break;
     case "command": body = <Command c={content} cards={cards} reveal={reveal} />; break;
     case "chat": body = <Chat c={content} cards={cards} reveal={reveal} />; break;
     default: body = <Bullets c={content} />;
@@ -523,6 +524,96 @@ function Chat({ c, cards, reveal }: { c: SlideContent; cards: Card[]; reveal: nu
           );
         })}
       </div>
+    </>
+  );
+}
+
+// ---------- looks: other ways of drawing a design (lib/looks.ts) ----------
+
+/** "flow" as a line with numbered stops, for results that happen in order. Card 0 is where the line starts. */
+function Timeline({ c, cards, reveal }: { c: SlideContent; cards: Card[]; reveal: number }) {
+  const input = cards[0];
+  const outs = cards.slice(1, 5);
+  const col = 832 / outs.length, y = 236;
+  return (
+    <>
+      <Heading c={c} />
+      <div style={{ ...at(64, y - 3, 832, 6), background: LINE, borderRadius: U(3) }} />
+      {input && (
+        <Enter p={prog(reveal, 0)} dy={10}>
+          <div data-focus={0} {...box(c, "cards.0", { ...at(64, 146, 832, 54), background: PANEL, borderRadius: U(27) })} />
+          <p data-path="cards.0.title" {...el(c, "cards.0.title", { ...at(88, 160, 300), ...text(18, MONT, BLACK, 700) })}>{input.title}</p>
+          {input.body && <p data-path="cards.0.body" {...el(c, "cards.0.body", { ...at(400, 163, 472), ...text(14.5, OPEN, MUTED), textAlign: "right" })}>{input.body}</p>}
+        </Enter>
+      )}
+      {outs.map((card, i) => {
+        const k = i + 1, p = prog(reveal, k), x = 64 + i * col;
+        return (
+          <Enter key={k} p={p} dx={-14} dy={0}>
+            <div style={{ ...at(x, y - 3, i === outs.length - 1 ? col / 2 : col, 6), background: RED }} />
+            <div style={{ ...at(x + col / 2 - 21, y - 21, 42, 42), background: RED, borderRadius: "50%", display: "grid", placeItems: "center" }}>
+              <p style={{ ...text(19, MONT, "#fff", 700), lineHeight: 1 }}>{k}</p>
+            </div>
+            <div data-focus={k} {...box(c, `cards.${k}`, { ...at(x + 8, 280, col - 16, 170), ...cardBox })} />
+            <h3 data-path={`cards.${k}.title`} {...el(c, `cards.${k}.title`, { ...at(x + 20, 298, col - 40), ...text(18, MONT, BLACK, 700), textAlign: "center" })}>{card.title}</h3>
+            <p data-path={`cards.${k}.body`} {...el(c, `cards.${k}.body`, { ...at(x + 20, 362, col - 40), ...text(14.5, OPEN, MUTED), textAlign: "center" })}>{card.body}</p>
+          </Enter>
+        );
+      })}
+    </>
+  );
+}
+
+/** "compare" as replacements: the old line appears, then it is crossed out and the better one arrives under it. */
+function Crossout({ c, cards, reveal }: { c: SlideContent; cards: Card[]; reveal: number }) {
+  const olds = cards.map((card, k) => ({ card, k })).filter(({ card }, i) => sideOf(card, i) === "without");
+  const news = cards.map((card, k) => ({ card, k })).filter(({ card }, i) => sideOf(card, i) === "with");
+  const rowH = 104, top = 150 + (318 - olds.length * rowH) / 2;
+  return (
+    <>
+      <Heading c={c} />
+      {olds.map((old, i) => {
+        const next = news[i], y = top + i * rowH;
+        const struck = next != null && prog(reveal, next.k) > 0;
+        return (
+          <div key={i}>
+            <Enter p={prog(reveal, old.k)} dx={-18} dy={0}>
+              <p data-focus={old.k} data-path={`cards.${old.k}.title`} {...el(c, `cards.${old.k}.title`, { ...at(72, y + 4, 816), ...text(18, OPEN, MUTED), lineHeight: 1.3 })}>
+                <span style={struck ? { textDecoration: "line-through", textDecorationColor: RED, textDecorationThickness: U(3) } : undefined}>{old.card.title}</span>
+              </p>
+            </Enter>
+            {next && (
+              <Enter p={prog(reveal, next.k)} dx={-18} dy={0}>
+                <div data-focus={next.k} {...box(c, `cards.${next.k}`, { ...at(64, y + 34, 832, 54), ...cardBox, background: TINT, border: `${U(1)} solid ${TINT_LINE}` })} />
+                <p data-path={`cards.${next.k}.title`} {...el(c, `cards.${next.k}.title`, { ...at(84, y + 34, 792, 54), ...text(20, MONT, BLACK, 700), lineHeight: 1.25, display: "flex", alignItems: "center" })}>{next.card.title}</p>
+              </Enter>
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+/** "steps" with the whole path visible and faint; each step lights up when the voice reaches it. */
+function LitSteps({ c, cards, reveal }: { c: SlideContent; cards: Card[]; reveal: number }) {
+  const rows = cards.slice(0, 5);
+  const h = 56, gap = 8, top = 150 + (320 - rows.length * h - (rows.length - 1) * gap) / 2;
+  return (
+    <>
+      <Heading c={c} />
+      {rows.map((card, k) => {
+        const y = top + k * (h + gap), p = prog(reveal, k);
+        return (
+          <div key={k} style={{ ...(p >= 1 ? {} : { opacity: 0.4 + 0.6 * p }), ...groupMove(c, `cards.${k}`) }}>
+            <div data-focus={k} {...box(c, `cards.${k}`, { ...at(64, y, 832, h), ...cardBox })} />
+            <div style={{ ...at(80, y + h / 2 - 17, 34, 34), background: RED, borderRadius: "50%", display: "grid", placeItems: "center" }}>
+              <p style={{ ...text(17, MONT, "#fff", 700), lineHeight: 1 }}>{k + 1}</p>
+            </div>
+            <p data-path={`cards.${k}.body`} {...el(c, `cards.${k}.body`, { ...at(132, y, 746, h), ...text(16.5), lineHeight: 1.3, display: "flex", alignItems: "center" })}>{card.body || card.title}</p>
+          </div>
+        );
+      })}
     </>
   );
 }
