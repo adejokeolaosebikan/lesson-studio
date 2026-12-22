@@ -39,7 +39,7 @@ describe("fetchVideoJob", () => {
 });
 
 describe("fetchLatestVideo", () => {
-  const row = { id: "V1", storage_path: "U1/L1/J1.mp4", seconds: 95.6, voice: "en-US-JennyNeural", captions: true, created_at: "t" };
+  const row = { id: "V1", storage_path: "U1/L1/J1.mp4", seconds: 95.6, voice: "kokoro:am_puck", captions: true, created_at: "t" };
 
   it("signs a watch link and a download link, for an hour, for the video's own path", async () => {
     const { client, createSignedUrl } = db([{ data: [row], error: null }]);

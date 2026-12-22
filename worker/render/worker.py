@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from .images import inline_images
+from .requests import edited_plan
 from .pipeline import make_video
 from .store import StoreError, SupabaseStore
 
@@ -79,8 +80,8 @@ def friendly_error(e: Exception) -> str:
         return text  # our own checks, already written for people ("Slide 2 has no voiceover.")
     if "slide page answered" in low or "connect call failed" in low or "net::err_connection" in low:
         return "The video maker couldn't reach the app to draw the slides. Check the app is running, and that APP_URL in worker/.env matches."
-    if "no voice worked" in low:
-        return "The voice service didn't respond. Wait a few minutes and try again."
+    if "kokoro" in low:
+        return "Local Kokoro narration failed. Check the selected voice and the model on the video worker."
     if "fonts didn't load" in low:
         return "The slide fonts didn't load, so the video would look wrong. Try again."
     if "executable doesn't exist" in low or "chrome" in low and "launch" in low:
@@ -192,7 +193,15 @@ def _process_job(store, job: dict, *, app_url: str, token: str, work_root: str, 
         video_plan = {"title": plan.get("title") or lesson.get("title") or "", "sections": plan["sections"], "settings": lesson.get("settings") or {}}
         if theme:
             video_plan["theme"] = theme
-        folder = f"{owner_id}/{lesson_id}/"
+        revision = lesson.get("plan_rev")
+        if job.get("edit_request") is not None:
+            video_plan = edited_plan(job, token)
+            revision = video_plan["revision"]
+        else:
+            # Discard obsolete voice references. Only actual recordings can override Kokoro.
+            video_plan["sections"] = [{k: v for k, v in s.items() if k != "reference"} for s in plan["sections"]]
+        source = {**video_plan, "objective": video_plan.get("objective", plan.get("objective", "")), "revision": revision}
+        folder = f"{lesson.get('owner_id') or owner_id}/{lesson_id}/"
         video_plan = inline_images(video_plan, lambda path: store.download_slide_image(path), folder=folder)
         result = render(
             video_plan, work_dir, app_url, token, on_progress=reporter,
@@ -203,7 +212,7 @@ def _process_job(store, job: dict, *, app_url: str, token: str, work_root: str, 
         storage_path = f"{owner_id}/{lesson_id}/{job_id}.mp4"
         store.upload_video(storage_path, result["mp4"])
         # `plan_rev` is only there once migration 0007 has been run; without it the video is saved as before, just unlabelled.
-        video_id = store.insert_video(lesson_id, owner_id, storage_path, result["seconds"], result["voice"], bool(result["captions"]), lesson.get("plan_rev"))
+        video_id = store.insert_video(lesson_id, owner_id, storage_path, result["seconds"], result["voice"], bool(result["captions"]), revision)
         if lesson.get("stage") == "video":  # a lesson that is already further along (review, published) stays where it is
             store.set_stage(lesson_id, "review")  # only after the video is safely stored
         try:
@@ -213,7 +222,7 @@ def _process_job(store, job: dict, *, app_url: str, token: str, work_root: str, 
 
         summary = f"Video ready: {result['seconds']} s, {result['bytes'] / 1e6:.1f} MB, voice {result['voice']}, made in {result['took']} s"
         store.update_job(job_id, state="done", progress=1, message=summary, result={
-            "video_id": video_id, "seconds": result["seconds"],
+            "video_id": video_id, "seconds": result["seconds"], "source": source,
             **{k: result[k] for k in ("chapters", "speed", "music", "target") if k in result},
         })
         store.update_event(event_id, "done", summary)

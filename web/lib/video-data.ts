@@ -32,6 +32,7 @@ export type LessonVideo = {
   downloadUrl: string;  // to save as a file
   seconds: number | null;
   voice: string | null;
+  hasSource?: boolean;
   chapters?: { start: number; voice: string }[];
   music?: boolean;
   speed?: string;
@@ -82,7 +83,7 @@ export async function fetchVideos(supabase: SupabaseClient, lessonId: string, ti
   return videos.map(video => {
     const meta = jobs?.find(job => job.result?.video_id === video.id)?.result;
     if (!Array.isArray(meta?.chapters)) return video;
-    return { ...video, chapters: meta.chapters, music: meta.music, speed: meta.speed, target: meta.target };
+    return { ...video, hasSource: !!meta.source, chapters: meta.chapters.map(({ start, voice }: {start: number; voice: string}) => ({start, voice})), music: meta.music, speed: meta.speed, target: meta.target };
   });
 }
 
