@@ -1,9 +1,11 @@
 """Google's Gemini voices (Fola, Varo): a second voice engine next to edge-tts.
 
 Why it is built this way (all measured, see the pull request):
-- Gemini returns only audio: no word timings. So each SENTENCE is spoken on its own request; its exact length is then known,
-  and the words inside it are spread over that length by letter count. Card reveals work by sentence, so they stay exact;
-  caption highlighting inside a sentence is approximate.
+- Each slide is spoken in ONE request. A request per sentence made the voice change tone from sentence to sentence; it is now
+  only the backup for a slide whose sentences can't be told apart.
+- Gemini returns only audio: no word timings. So the audio itself is listened
+  to: where speech starts and ends, and where the voice pauses (matched to commas and colons). Words are spread by letter count
+  only between those points. Card reveals work by sentence, so they stay exact; caption highlighting is close, not exact.
 - Not every Gemini voice keeps its tone from one sentence to the next. Fola and Varo were checked by ear; Sulafat and Bodi drifted
   and are not offered.
 - Google limits how fast requests may arrive ("429 too many requests"), so a refused request waits and tries again.
@@ -22,6 +24,7 @@ import urllib.error
 import urllib.request
 
 import imageio_ffmpeg
+import numpy as np
 
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 
@@ -69,6 +72,51 @@ def word_timings(sentences: list[str], lengths: list[float], gap: float = SENTEN
     return out
 
 
+RATE = 24000
+FRAME = 240               # 10 ms of samples
+QUIET = 0.03              # a frame this much quieter than the loudest one counts as silence
+MIN_PAUSE = 12            # frames: a shorter silence is just the gap inside a word ("t", "p"), not a pause
+
+
+def speech_spans(pcm: bytes, parts: int) -> list[tuple[float, float]]:
+    """Where the talking is inside one sentence's audio, in seconds: `parts` stretches separated by its longest pauses.
+
+    If the voice didn't pause often enough to tell the parts apart, returns one stretch (start of speech to end of speech).
+    Returns an empty list when the audio is silent."""
+    a = np.frombuffer(pcm, dtype="<i2").astype(np.float64)
+    frames = a[: len(a) // FRAME * FRAME].reshape(-1, FRAME)
+    if not len(frames):
+        return []
+    loudness = np.sqrt((frames ** 2).mean(axis=1))
+    heard = np.flatnonzero(loudness > loudness.max() * QUIET)
+    if not len(heard):
+        return []
+    step = FRAME / RATE
+    # A pause is a long enough run of quiet frames between two heard ones: (length, where it starts, where it ends).
+    pauses = [(int(b - a_ - 1), int(a_) + 1, int(b)) for a_, b in zip(heard[:-1], heard[1:]) if b - a_ - 1 >= MIN_PAUSE]
+    cuts = sorted(pauses, reverse=True)[: parts - 1]
+    if len(cuts) < parts - 1:
+        cuts = []
+    cuts.sort(key=lambda c: c[1])
+    starts = [int(heard[0])] + [c[2] for c in cuts]
+    ends = [c[1] for c in cuts] + [int(heard[-1]) + 1]
+    return [(s * step, e * step) for s, e in zip(starts, ends)]
+
+
+def sentence_timings(sentence: str, pcm: bytes) -> list[dict]:
+    """[{t, d, w}] for one sentence, timed from the start of its own audio."""
+    parts = [p for p in re.split(r"(?<=[,;:])\s+", sentence) if p]
+    spans = speech_spans(pcm, len(parts))
+    if not spans:  # silent or empty audio: fall back to the whole length
+        return word_timings([sentence], [len(pcm) / 2 / RATE])
+    if len(spans) != len(parts):
+        parts = [sentence]
+    out: list[dict] = []
+    for part, (start, end) in zip(parts, spans):
+        out += [{**w, "t": round(w["t"] + start, 3)} for w in word_timings([part], [end - start])]
+    return out
+
+
 def _tempo(rate: str) -> float:
     """'-10%' -> 0.9. Gemini has no speed setting, so the pace is applied to the finished audio (pitch unchanged)."""
     m = re.fullmatch(r"([+-]\d+)%", rate.strip())
@@ -109,25 +157,57 @@ def _request(text: str, name: str, key: str, tries: int = 6) -> bytes:
     raise RuntimeError(str(last))
 
 
-def speak(text: str, voice: str, rate: str, path: str, key: str) -> list[dict]:
-    """Records `text` to `path` (mp3, like the other engine) and returns its word timings."""
-    sentences = split_sentences(text)
-    pcm, lengths, silence = bytearray(), [], b"\x00\x00" * int(24000 * SENTENCE_GAP)
+def _one_take(sentences: list[str], pcm: bytes) -> list[dict] | None:
+    """Word timings for a whole slide spoken in one go, finding each sentence by the pauses between them.
+
+    None when that can't be trusted: too few pauses, or a "sentence" far longer or shorter than its letters suggest (which
+    means a pause in the middle of one was mistaken for the end of it)."""
+    spans = speech_spans(pcm, len(sentences))
+    if len(spans) != len(sentences):
+        return None
+    letters = [max(1, len(re.sub(r"\W", "", x))) for x in sentences]
+    per_letter = sum(end - start for start, end in spans) / sum(letters)
+    if any(not 0.55 <= (end - start) / (n * per_letter) <= 1.8 for (start, end), n in zip(spans, letters)):
+        return None
+    words: list[dict] = []
+    for sentence, (start, end) in zip(sentences, spans):
+        piece = pcm[int(start * RATE) * 2: int(end * RATE) * 2]
+        words += [{**w, "t": w["t"] + start} for w in sentence_timings(sentence, piece)]
+    return words
+
+
+def _sentence_by_sentence(sentences: list[str], name: str, key: str) -> tuple[bytes, list[dict]]:
+    """The backup: one request per sentence, so every sentence's start is known exactly. The tone can vary between them."""
+    pcm, words, silence = bytearray(), [], b"\x00\x00" * int(RATE * SENTENCE_GAP)
     for i, s in enumerate(sentences):
-        chunk = _request(s, voice_name(voice), key)
-        lengths.append(len(chunk) / 2 / 24000)
+        chunk = _request(s, name, key)
+        at = len(pcm) / 2 / RATE
+        words += [{**w, "t": w["t"] + at} for w in sentence_timings(s, chunk)]
         pcm += chunk
         if i < len(sentences) - 1:
             pcm += silence
+    return bytes(pcm), words
+
+
+def speak(text: str, voice: str, rate: str, path: str, key: str) -> list[dict]:
+    """Records `text` to `path` (mp3, like the other engine) and returns its word timings.
+
+    The whole text goes in one request so the voice keeps one tone throughout."""
+    sentences = split_sentences(text)
+    pcm = _request(text, voice_name(voice), key)
+    words = _one_take(sentences, pcm)
+    if words is None:
+        pcm, words = _sentence_by_sentence(sentences, voice_name(voice), key)
     tempo = _tempo(rate)
-    if tempo != 1.0:
-        lengths = [x / tempo for x in lengths]
+    if tempo != 1.0:  # the audio is stretched below, so every time stretches with it
+        words = [{**w, "t": w["t"] / tempo, "d": w["d"] / tempo} for w in words]
+    words = [{**w, "t": round(w["t"], 3), "d": round(w["d"], 3)} for w in words]
     cmd = [FFMPEG, "-y", "-loglevel", "error", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "-"]
     if tempo != 1.0:
         cmd += ["-filter:a", f"atempo={tempo:.4f}"]
     cmd += ["-codec:a", "libmp3lame", "-b:a", "96k", path]
     subprocess.run(cmd, input=bytes(pcm), check=True)
-    return word_timings(sentences, lengths, SENTENCE_GAP / tempo)
+    return words
 
 
 def api_key() -> str | None:

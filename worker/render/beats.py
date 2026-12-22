@@ -73,6 +73,22 @@ def card_times(beats: list[dict], starts: list[float]) -> dict[int, float]:
     return {b["show"]: s for b, s in zip(beats, starts, strict=True) if b["show"] is not None}
 
 
+def card_times_from_words(beats: list[dict], words: list[dict]) -> dict[int, float] | None:
+    """card number (0-based) -> when its sentence starts, for a slide recorded in one take.
+
+    None if the voice's words don't line up with the beats' words (a backup voice may split them differently); the slide is
+    then timed from key words instead."""
+    counts = [sum(1 for w in b["say"].split() if w.strip(".,;:!?\"'()[]")) for b in beats]
+    if sum(counts) != len(words):
+        return None
+    out, at = {}, 0
+    for b, n in zip(beats, counts):
+        if b["show"] is not None and n:
+            out[b["show"]] = words[at]["t"]
+        at += n
+    return out
+
+
 def join(clips: list[str], out_path: str) -> None:
     """One audio file from the beat clips, with a breath of silence after each but the last."""
     if len(clips) == 1:
