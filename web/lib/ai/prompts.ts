@@ -10,6 +10,7 @@ import { normalizeShot, type Shot } from "@/lib/shots";
 import { MAX_SCREENS, screensBlock, type Screen } from "@/lib/screens";
 import { CLAUDE_KNOWLEDGE } from "@/lib/claude-knowledge";
 import { validBeats, type Beat } from "@/lib/beats";
+import { lookRules, validLook } from "@/lib/looks";
 import { lessonFocusRules, titleRulesForIdeas } from "@/lib/lesson-focus";
 
 export type Proposal = { title: string; hook: string; objective: string; audience: string; angle: string };
@@ -130,8 +131,9 @@ Rules:
 - Exactly ${n} sections. Each section becomes one slide.
 - ${narrationBudget(total, n)}
 ${designRulesText()}
+${lookRules()}
 - narration: only the words to speak on this slide.
-- For "flow", "compare", "command" and "chat" slides also write "beats": [{"say": "one sentence", "show": 1}, ...]. Each card is introduced by exactly one beat, in order, with "show" the card number counted from 1; a beat that introduces nothing leaves "show" out. The beats' sentences joined with spaces must be exactly the narration.
+- For "flow", "compare", "command" and "chat" slides, and "steps" slides with "look": "lit", also write "beats": [{"say": "one sentence", "show": 1}, ...]. Each card is introduced by exactly one beat, in order, with "show" the card number counted from 1; a beat that introduces nothing leaves "show" out. The beats' sentences joined with spaces must be exactly the narration.
 ${screens?.length ? '- Screenshots: the author already captured the real screens (see above), so do NOT add "shot" to any slide.' : `- Screenshots: when the lesson teaches someone to do something in an app or website (go here, click this, switch that on), add "shot" to the slide where it happens: {"capture": "what the screen should show", "point": "the one thing to point at"}. When the lesson is a how-to in an app or website, put "shot" on EVERY slide between the hook and the recap that tells the viewer to do something on screen, so each step has a picture. Leave it out only of slides that are pure explanation with nothing to look at. At most one per slide, never on the hook or the recap. Describe the screen in plain words. NEVER name a page, menu, button, tab or setting unless the references name it: you cannot see the app, and an invented name sends the author hunting for something that doesn't exist. When the references don't name it, describe the step instead of the interface ("the screen where you add the skill", "the button that confirms it"). Keep "point" short and generic in the same way. For a skill, prefer the actual upload step, its description and a sample result. Copy the skill name, trigger words and purpose from the supplied file. Do not invent commands or capabilities.`}
 
 ${spokenStyle}
@@ -166,8 +168,9 @@ export function normalizeSection(s: Record<string, unknown>): Section {
   const caption = typeof s.caption === "string" && s.caption.trim() ? s.caption.replace(/\s+/g, " ").trim().slice(0, 160) : undefined;
   const screen = typeof s.screen === "number" && Number.isInteger(s.screen) && s.screen >= 1 && s.screen <= MAX_SCREENS ? s.screen : undefined;
   const recording = normalizeRecording(s.recording);
-  const beats = validBeats(s.beats, base.narration, design, cards.length);
-  const styled = { ...(beats ? { beats } : {}), ...(recording ? { recording } : {}), ...(overrides ? { overrides } : {}), ...(background ? { background } : {}), ...(extras ? { extras } : {}), ...(shot ? { shot } : {}), ...(screen ? { screen } : {}), ...(caption ? { caption } : {}), ...(source ? { source } : {}) };
+  const look = validLook(s.look, design, cards);
+  const beats = validBeats(s.beats, base.narration, design, cards.length, look);
+  const styled = { ...(look ? { look } : {}), ...(beats ? { beats } : {}), ...(recording ? { recording } : {}), ...(overrides ? { overrides } : {}), ...(background ? { background } : {}), ...(extras ? { extras } : {}), ...(shot ? { shot } : {}), ...(screen ? { screen } : {}), ...(caption ? { caption } : {}), ...(source ? { source } : {}) };
   if (!known) return { ...base, ...styled, design: "bullets" };
   return { ...base, ...styled, design: design as Section["design"], subtitle: String(s.subtitle ?? ""), cards, note: String(s.note ?? "") };
 }
@@ -259,15 +262,18 @@ Reply with only the revised slide as one JSON object.`;
 export function normalizeRevision(raw: unknown, original: Section): Section | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const revised = normalizeSection({ design: original.design, ...(raw as Record<string, unknown>) });
+  // A rewrite that doesn't mention the look keeps the old one, if it still suits the new cards.
+  const look = revised.look ?? validLook(original.look, revised.design, revised.cards ?? []);
   return {
     ...revised,
+    ...(look ? { look } : {}),
     heading: revised.heading.trim() ? revised.heading : original.heading,
     narration: revised.narration.trim() ? revised.narration : original.narration,
     // The AI is not shown the user's styling or recording, so a rewrite must not wipe them out.
     recording: original.recording,
     speaker: original.speaker,
     // The AI may leave beats out of a rewrite; keep the old ones if the narration they add up to is unchanged.
-    ...(() => { const b = revised.beats ?? validBeats(original.beats, revised.narration.trim() ? revised.narration : original.narration, revised.design, revised.cards?.length ?? 0); return b ? { beats: b } : {}; })(),
+    ...(() => { const b = revised.beats ?? validBeats(original.beats, revised.narration.trim() ? revised.narration : original.narration, revised.design, revised.cards?.length ?? 0, look); return b ? { beats: b } : {}; })(),
     ...(revised.overrides || original.overrides ? { overrides: revised.overrides ?? original.overrides } : {}),
     ...(revised.background || original.background ? { background: revised.background ?? original.background } : {}),
     ...(revised.extras || original.extras ? { extras: revised.extras ?? original.extras } : {}),

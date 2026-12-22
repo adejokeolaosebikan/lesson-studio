@@ -18,7 +18,7 @@ from playwright.sync_api import sync_playwright
 
 from .config import H, SHOT_SCALE, W
 from .layers import Layer, cut_layers
-from .states import SCENE_DESIGNS, State
+from .states import State, motion_key, scene_timing
 
 Progress = Callable[[str, float, str], None]
 
@@ -73,9 +73,9 @@ def take_shots(
                         png = page.screenshot(clip={"x": 0, "y": 0, "width": W, "height": H}, type="png")
                         return np.asarray(Image.open(io.BytesIO(png)).convert("RGB"))
 
-                    layers_out[state.page - 1] = cut_layers(shot, state.layers, state.content.get("design", ""), os.path.join(out_dir, f"layer{state.page}_"))
+                    layers_out[state.page - 1] = cut_layers(shot, state.layers, motion_key(state.content), os.path.join(out_dir, f"layer{state.page}_"))
                 cards = state.content.get("cards") or []
-                if focus_out is not None and cards and state.content.get("design") in SCENE_DESIGNS and (state.reveal or 0) >= len(cards):
+                if focus_out is not None and cards and scene_timing(state.content) and (state.reveal or 0) >= len(cards):
                     # every card is in place now: ask the page where each one sits, so the camera can glide to it
                     found = page.evaluate("() => Object.fromEntries([...document.querySelectorAll('[data-focus]')].map(e => { const r = e.getBoundingClientRect(); return [e.dataset.focus, [r.x, r.y, r.width, r.height]]; }))")
                     focus_out[state.page - 1] = {int(k): (v[0] / W, v[1] / H, v[2] / W, v[3] / H) for k, v in found.items()}

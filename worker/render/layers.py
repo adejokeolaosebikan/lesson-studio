@@ -24,7 +24,7 @@ SPOTLIGHT = 0.4   # seconds an explained card takes to fade back once the next c
 PAD = 14          # pixels of margin kept around what changed (at photograph size), so soft shadows aren't clipped
 WIPE = 0.8       # seconds a left-to-right reveal takes
 SLIDE = 18        # how far (at 1920 wide) a card travels while arriving
-WIPE_FOR = {"command"}     # designs whose cards are revealed left to right, like typing
+WIPE_FOR = {"command", "flow:timeline", "compare:crossout"}     # designs (and looks) whose cards are revealed left to right, like typing
 SIDE_FOR = {"compare"}     # designs whose cards come in from their own side
 
 

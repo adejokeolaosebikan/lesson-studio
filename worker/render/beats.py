@@ -11,7 +11,7 @@ import subprocess
 
 import imageio_ffmpeg
 
-from .states import CARD_DESIGNS, SCENE_DESIGNS
+from .states import CARD_DESIGNS, scene_timing
 
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 
@@ -30,7 +30,7 @@ def usable(section: dict, index: int) -> list[dict] | None:
     beats = section.get("beats")
     cards = section.get("cards") or []
     # Slide 0 is the cover, which never builds up; the states code makes the same choice.
-    if index == 0 or section.get("design") not in SCENE_DESIGNS or section.get("design") not in CARD_DESIGNS or not cards:
+    if index == 0 or not scene_timing(section) or section.get("design") not in CARD_DESIGNS or not cards:
         return None
     if not isinstance(beats, list) or not beats:
         return None
