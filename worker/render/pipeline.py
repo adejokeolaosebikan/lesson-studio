@@ -7,7 +7,7 @@ import shutil
 import time
 from collections.abc import Callable
 
-from .config import DEFAULT_VOICE, LEAD, OUTRO, PAUSE, PRE, SPEED_RATES, voice_chain
+from .config import DEFAULT_VOICE, LEAD, OUTRO, PAUSE, PRE, SPEED_RATES, music_enabled, voice_chain
 from .shots import take_shots
 from .layers import Layer
 from .states import build_states
@@ -175,7 +175,7 @@ def make_video(
         beat_out=beat_times,
     )
     used_voice = speakers[0] if len(set(speakers)) == 1 else "Multiple voices"
-    music = settings.get("music", True)
+    music = music_enabled() and settings.get("music", True)
     report("voice", 1.0, "Voice recorded")
     mark("voice")
 
