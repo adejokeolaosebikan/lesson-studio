@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from .beats import LAG as BEAT_LAG
 from .config import FADE, LEAD, OUTRO, PAUSE, PRE
 from .states import Entry
+from .motion import Animation
 
 
 def norm(w: str) -> str:
@@ -101,6 +102,14 @@ class SlideTiming:
     focus_boxes: dict[int, tuple[float, float, float, float]] = field(default_factory=dict)  # card number -> its box on the slide (0..1), read by the photographer
     layers: list = field(default_factory=list)  # a layered scene slide: each card's transparent picture (see layers.py)
     layer_times: list[float] = field(default_factory=list)  # ...and when each one starts arriving
+    push: float = 3.5
+    shake: float = 0
+    ease: str = "smooth"
+    focusX: float | None = None
+    focusY: float | None = None
+    animation: Animation | None = None
+    waveform: list[int] | None = None
+    presenter: bool = False
 
 
 @dataclass
@@ -118,6 +127,7 @@ class Timeline:
     outro_start: float
     total: float
     captions: list[Caption]
+    walkthrough_end: bool = False
 
 
 def layer_times(cards: int, beat_times: dict[int, float] | None, voice_start: float, voice_len: float) -> list[float]:

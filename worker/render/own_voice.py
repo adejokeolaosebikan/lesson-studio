@@ -2,8 +2,7 @@
 
 What happens to a recording:
 1. It is downloaded from the private `slide-voice` bucket (like slide pictures; see images.py).
-2. ffmpeg trims the silence at the start and end, evens out the loudness (a quiet laptop microphone ends up as loud as the AI
-   voice), and saves it as the same kind of mp3 the AI voice makes, so the rest of the video maker needs no special case.
+2. ffmpeg normalizes the volume and trims audio-only takes. Webcam takes retain their original clock.
 3. Word timings (needed for captions and for cards appearing as the narrator reaches them) are worked out from the slide's
    script: the pauses in the recording mark the sentence breaks, and inside a sentence the words share its time by letters.
    If the pauses don't tell a believable story (someone read it differently from the script), the whole recording is spread
@@ -22,7 +21,7 @@ import imageio_ffmpeg
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 
 PREFIX = "/api/slide-voice/"
-_PATH = re.compile(r"^[0-9a-f-]{36}/[0-9a-f-]{36}/[A-Za-z0-9_-]{4,40}\.(webm|ogg|mp3|m4a|wav)$")
+_PATH = re.compile(r"^[0-9a-f-]{36}/[0-9a-f-]{36}/[A-Za-z0-9_-]{4,40}\.(webm|ogg|mp3|m4a|wav|camera\.(?:mp4|webm))$")
 RATE = 16000  # sample rate used for looking at pauses
 
 Fetch = Callable[[str], bytes | None]
@@ -44,16 +43,18 @@ def recording_path(section: dict, n: int) -> str | None:
     return path
 
 
-def clean_up_recording(raw: bytes, ext: str, out_mp3: str) -> None:
-    """Trims silence off both ends, evens out the loudness and writes `out_mp3` (24 kHz mono, like the AI voice)."""
+def clean_up_recording(raw: bytes, ext: str, out_mp3: str, camera: bool = False) -> None:
+    """Normalize to 24 kHz mono. Preserve silence for webcam synchronization."""
     trim = "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.15"
     chain = f"highpass=f=70,{trim},areverse,{trim},areverse,loudnorm=I=-19:TP=-1.5:LRA=11"
+    if camera:  # Keep the audio and picture origins together, including leading silence.
+        chain = "aresample=async=1:first_pts=0,highpass=f=70,loudnorm=I=-19:TP=-1.5:LRA=11"
     with tempfile.TemporaryDirectory() as d:
         src = os.path.join(d, "in." + ext)
         with open(src, "wb") as f:
             f.write(raw)
-        r = subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-i", src, "-vn", "-af", chain, "-ar", "24000", "-ac", "1",
-                            "-codec:a", "libmp3lame", "-b:a", "96k", out_mp3], capture_output=True, text=True)
+        r = subprocess.run([FFMPEG, "-y", "-loglevel", "error", "-i", src, "-t", "181", "-vn", "-af", chain, "-ar", "24000", "-ac", "1",
+                            "-codec:a", "libmp3lame", "-b:a", "96k", out_mp3], capture_output=True, text=True, timeout=60)
     if r.returncode != 0 or not os.path.exists(out_mp3) or os.path.getsize(out_mp3) < 1000:
         raise VoiceError("A recording couldn't be read. Record that slide again, or remove the recording.")
 
@@ -130,19 +131,39 @@ def word_timings(sentences: list[str], lengths: list[float], speech_share: float
 
 def timings_for(mp3: str, narration: str) -> list[dict]:
     """Word timings for a cleaned-up recording of `narration`."""
+    import numpy as np
+
     sentences = split_sentences(narration)
     x = _pcm(mp3)
-    total = len(x) / RATE
-    if not sentences or total <= 0:
+
+    # Preserve silence in the track but exclude it from the caption clock.
+    active = np.flatnonzero(np.abs(x) > max(.004, np.max(np.abs(x), initial=0) * .04))
+    if not sentences or not len(active):
         raise VoiceError("A recording has no sound in it. Record that slide again.")
+    offset = float(active[0]) / RATE
+    x = x[active[0]:active[-1] + 1]
+    total = len(x) / RATE
     lengths = sentence_lengths(x, sentences)
     if lengths is None:
         letters = [max(1, sum(c.isalpha() for c in s)) for s in sentences]
         lengths = [total * n / sum(letters) for n in letters]
-    return word_timings(sentences, lengths)
+    # A cut falls in the middle of a pause. Locate speech on each side
+    # instead of highlighting the next word halfway through that pause.
+    words = []
+    start = 0
+    for sentence, length in zip(sentences, lengths, strict=True):
+        stop = start + round(length * RATE)
+        part = x[start:stop]
+        audible = np.flatnonzero(np.abs(part) > max(.004, np.max(np.abs(part), initial=0) * .04))
+        first, last = (int(audible[0]), int(audible[-1]) + 1) if len(audible) else (0, len(part))
+        onset = offset + (start + first) / RATE
+        for word in word_timings([sentence], [(last - first) / RATE], speech_share=1):
+            words.append({**word, "t": word["t"] + onset})
+        start = stop
+    return words
 
 
-def prepare(sections: list[dict], fetch: Fetch, mp3s: list[str]) -> dict[int, list[dict]]:
+def prepare(sections: list[dict], fetch: Fetch, mp3s: list[str], cameras: dict[int, tuple[bytes, float]] | None = None) -> dict[int, list[dict]]:
     """For every slide that has its own recording: download it, clean it up into that slide's mp3 path, and work out the word
     timings. Returns {slide index (0-based): word timings}. Slides without a recording are left for the AI voice."""
     done: dict[int, list[dict]] = {}
@@ -158,6 +179,12 @@ def prepare(sections: list[dict], fetch: Fetch, mp3s: list[str]) -> dict[int, li
                 os.remove(stale)
             except FileNotFoundError:
                 pass
-        clean_up_recording(raw, path.rsplit(".", 1)[1], mp3s[i])
+        camera = ".camera." in path
+        clean_up_recording(raw, path.rsplit(".", 1)[1], mp3s[i], camera)
+        if camera and cameras is not None:
+            length = len(_pcm(mp3s[i])) / RATE
+            if length > 180.5:
+                raise VoiceError(f"The webcam take on slide {i + 1} is over three minutes.")
+            cameras[i] = raw, length
         done[i] = timings_for(mp3s[i], section.get("narration") or "")
     return done

@@ -17,15 +17,11 @@ export const LEAD = 0.35; // lead-in on each later slide
 export const PAUSE = 0.4; // pause after each slide's voice
 export const OUTRO = 3.2; // closing card
 
-export type LessonSettings = { durationSec: number; voice: string; speed: SpeedId; captions: boolean; music?: boolean; /** The slide template this lesson uses (a templates row), or none for the built-in look. */ templateId?: string };
-/** Fola (Google): the premium voice the owner chose as the default. It costs a little per video and falls back to Heart. Keep in step with DEFAULT_VOICE in worker/render/config.py. */
-export const DEFAULTS: LessonSettings = { durationSec: 180, voice: "gemini:Fola", speed: "normal", captions: true };
+export type LessonSettings = { durationSec: number; voice: string; speed: SpeedId; captions: boolean; music?: boolean; musicTrack?: "studio"; musicLevel?: number; /** The slide template this lesson uses (a templates row), or none for the built-in look. */ templateId?: string };
+/** Keep in step with DEFAULT_VOICE in worker/render/config.py. */
+export const DEFAULTS: LessonSettings = { durationSec: 180, voice: "kokoro:af_heart", speed: "normal", captions: true };
 
-/**
- * New lessons are created with the database's own default settings, which still name the old voice (Jenny), and changing a
- * column default needs a manual run in the live database. So the app puts the current default voice on a lesson as it
- * creates it; every other setting is left as it is.
- */
+/** Ensure new lessons use Heart even on older databases. */
 export function withDefaultVoice(settings: Record<string, unknown> | null | undefined): Record<string, unknown> {
   return { ...(settings ?? {}), voice: DEFAULTS.voice };
 }

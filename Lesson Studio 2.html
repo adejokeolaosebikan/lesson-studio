@@ -182,16 +182,15 @@ a.link:hover { text-decoration: underline; }
     { key: "review", label: "Review" },
     { key: "published", label: "Published" },
   ];
-  // The voices Claude's video actually uses (free Microsoft neural voices), by their real names.
   const VOICES = [
-    { id: "en-US-JennyNeural", name: "Jenny", note: "Friendly and clear · female" },
-    { id: "en-US-AvaNeural", name: "Ava", note: "Warm and expressive · female" },
-    { id: "en-US-EmmaNeural", name: "Emma", note: "Cheerful and conversational · female" },
-    { id: "en-US-AriaNeural", name: "Aria", note: "Confident, newsreader style · female" },
-    { id: "en-US-BrianNeural", name: "Brian", note: "Casual and approachable · male" },
-    { id: "en-US-AndrewNeural", name: "Andrew", note: "Warm and confident · male" },
-    { id: "en-US-GuyNeural", name: "Guy", note: "Energetic · male" },
-    { id: "en-US-ChristopherNeural", name: "Christopher", note: "Calm and authoritative · male" },
+    { id: "kokoro:af_heart", name: "Heart", note: "US · female" },
+    { id: "kokoro:am_michael", name: "Michael", note: "US · male" },
+    { id: "kokoro:af_bella", name: "Bella", note: "US · female" },
+    { id: "kokoro:am_fenrir", name: "Fenrir", note: "US · male" },
+    { id: "kokoro:af_sarah", name: "Sarah", note: "US · female" },
+    { id: "kokoro:am_puck", name: "Puck", note: "US · male" },
+    { id: "kokoro:bf_emma", name: "Emma", note: "UK · female" },
+    { id: "kokoro:bm_george", name: "George", note: "UK · male" },
   ];
   const voiceName = (id) => (VOICES.find((v) => v.id === id) || { name: id }).name;
   const DURATIONS = [60, 90, 120, 180];
@@ -201,7 +200,7 @@ a.link:hover { text-decoration: underline; }
   // a short lead-in on the others, a pause after each, and the closing card.
   const PRE = 1.2, LEAD = 0.35, PAUSE = 0.7, OUTRO = 3.2;
   const overhead = (n) => PRE + LEAD * Math.max(0, n - 1) + PAUSE * n + OUTRO;
-  const DEFAULTS = { durationSec: 90, voice: "en-US-JennyNeural", speed: "normal", captions: true };
+  const DEFAULTS = { durationSec: 90, voice: "kokoro:af_heart", speed: "normal", captions: true };
   const LABELS = {
     propose_ideas: "Lesson Studio: suggest ideas",
     write_plan: "Lesson Studio: write outline and script",

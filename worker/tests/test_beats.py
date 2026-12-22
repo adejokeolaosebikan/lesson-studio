@@ -62,14 +62,12 @@ def test_narrate_records_each_beat_and_joins_them(monkeypatch):
     from render import pipeline
     calls = []
 
-    def fake_speak(texts, voices, rate, paths, on_slide):
-        calls.append((texts, paths))
-        for i in range(len(paths)):
-            on_slide(i, len(paths))
-        return voices[0], [[{"t": 0.0, "d": 0.3, "w": t.split()[0]}] for t in texts]
+    def fake_speak(text, speaker, rate, path):
+        calls.append((text, path))
+        return [{"t": 0.0, "d": 0.3, "w": text.split()[0]}]
 
     joined = []
-    monkeypatch.setattr(pipeline, "speak_all", fake_speak)
+    monkeypatch.setattr(pipeline, "speak", fake_speak)
     monkeypatch.setattr(pipeline, "duration", lambda p: 1.0)
     monkeypatch.setattr(bv, "join", lambda clips, out: joined.append((clips, out)))
     secs = [{"design": "cover", "heading": "T", "points": ["x"], "narration": "Hi."}, slide()]
@@ -77,8 +75,8 @@ def test_narrate_records_each_beat_and_joins_them(monkeypatch):
     beat_out = {}
     speakers, timings = pipeline.narrate(secs, "kokoro:af_heart", "+0%", ["v1.mp3", "v2.mp3"], {},
                                          lambda i, n: done.append(i), beat_out=beat_out)
-    assert calls[0][0] == ["Hi.", "Here is the problem.", "Without it, messages drift.", "With it, they match."]
-    assert calls[0][1] == ["v1.mp3", "v2_b1.mp3", "v2_b2.mp3", "v2_b3.mp3"]
+    assert [c[0] for c in calls] == ["Hi.", "Here is the problem.", "Without it, messages drift.", "With it, they match."]
+    assert [c[1] for c in calls] == ["v1.mp3", "v2_b1.mp3", "v2_b2.mp3", "v2_b3.mp3"]
     assert joined == [(["v2_b1.mp3", "v2_b2.mp3", "v2_b3.mp3"], "v2.mp3")]
     step = 1.0 + bv.GAP
     assert beat_out == {1: {0: step, 1: 2 * step}}
@@ -90,9 +88,9 @@ def test_narrate_records_each_beat_and_joins_them(monkeypatch):
 def test_narrate_without_beat_out_keeps_one_recording_per_slide(monkeypatch):
     from render import pipeline
     calls = []
-    monkeypatch.setattr(pipeline, "speak_all", lambda texts, v, r, paths, on_slide: (calls.append(texts) or (v[0], [[{"w": "x"}] for _ in texts])))
+    monkeypatch.setattr(pipeline, "speak", lambda text, v, r, p: calls.append(text) or [{"w": "x"}])
     pipeline.narrate([{"narration": "a"}, slide()], "kokoro:af_heart", "+0%", ["a.mp3", "b.mp3"], {}, lambda *a: None)
-    assert calls == [["a", NARR]]
+    assert calls == ["a", NARR]
 
 
 def test_join_makes_one_file_as_long_as_the_clips_plus_breaths(tmp_path):
