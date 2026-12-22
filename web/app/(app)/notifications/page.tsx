@@ -1,30 +1,49 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { TopBar } from "@/components/ui";
+import { ArrowUpRight, Bell } from "lucide-react";
 import MarkReadButton from "@/components/MarkReadButton";
 import { loadNotifications } from "@/lib/sharing-data";
 
 async function List() {
   const { items, unread } = await loadNotifications(50);
+
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-extrabold">Notifications</h1>
-        {unread > 0 && <MarkReadButton />}
-      </div>
+      {unread > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-muted">{unread} unread</p>
+          <MarkReadButton />
+        </div>
+      )}
       {items.length === 0 ? (
-        <p className="rounded-2xl bg-blue-soft p-5 text-sm text-muted">Nothing yet. You will see invitations and approval requests here.</p>
+        <div className="account-panel grid justify-items-start gap-2">
+          <Bell size={20} aria-hidden className="mb-1 text-muted" />
+          <p className="font-bold">You’re all caught up</p>
+          <p className="text-sm text-muted">Invitations and approval requests will appear here.</p>
+        </div>
       ) : (
-        <ul className="grid gap-2">
-          {items.map((n) => {
-            const body = (
+        <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
+          {items.map((item) => {
+            const content = (
               <>
-                <span className="font-semibold [overflow-wrap:anywhere]">{n.message}</span>
-                <span className="block text-xs text-muted">{n.when}</span>
+                <span className="grid min-w-0 gap-1">
+                  <span className="text-sm font-semibold [overflow-wrap:anywhere]">{item.message}</span>
+                  <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
+                    {item.when}
+                    {!item.read_at && <span className="rounded-sm border border-blue/40 bg-blue-soft px-1.5 py-0.5 font-semibold text-blue">Unread</span>}
+                  </span>
+                </span>
+                {item.lesson_id && <ArrowUpRight size={16} aria-hidden className="shrink-0 text-muted" />}
               </>
             );
-            const cls = `block rounded-2xl border p-4 ${n.read_at ? "border-line" : "border-blue bg-blue-soft/50"}`;
-            return <li key={n.id}>{n.lesson_id ? <Link href={`/lessons/${n.lesson_id}?step=review`} className={cls}>{body}</Link> : <div className={cls}>{body}</div>}</li>;
+            const row = "flex min-h-16 items-center justify-between gap-3 p-4";
+            return (
+              <li key={item.id}>
+                {item.lesson_id
+                  ? <Link href={`/lessons/${item.lesson_id}?step=review`} className={row + " hover:bg-blue-soft"}>{content}</Link>
+                  : <div className={row}>{content}</div>}
+              </li>
+            );
           })}
         </ul>
       )}
@@ -34,9 +53,9 @@ async function List() {
 
 export default function NotificationsPage() {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
-      <TopBar back="/" />
-      <Suspense fallback={<div className="h-40 animate-pulse rounded-[28px] bg-blue-soft" />}><List /></Suspense>
+    <div className="account-page max-w-3xl">
+      <header className="account-heading"><h1>Notifications</h1></header>
+      <Suspense fallback={<p role="status" className="text-muted">Loading notifications…</p>}><List /></Suspense>
     </div>
   );
 }

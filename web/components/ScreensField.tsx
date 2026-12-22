@@ -14,9 +14,9 @@ export const toItems = (screens: Screen[] | undefined): ScreenItem[] => (screens
 /** What is sent with the form: only the saved fields. */
 export const toScreens = (items: ScreenItem[]): Screen[] => items.map(({ src, w, h, note, shows, click, box, ok }) => ({ src, w, h, ...(ok ? { ok } : {}), ...(note ? { note } : {}), ...(shows ? { shows } : {}), ...(click ? { click } : {}), ...(box ? { box } : {}) }));
 
-const btn = "inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-1.5 text-sm font-semibold transition hover:bg-blue-soft disabled:cursor-not-allowed disabled:opacity-50";
-const primary = "inline-flex items-center gap-1.5 rounded-xl border border-blue bg-blue px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-blue-deep disabled:cursor-not-allowed disabled:opacity-50";
-const iconBtn = "grid h-8 w-8 place-items-center rounded-lg border border-line bg-white transition hover:bg-blue-soft disabled:cursor-not-allowed disabled:opacity-40";
+const btn = "inline-flex items-center gap-1.5 rounded-xl border border-line bg-[var(--surface)] px-3 py-1.5 text-sm font-semibold transition hover:bg-blue-soft disabled:cursor-not-allowed disabled:opacity-50";
+const primary = "inline-flex items-center gap-1.5 rounded-xl border border-blue bg-blue px-3 py-1.5 text-sm font-semibold text-[var(--on-blue)] transition hover:bg-blue-deep disabled:cursor-not-allowed disabled:opacity-50";
+const iconBtn = "grid h-11 w-11 place-items-center rounded-lg border border-line bg-[var(--surface)] transition hover:bg-blue-soft disabled:cursor-not-allowed disabled:opacity-40";
 
 /**
  * "Your screens": the real screenshots of the lesson's steps, in order. Each one is read by the AI (what it shows, what to click),
@@ -60,14 +60,14 @@ export default function ScreensField({ lessonId, items, setItems, max, disabled,
   const tooMany = items.length > max;
 
   return (
-    <fieldset className="grid min-w-0 gap-3 rounded-2xl border border-line bg-white p-4" disabled={disabled} aria-busy={adding}>
+    <fieldset className="grid min-w-0 gap-3 rounded-xl border border-line bg-[var(--card)] p-4" disabled={disabled} aria-busy={adding}>
       <legend className="px-1 text-base font-bold">Your screens <span className="text-sm font-normal text-muted">(optional)</span></legend>
       <p className="text-sm text-muted">
         Doing something in an app? Walk through the steps yourself and add a screenshot of each, in order. Add up to {MAX_SCREENS}. Check the suggested labels and arrows before writing the outline.
         Screenshots go to the image model. Remove private details first.
       </p>
 
-      {note && <p role="alert" className="text-sm text-[#b0281f]">{note}</p>}
+      {note && <p role="alert" className="text-sm text-[#ffc4cd]">{note}</p>}
       {items.length > 0 && (
         <ol className="grid min-w-0 gap-3">
           {items.map((it, i) => (
@@ -98,19 +98,19 @@ export default function ScreensField({ lessonId, items, setItems, max, disabled,
                   <p role="status" className="text-sm text-muted">Reading this screen…</p>
                 ) : (
                   <>
-                    {it.error && <p className="text-sm text-[#b0281f]">{it.error}</p>}
+                    {it.error && <p className="text-sm text-[#ffc4cd]">{it.error}</p>}
                     <label className="grid gap-0.5 text-xs font-semibold text-muted">What this screen is
                       <input type="text" value={it.shows ?? ""} maxLength={240} placeholder="Describe the screen in a few words"
-                        onChange={(e) => patch(it.key, { shows: e.target.value, ok: false })} className="w-full rounded-xl border border-line bg-white px-3 py-1.5 text-sm font-normal text-ink" />
+                        onChange={(e) => patch(it.key, { shows: e.target.value, ok: false })} className="w-full rounded-xl border border-line bg-[var(--surface)] px-3 py-1.5 text-sm font-normal text-ink" />
                     </label>
                     <label className="grid gap-0.5 text-xs font-semibold text-muted">The thing to click (the red box)
                       <input type="text" value={it.click ?? ""} maxLength={100} placeholder="Leave empty if there is nothing to point at"
-                        onChange={(e) => patch(it.key, { click: e.target.value, ...(!e.target.value.trim() ? { box: undefined } : {}), ok: false })} className="w-full rounded-xl border border-line bg-white px-3 py-1.5 text-sm font-normal text-ink" />
+                        onChange={(e) => patch(it.key, { click: e.target.value, ...(!e.target.value.trim() ? { box: undefined } : {}), ok: false })} className="w-full rounded-xl border border-line bg-[var(--surface)] px-3 py-1.5 text-sm font-normal text-ink" />
                     </label>
                     {it.drawing && <p role="status" className="text-sm font-semibold text-blue">Drag a box around the right spot on the picture.</p>}
                     <div className="flex flex-wrap items-center gap-2">
                       {it.ok ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#e3f6e8] px-3 py-1.5 text-sm font-semibold text-[#1b6b34]"><Check size={16} aria-hidden /> Checked</span>
+                        <span className="inline-flex items-center gap-1.5 rounded-xl bg-ok/10 px-3 py-1.5 text-sm font-semibold text-ok"><Check size={16} aria-hidden /> Checked</span>
                       ) : (
                         <button type="button" className={primary} disabled={!it.shows?.trim() && !it.note?.trim()} onClick={() => patch(it.key, { ok: true, drawing: false })}><Check size={16} aria-hidden /> That&apos;s right</button>
                       )}
@@ -125,7 +125,7 @@ export default function ScreensField({ lessonId, items, setItems, max, disabled,
                   placeholder="What do you do here? (optional)  e.g. Click “Skills” in the sidebar"
                   onChange={(e) => patch(it.key, { note: e.target.value, ok: false })}
                   disabled={it.reading}
-                  className="w-full rounded-xl border border-line bg-white px-3 py-1.5 text-sm"
+                  className="w-full rounded-xl border border-line bg-[var(--surface)] px-3 py-1.5 text-sm"
                 />
               </div>
               <div className="flex gap-1 md:flex-col">
@@ -164,12 +164,12 @@ export default function ScreensField({ lessonId, items, setItems, max, disabled,
       </div>
 
       {left > 0 && !items.some((i) => i.reading) && (
-        <p role="status" className="rounded-xl bg-[#fff2d6] px-3 py-2 text-sm text-[#8e5b00]">
+        <p role="status" className="rounded-xl bg-[#352a20] px-3 py-2 text-sm text-[#ffdda4]">
           The AI only suggests what each screen is and where to point. Look at each one, fix anything wrong, and press &ldquo;That&apos;s right&rdquo;. {left} left to check.
         </p>
       )}
       {tooMany && (
-        <p role="alert" className="rounded-xl bg-[#fff2d6] px-3 py-2 text-sm text-[#8e5b00]">
+        <p role="alert" className="rounded-xl bg-[#352a20] px-3 py-2 text-sm text-[#ffdda4]">
           This length fits {max} screen{max === 1 ? "" : "s"} (the first and last slides are the opening and the recap), and you added {items.length}. Pick a longer length below, or remove {items.length - max}.
         </p>
       )}

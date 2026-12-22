@@ -36,9 +36,9 @@ export default function DownloadPackage({ lessonId, videoId }: { lessonId: strin
     }
   }
   return <>
-    <button className="font-bold text-blue underline" disabled={busy} onClick={download}>
+    <button className="media-button" type="button" disabled={busy} onClick={download}>
       {busy ? "Preparing ZIP…" : "Download lesson package"}
     </button>
-    {failed && <span role="alert" className="block">Couldn’t make the ZIP. Refresh to check approval or download the files separately.</span>}
+    {failed && <span role="alert" className="media-error basis-full">Couldn’t make the ZIP. Refresh to check approval or download the files separately.</span>}
   </>;
 }

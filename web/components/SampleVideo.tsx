@@ -15,7 +15,7 @@ export default function SampleVideo() {
 
   if (playing) {
     return (
-      <video controls autoPlay playsInline src={VIDEO} poster={POSTER} className="aspect-video w-full rounded-2xl border border-line bg-black">
+      <video controls autoPlay playsInline src={VIDEO} poster={POSTER} className="aspect-video w-full rounded-lg border border-line bg-black">
         Your browser can&apos;t play this video.
       </video>
     );
@@ -24,7 +24,7 @@ export default function SampleVideo() {
   return (
     <button
       type="button" onClick={() => setPlaying(true)} aria-label="Play the example video, Exporting and sharing Claude artifacts"
-      className="flex w-full items-center gap-4 rounded-2xl border border-line p-3 text-left transition hover:bg-blue-soft"
+      className="flex w-full items-center gap-4 rounded-lg border border-line p-3 text-left transition hover:bg-blue-soft"
     >
       <span className="relative w-2/5 shrink-0 overflow-hidden rounded-xl border border-line sm:w-44">
         {/* eslint-disable-next-line @next/next/no-img-element -- a small still from the sample video */}

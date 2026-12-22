@@ -36,7 +36,7 @@ export default function SlidesEditorPreview() {
   if (process.env.NODE_ENV === "production") notFound();
   return (
     <main className="relative z-10 mx-auto w-full max-w-5xl px-3 py-6 sm:px-6">
-      <div className="rounded-[28px] bg-white/95 p-4 sm:p-8">
+      <div className="rounded-xl bg-[var(--surface)] p-4 sm:p-8">
         <SlidesEditor revision={0} lessonId="00000000-0000-0000-0000-000000000000" plan={PLAN} durationSec={90} speed="normal" comments={[]} versions={[]} />
       </div>
     </main>

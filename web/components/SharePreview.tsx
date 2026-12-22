@@ -15,7 +15,7 @@ export default function SharePreview({ stream }: { stream: MediaStream }) {
   return (
     <video
       ref={video} muted playsInline autoPlay aria-label="Live preview of the tab you are sharing"
-      className="aspect-video w-56 rounded-lg border border-line bg-black object-contain"
+      className="media-screen aspect-video max-w-56"
     />
   );
 }

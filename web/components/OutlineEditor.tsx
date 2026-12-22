@@ -14,7 +14,7 @@ import { REORDER_PREFIX } from "@/lib/screens";
 import { meterState, withSection } from "@/lib/outline";
 import { fmt, MAX_SLIDES, slideTimecodes, tc, words, type SpeedId } from "@/lib/timing";
 
-const errBox = (s: FormState) => (s?.error ? <p role="alert" className="rounded-2xl bg-[#fde8e6] px-4 py-3 text-sm text-[#b0281f]">{s.error}</p> : null);
+const errBox = (s: FormState) => (s?.error ? <p role="alert" className="rounded-xl bg-[#3e252a] px-4 py-3 text-sm text-[#ffc4cd]">{s.error}</p> : null);
 
 export default function OutlineEditor({
   lessonId, revision, plan, durationSec: d0, speed: s0, ahead = false,
@@ -54,9 +54,7 @@ export default function OutlineEditor({
   return (
     <div className="grid gap-6">
       <div className="grid gap-1">
-        <p className="text-xs font-semibold uppercase tracking-wider text-muted">Step 2 · Outline &amp; script</p>
-        <h2 className="text-2xl font-extrabold">Edit the outline</h2>
-        <p className="text-muted">Each block is one slide. Change anything. Edits save as you type.</p>
+        <h2 className="text-xl font-bold">Outline and script</h2>
         <p className="text-sm text-muted">
           {fmt(d0)} · {s0} pace ·{" "}
           <SaveStatus {...save} />
@@ -67,7 +65,7 @@ export default function OutlineEditor({
         <form
           action={keepMine}
           onSubmit={(e) => { if (ahead && !window.confirm("Writing again replaces the words on your slides and any styling you added to them. Your videos are not changed. Continue?")) e.preventDefault(); }}
-          className="grid gap-2 rounded-2xl bg-blue-soft p-4 text-sm"
+          className="grid gap-2 rounded-xl bg-blue-soft p-4 text-sm"
         >
           {hidden()}
           <input type="hidden" name="keepOrder" value="1" />
@@ -85,12 +83,12 @@ export default function OutlineEditor({
         <input className={input} value={draft.title} disabled={busy} onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))} />
       </label>
 
-      <div className="grid gap-2 rounded-2xl bg-blue-soft p-4" aria-live="polite">
+      <div className="grid gap-2 rounded-xl bg-blue-soft p-4" aria-live="polite">
         <div className="flex flex-wrap justify-between gap-2 text-sm">
           <span>Video length <strong className="tabular-nums">{fmt(meter.autoSec)} of {fmt(meter.targetSec)}</strong></span>
           <span className="text-muted">{meter.hint}</span>
         </div>
-        <div className="h-1.5 overflow-hidden rounded-full bg-white/70" role="progressbar" aria-label="Script length compared with target" aria-valuenow={Math.round(meter.pct)} aria-valuemin={0} aria-valuemax={100}>
+        <div className="h-1.5 overflow-hidden rounded-full bg-[var(--surface)]" role="progressbar" aria-label="Script length compared with target" aria-valuenow={Math.round(meter.pct)} aria-valuemin={0} aria-valuemax={100}>
           <div className={`h-full rounded-full transition-[width] ${meter.verdict === "over" ? "bg-[#c98a12]" : "bg-blue"}`} style={{ width: `${meter.pct}%` }} />
         </div>
         <span className="text-xs tabular-nums text-muted">{meter.words} of about {meter.goalWords} words</span>
@@ -125,7 +123,7 @@ export default function OutlineEditor({
         </div>
       </div>
 
-      <details className="grid gap-3 rounded-2xl border border-line p-4">
+      <details className="grid gap-3 rounded-xl border border-line p-4">
         <summary className="cursor-pointer text-sm font-semibold">Change length or pace</summary>
         <form
           action={rewrite}
@@ -139,7 +137,7 @@ export default function OutlineEditor({
         </form>
       </details>
 
-      <details className="grid gap-3 rounded-2xl border border-line p-4">
+      <details className="grid gap-3 rounded-xl border border-line p-4">
         <summary className="cursor-pointer text-sm font-semibold">Ask for a rewrite</summary>
         <form
           action={ask}
@@ -175,7 +173,7 @@ function SlideBlock({
   index, section: s, timecode, canRemove, disabled, onChange, onRemove,
 }: { index: number; section: Section; timecode: string; canRemove: boolean; disabled: boolean; onChange: (p: Partial<Section>) => void; onRemove: () => void }) {
   return (
-    <section className="grid gap-3 rounded-3xl border border-line p-4 sm:p-5" aria-label={`Slide ${index + 1}`}>
+    <section className="authoring-surface grid gap-4" aria-label={`Slide ${index + 1}`}>
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-xs font-semibold uppercase tracking-wider text-muted">Slide {index + 1}</span>
         <span className="rounded-md bg-blue-soft px-2 py-0.5 text-xs tabular-nums text-muted">{timecode}</span>

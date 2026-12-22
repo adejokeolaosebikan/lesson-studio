@@ -60,7 +60,7 @@ export function useUnsavedWarning(dirty: boolean) {
 }
 
 export function SaveStatus({ dirty, error, retry }: { dirty: boolean; error: string | null; retry: () => void }) {
-  return <span role="status" className={error ? "font-semibold text-[#b0281f]" : ""}>
+  return <span role="status" className={error ? "font-semibold text-[var(--danger)]" : ""}>
     {error ? <>{error} <button type="button" className="underline" onClick={retry}>Retry save</button></>
       : dirty ? "Saving…" : "All changes saved"}
   </span>;

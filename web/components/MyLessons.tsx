@@ -1,46 +1,40 @@
 import Link from "next/link";
-import { Plus } from "lucide-react";
-import LessonSearch from "@/components/LessonSearch";
-import { InProgressCard } from "@/components/ui";
+import { ArrowRight, Plus } from "lucide-react";
+import LessonSearch from "./LessonSearch";
+import { InProgressCard } from "./ui";
 import type { Lesson } from "@/lib/data";
 import { loadLessons } from "@/lib/lessons";
 
-function Empty() {
-  return (
-    <section className="grid gap-3 rounded-3xl bg-blue-soft p-6">
-      <h2 className="text-xl font-extrabold">No lessons yet</h2>
-      <p className="text-muted">Describe a topic and we will suggest three micro-lesson ideas.</p>
-      <Link href="/new" className="inline-flex w-fit items-center gap-2 rounded-2xl bg-blue px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-deep">
-        <Plus size={18} /> Make your first lesson
-      </Link>
-    </section>
-  );
-}
-
-/** The signed-in user's lessons from the database: the "In Progress" row and the searchable list. */
-export async function HomeLessons({ lessons: given }: { lessons?: Lesson[] } = {}) {
-  const lessons = given ?? (await loadLessons());
-  if (!lessons.length) return <Empty />;
-  const inProgress = lessons.filter((l) => l.stage !== "published");
+export function HomeLessons({ lessons }: { lessons: Lesson[] }) {
+  const active = lessons.filter(lesson => lesson.stage !== "published" || lesson.approved === false).slice(0, 3);
   return (
     <>
-      {inProgress.length > 0 && (
-        <section>
-          <h2 className="mb-4 text-2xl font-extrabold">In Progress</h2>
-          <div className="hide-scrollbar -mx-5 flex snap-x scroll-pl-5 gap-4 overflow-x-auto px-5 pb-2 sm:-mx-10 sm:scroll-pl-10 sm:px-10">
-            {inProgress.map((l, i) => (
-              <InProgressCard key={l.id} lesson={l} first={i === 0} />
-            ))}
+      {active.length > 0 && (
+        <section className="library-section" aria-label="Continue editing">
+          <div className="library-heading">
+            <h2>Continue editing</h2>
+            <Link href="/lessons">All lessons <ArrowRight size={15} aria-hidden /></Link>
+          </div>
+          <div className="resume-grid">
+            {active.map(lesson => <InProgressCard key={lesson.id} lesson={lesson} />)}
           </div>
         </section>
       )}
-      <LessonSearch lessons={lessons} heading="Recent lessons" />
+      {lessons.length > active.length && (
+        <LessonSearch lessons={lessons} heading={active.length ? "Other lessons" : "Recent lessons"} resumeIds={active.map(l => l.id)} />
+      )}
     </>
   );
 }
 
 export async function AllLessons() {
   const lessons = await loadLessons();
-  if (!lessons.length) return <Empty />;
+  if (!lessons.length) return (
+    <section className="library-empty">
+      <h2>No lessons yet</h2>
+      <p>Start with a topic and choose from three lesson ideas.</p>
+      <Link href="/new" className="studio-action"><Plus size={17} /> Make your first lesson</Link>
+    </section>
+  );
   return <LessonSearch lessons={lessons} heading={`${lessons.length} lesson${lessons.length === 1 ? "" : "s"}`} />;
 }

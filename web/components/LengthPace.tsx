@@ -3,7 +3,7 @@
 import { DURATIONS, MAX_SECONDS, MIN_SECONDS, SPEEDS, fmt, type SpeedId } from "@/lib/timing";
 
 const seg = (on: boolean) =>
-  `rounded-xl border px-4 py-2 text-sm font-semibold transition ${on ? "border-blue bg-blue text-white" : "border-line bg-white hover:bg-blue-soft"}`;
+  `min-h-11 rounded-lg border px-3 py-2 text-sm font-semibold transition ${on ? "border-blue bg-blue text-[var(--on-blue)]" : "border-line bg-[var(--surface)] hover:bg-blue-soft"}`;
 
 /** Length and speaking pace pickers, shared by the setup screen and the editor's "change length" section. */
 export default function LengthPace({

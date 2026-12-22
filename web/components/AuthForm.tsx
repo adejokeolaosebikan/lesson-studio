@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useId, useState } from "react";
 import { login, signInWithGoogle, signup, type AuthState } from "@/app/(auth)/actions";
 import { MAX_NAME } from "@/lib/profile-name";
 
-const field = "w-full rounded-2xl border border-line bg-white px-4 py-3 outline-none focus:border-blue";
+const field = "account-field";
 
 function GoogleMark() {
   return (
@@ -26,86 +26,75 @@ export default function AuthForm({ mode, inviteOnly = false, notice = null }: { 
   const [state, action, pending] = useActionState<AuthState, FormData>(mode === "login" ? login : signup, null);
   const [googleState, googleAction, googlePending] = useActionState<AuthState, FormData>(signInWithGoogle, null);
   const [show, setShow] = useState(false);
+  const passwordId = useId();
   const isLogin = mode === "login";
   const busy = pending || googlePending;
 
-  const tab = (href: string, label: string, on: boolean) => (
-    <Link
-      href={href} aria-current={on ? "page" : undefined}
-      className={`flex-1 rounded-xl px-4 py-2 text-center text-sm font-bold transition ${on ? "bg-white shadow-sm" : "text-muted hover:text-ink"}`}
-    >
-      {label}
-    </Link>
-  );
-
   return (
     <div className="grid gap-5">
-      <nav aria-label="Log in or sign up" className="flex gap-1 rounded-2xl bg-[#f1f3f7] p-1">
-        {tab("/login", "Log in", isLogin)}
-        {tab("/signup", "Sign up", !isLogin)}
+      <nav aria-label="Log in or sign up" className="account-tabs">
+        <Link href="/login" aria-current={isLogin ? "page" : undefined}>Log in</Link>
+        <Link href="/signup" aria-current={isLogin ? undefined : "page"}>Sign up</Link>
       </nav>
 
-      <div>
-        <h1 className="text-2xl font-extrabold">{isLogin ? "Welcome back" : "Create your account"}</h1>
-        <p className="mt-1 text-sm text-muted">
-          {isLogin
-            ? "Log in to keep making lessons."
-            : inviteOnly
-              ? "Access is by invitation. You can sign up now and the owner will approve you."
-              : "Make narrated micro-lesson videos from an idea."}
-        </p>
+      <div className="account-heading">
+        <h1>{isLogin ? "Log in" : "Create an account"}</h1>
+        {!isLogin && inviteOnly && (
+          <p className="text-sm text-muted">The workspace owner approves new accounts.</p>
+        )}
       </div>
 
-      {notice && <p role="alert" className="rounded-2xl bg-[#fff2d6] px-4 py-3 text-sm text-[#8e5b00]">{notice}</p>}
+      {notice && <p role="alert" className="account-status" data-tone="notice">{notice}</p>}
 
       <form action={googleAction} className="grid gap-2">
         <button
           type="submit" disabled={busy}
-          className="inline-flex items-center justify-center gap-3 rounded-2xl border border-line bg-white px-5 py-3 text-sm font-bold transition hover:bg-blue-soft disabled:opacity-60"
+          className="account-button"
         >
           <GoogleMark /> {googlePending ? "Opening Google…" : "Continue with Google"}
         </button>
-        {googleState?.error && <p role="alert" className="rounded-2xl bg-[#fde8e6] px-4 py-3 text-sm text-[#b0281f]">{googleState.error}</p>}
+        {googleState?.error && <p role="alert" className="account-status" data-tone="error">{googleState.error}</p>}
       </form>
 
-      <div className="flex items-center gap-3 text-xs font-semibold uppercase tracking-wider text-muted" aria-hidden>
+      <div className="flex items-center gap-3 text-xs text-muted" aria-hidden>
         <span className="h-px flex-1 bg-line" /> or use your email <span className="h-px flex-1 bg-line" />
       </div>
 
       <form action={action} className="grid gap-4">
         {!isLogin && (
-          <label className="grid gap-1.5 text-sm font-semibold">
+          <label className="account-label">
             Your name
-            <input name="name" type="text" autoComplete="name" required maxLength={MAX_NAME} placeholder="What should we call you?" className={field} />
+            <input name="name" type="text" autoComplete="name" required maxLength={MAX_NAME} className={field} />
           </label>
         )}
-        <label className="grid gap-1.5 text-sm font-semibold">
+        <label className="account-label">
           Email
           <input name="email" type="email" autoComplete="email" required className={field} />
         </label>
-        <label className="grid gap-1.5 text-sm font-semibold">
-          Password
+        <div className="account-label">
+          <label htmlFor={passwordId}>Password</label>
           <span className="relative block">
             <input
-              name="password" type={show ? "text" : "password"} required minLength={isLogin ? undefined : 8}
-              autoComplete={isLogin ? "current-password" : "new-password"} className={field + " pr-20"}
+              id={passwordId} name="password" type={show ? "text" : "password"} required
+              minLength={isLogin ? undefined : 8} aria-describedby={isLogin ? undefined : passwordId + "-hint"}
+              autoComplete={isLogin ? "current-password" : "new-password"} className={field + " !pr-20 !min-h-12"}
             />
             <button
-              type="button" onClick={() => setShow((v) => !v)} aria-pressed={show}
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg px-3 py-1.5 text-xs font-semibold text-muted transition hover:bg-blue-soft hover:text-ink"
+              type="button" onClick={() => setShow((v) => !v)} aria-label={show ? "Hide password" : "Show password"}
+              className="absolute right-1 top-1/2 flex min-h-11 -translate-y-1/2 items-center rounded-md px-3 text-xs font-semibold text-muted hover:bg-blue-soft hover:text-ink"
             >
               {show ? "Hide" : "Show"}
             </button>
           </span>
-          {!isLogin && <span className="text-xs font-normal text-muted">At least 8 characters.</span>}
-        </label>
+          {!isLogin && <span id={passwordId + "-hint"} className="text-xs font-normal text-muted">At least 8 characters.</span>}
+        </div>
 
-        {state?.error && <p role="alert" className="rounded-2xl bg-[#fde8e6] px-4 py-3 text-sm text-[#b0281f]">{state.error}</p>}
-        {state?.message && <p role="status" className="rounded-2xl bg-blue-soft px-4 py-3 text-sm">{state.message}</p>}
+        {state?.error && <p role="alert" className="account-status" data-tone="error">{state.error}</p>}
+        {state?.message && <p role="status" className="account-status" data-tone="success">{state.message}</p>}
 
         <button
           type="submit" disabled={busy}
-          className="rounded-2xl bg-blue px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-deep disabled:opacity-60"
+          className="account-button" data-variant="primary"
         >
           {pending ? "One moment…" : isLogin ? "Log in" : "Sign up"}
         </button>

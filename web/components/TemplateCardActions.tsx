@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { copyTemplate, setDefaultTemplate, type TemplateState } from "@/app/(app)/templates/actions";
 
-const btn = "rounded-xl border border-line px-3 py-1.5 text-xs font-semibold transition hover:bg-blue-soft disabled:cursor-not-allowed disabled:opacity-60";
+const btn = "account-button";
 
 /** "Make a copy" and "Use for new lessons" for one template card (or the built-in look, with `id` = "builtin"). */
 export default function TemplateCardActions({ id, isDefault, canDefault }: { id: string; isDefault: boolean; canDefault: boolean }) {
@@ -25,7 +25,7 @@ export default function TemplateCardActions({ id, isDefault, canDefault }: { id:
           </form>
         )}
       </div>
-      {error && <p role="alert" className="text-xs text-[#b0281f]">{error}</p>}
+      {error && <p role="alert" className="text-xs text-[#ffb7af]">{error}</p>}
     </div>
   );
 }
