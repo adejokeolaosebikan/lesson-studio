@@ -1,6 +1,6 @@
 # Lesson Studio video worker
 
-Turns an approved lesson into a narrated 1080p video: slide pictures + a voice + captions + generated background music.
+Turns an approved lesson into a narrated 1080p video: slide pictures + a voice + captions. Background music is built in but switched off (see below).
 
 ## How it works, in order
 
@@ -13,6 +13,8 @@ Turns an approved lesson into a narrated 1080p video: slide pictures + a voice +
    It has no I/O, so it is easy to test.
 4. **Frames.** `render/video.py` draws 30 frames a second (slow camera push, crossfades, captions) and streams them to ffmpeg.
 5. **Sound.** The voice and a generated music track (`render/music.py`, no licence needed) are mixed; the music dips while someone speaks.
+   **Music is off for now.** To bring it back, set `BACKGROUND_MUSIC=1` on the video maker and `NEXT_PUBLIC_BACKGROUND_MUSIC=1`
+   on the website (in `web/apphosting.yaml`, then redeploy). Both are needed.
 
 ## Set up (once)
 

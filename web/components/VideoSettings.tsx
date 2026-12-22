@@ -7,6 +7,7 @@ import NarrationEditor, { type EditProps } from "./NarrationEditor";
 import { SPEEDS, type SpeedId } from "@/lib/timing";
 import Link from "next/link";
 import { narratorSummary } from "@/lib/slide-voice";
+import { musicEnabled } from "@/lib/music";
 import { pickerVoices, voiceName } from "@/lib/voices";
 
 /** Voice and captions for the video. Saved as soon as they change. */
@@ -105,8 +106,8 @@ export default function VideoSettings({ slidesHref, lessonId, voice: v0, caption
             onChange={e => save(voice, captions, music, e.target.value as SpeedId)}>
             {SPEEDS.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select></label>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={music}
-            onChange={e => save(voice, captions, e.target.checked)} /> Background music</label>
+          {musicEnabled() && <label className="flex items-center gap-2"><input type="checkbox" checked={music}
+            onChange={e => save(voice, captions, e.target.checked)} /> Background music</label>}
         </div>
       </fieldset>
       <fieldset disabled={busy || saving} className="grid gap-2">

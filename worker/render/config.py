@@ -44,6 +44,12 @@ def voice_chain(voice: str) -> list[str]:
 
 
 MUSIC_VOLUME = 0.02
+
+
+def music_enabled() -> bool:
+    """Background music is switched off for now but kept in the code. BACKGROUND_MUSIC=1 brings it back (the website needs
+    NEXT_PUBLIC_BACKGROUND_MUSIC=1 too, so that people can turn it off per lesson)."""
+    return os.getenv("BACKGROUND_MUSIC") == "1"
 CRF = 21  # video quality: lower is sharper and bigger. 21 keeps small text crisp at a modest file size.
 
 # Slides are photographed at twice the video size, then cropped and scaled down, so the slow camera push stays sharp.
