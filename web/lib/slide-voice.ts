@@ -7,20 +7,20 @@ export const VOICE_BUCKET = "slide-voice";
 /** A slide's voiceover is about a minute of speech. This is the safety limit, not the normal size. */
 export const MAX_VOICE_BYTES = 8 * 1024 * 1024;
 export const MAX_VOICE_SECONDS = 180;
-export const VOICE_TYPES = { webm: "audio/webm", ogg: "audio/ogg", mp3: "audio/mpeg", m4a: "audio/mp4", wav: "audio/wav" } as const;
+export const VOICE_TYPES = { webm: "audio/webm", ogg: "audio/ogg", mp3: "audio/mpeg", m4a: "audio/mp4", wav: "audio/wav", "camera.webm": "video/webm", "camera.mp4": "video/mp4" } as const;
 export type VoiceExt = keyof typeof VOICE_TYPES;
 
 const UUID = /^[0-9a-f-]{36}$/;
-const NAME = /^([A-Za-z0-9_-]{4,40})\.(webm|ogg|mp3|m4a|wav)$/;
-export const VOICE_PATH = /^\/api\/slide-voice\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{4,40}\.(?:webm|ogg|mp3|m4a|wav)$/;
+const NAME = /^([A-Za-z0-9_-]{4,40})\.(webm|ogg|mp3|m4a|wav|camera\.(?:webm|mp4))$/;
+export const VOICE_PATH = /^\/api\/slide-voice\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[A-Za-z0-9_-]{4,40}\.(?:webm|ogg|mp3|m4a|wav|camera\.(?:webm|mp4))$/;
 
-/** What kind of audio these bytes really are, judged by how the file starts (not by its name). Null if it is not audio we accept. */
-export function sniffVoice(b: Uint8Array): VoiceExt | null {
+/** Check the container signature. WebM and MP4 can contain audio alone or a webcam take. */
+export function sniffVoice(b: Uint8Array, camera = false): VoiceExt | null {
   const text = (from: number, to: number) => String.fromCharCode(...b.slice(from, to));
-  if (b.length >= 4 && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return "webm"; // what Chrome and Firefox record
+  if (b.length >= 4 && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return camera ? "camera.webm" : "webm"; // what Chrome and Firefox record
   if (b.length >= 4 && text(0, 4) === "OggS") return "ogg";
   if (b.length >= 12 && text(0, 4) === "RIFF" && text(8, 12) === "WAVE") return "wav";
-  if (b.length >= 12 && text(4, 8) === "ftyp") return "m4a"; // what Safari records
+  if (b.length >= 12 && text(4, 8) === "ftyp") return camera ? "camera.mp4" : "m4a"; // what Safari records
   if (b.length >= 3 && text(0, 3) === "ID3") return "mp3";
   if (b.length >= 2 && b[0] === 0xff && (b[1] & 0xe0) === 0xe0) return "mp3";
   return null;
@@ -41,7 +41,8 @@ export function parseVoiceParts(user: string, lesson: string, file: string): { p
 }
 
 /** What a slide keeps about its recording: where it is, and how long (for showing it; the video maker measures it again). */
-export type Recording = { src: string; seconds: number };
+export type Recording = { src: string; seconds: number; denoise?: boolean };
+export const isCameraTake = (src: string) => /\.camera\.(webm|mp4)$/.test(src);
 
 /** A recording read back from saved data, or undefined if it is missing or not valid. Anything else is dropped, so a slide can only ever point at our own storage. */
 export function normalizeRecording(raw: unknown): Recording | undefined {
@@ -49,11 +50,12 @@ export function normalizeRecording(raw: unknown): Recording | undefined {
   const o = raw as Record<string, unknown>;
   if (typeof o.src !== "string" || !VOICE_PATH.test(o.src)) return undefined;
   const seconds = typeof o.seconds === "number" && Number.isFinite(o.seconds) ? Math.max(0, Math.min(MAX_VOICE_SECONDS, Math.round(o.seconds * 10) / 10)) : 0;
-  return { src: o.src, seconds };
+  return { src: o.src, seconds, ...(typeof o.denoise === "boolean" ? { denoise: o.denoise } : {}) };
 }
 
 /** Which audio format this browser can record, best first; null when it can't record at all. */
-export function pickRecordingType(supports: (type: string) => boolean): string | null {
+export function pickRecordingType(supports: (type: string) => boolean, camera = false): string | null {
+  if (camera) return ["video/webm;codecs=vp8,opus", "video/webm", "video/mp4"].find(supports) ?? null;
   return ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"].find(supports) ?? null;
 }
 
