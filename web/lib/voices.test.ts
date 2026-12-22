@@ -14,6 +14,13 @@ describe("the voice list", () => {
     expect(VOICES[0].id).toBe(HEART);
   });
 
+  it("offers Fola, the Google premium voice, second, and Heart stays the default", () => {
+    expect(VOICES[1]).toMatchObject({ id: "gemini:Fola", name: "Fola" });
+    expect(voiceName("gemini:Fola")).toBe("Fola");
+    expect(isKnownVoice("gemini:Fola")).toBe(true);
+    expect(DEFAULTS.voice).toBe(HEART);
+  });
+
   it("only offers the default voice once, with a unique id for every voice", () => {
     const ids = VOICES.map((v) => v.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -25,7 +32,7 @@ describe("the voice list", () => {
 
   it("offers only the voices the team approved by ear", () => {
     expect(VOICES.map((v) => v.id)).toEqual([
-      HEART, STEADY, "en-US-AndrewNeural", "en-US-EricNeural", "en-US-RogerNeural",
+      HEART, "gemini:Fola", STEADY, "en-US-AndrewNeural", "en-US-EricNeural", "en-US-RogerNeural",
     ]);
   });
 
