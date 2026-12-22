@@ -1,6 +1,6 @@
 // Writing prompts, ported from Lesson Studio 2.html (proposeIdeas, writePlan, fitScript, normalizeSection).
 // The slide-design rules come from the static table in lib/designs.ts.
-import { VOICES } from "@/lib/voices";
+import { isKnownVoice } from "@/lib/voices";
 import { DESIGN_IDS, DESIGNS, type Card, type SlideContent } from "@/lib/designs";
 import { normalizeOverrides } from "@/lib/element-style";
 import { normalizeExtras } from "@/lib/extras";
@@ -152,7 +152,7 @@ export function normalizeSection(s: Record<string, unknown>): Section {
   const design = String(s.design ?? "");
   const known = design === "cover" || (DESIGN_IDS as string[]).includes(design);
   const base = {
-    ...(typeof s.speaker === "string" && VOICES.some(v => v.id === s.speaker) ? { speaker: s.speaker } : {}),
+    ...(typeof s.speaker === "string" && isKnownVoice(s.speaker) ? { speaker: s.speaker } : {}),
     heading: String(s.heading ?? ""),
     points: (Array.isArray(s.points) ? (s.points as unknown[]) : []).map(String).slice(0, 5),
     narration: String(s.narration ?? ""),

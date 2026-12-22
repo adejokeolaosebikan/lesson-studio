@@ -3,17 +3,17 @@
 // need a Google key on the video maker); the others are Microsoft's free neural voices (Azure Speech serves the same ids).
 // If a voice can't run, the video maker makes the video with a voice of the same gender instead (Fola falls back to Heart).
 export const VOICES = [
-  { id: "kokoro:af_heart", name: "Heart", note: "Natural · female · recommended" },
-  { id: "gemini:Fola", name: "Fola", note: "Premium · most natural · female" },
+  { id: "gemini:Fola", name: "Fola", note: "Premium · most natural · female · recommended" },
+  { id: "kokoro:af_heart", name: "Heart", note: "Natural · female · free" },
   { id: "en-US-EmmaMultilingualNeural", name: "Emma", note: "Clear · female" },
   { id: "en-US-AndrewNeural", name: "Andrew", note: "Warm and confident · male" },
-  { id: "en-US-EricNeural", name: "Eric", note: "Clear and even · male" },
-  { id: "en-US-RogerNeural", name: "Roger", note: "Calm and measured · male" },
 ] as const;
 
 // Voices lessons may already be using. They stay valid (so such a lesson still saves and shows a proper name) but are no
-// longer offered as a new choice, because the team found them shaky.
+// longer offered as a new choice: the team found them shaky, or the owner chose to keep the list short.
 export const LEGACY_VOICES = [
+  { id: "en-US-EricNeural", name: "Eric", note: "Older voice · male" },
+  { id: "en-US-RogerNeural", name: "Roger", note: "Older voice · male" },
   { id: "en-US-JennyNeural", name: "Jenny", note: "Older voice · female" },
   { id: "en-US-AvaNeural", name: "Ava", note: "Older voice · female" },
   { id: "en-US-EmmaNeural", name: "Emma (older)", note: "Older voice · female" },
@@ -38,3 +38,6 @@ export function pickerVoices(current: string): readonly VoiceChoice[] {
   const legacy = LEGACY_VOICES.find((v) => v.id === current);
   return [...VOICES, legacy ?? { id: current, name: current, note: "Older voice" }];
 }
+
+/** Where a voice's short listening sample lives (public/voices). Made with the same engine the videos use, so what you hear is what you get. */
+export const voiceSampleUrl = (id: string) => `/voices/${id.replace(/[^A-Za-z0-9_-]/g, "_")}.mp3`;

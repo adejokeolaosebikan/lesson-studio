@@ -18,8 +18,8 @@ export const PAUSE = 0.4; // pause after each slide's voice
 export const OUTRO = 3.2; // closing card
 
 export type LessonSettings = { durationSec: number; voice: string; speed: SpeedId; captions: boolean; music?: boolean; /** The slide template this lesson uses (a templates row), or none for the built-in look. */ templateId?: string };
-/** Heart (Kokoro): the voice that won the team's blind listening test, and free. Keep in step with DEFAULT_VOICE in worker/render/config.py. */
-export const DEFAULTS: LessonSettings = { durationSec: 180, voice: "kokoro:af_heart", speed: "normal", captions: true };
+/** Fola (Google): the premium voice the owner chose as the default. It costs a little per video and falls back to Heart. Keep in step with DEFAULT_VOICE in worker/render/config.py. */
+export const DEFAULTS: LessonSettings = { durationSec: 180, voice: "gemini:Fola", speed: "normal", captions: true };
 
 /**
  * New lessons are created with the database's own default settings, which still name the old voice (Jenny), and changing a

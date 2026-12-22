@@ -21,8 +21,8 @@ CAPTION_HILITE = (255, 96, 96)
 
 # Speaking pace -> how edge-tts is asked to speak. Matches SPEEDS in web/lib/timing.ts.
 SPEED_RATES = {"slower": "-10%", "normal": "+0%", "faster": "+10%"}
-# Heart (Kokoro): free, runs inside the video maker, and won the team's blind listening test. Matches DEFAULTS in web/lib/timing.ts.
-DEFAULT_VOICE = "kokoro:af_heart"
+# Fola (Google): the premium voice, chosen as the default. It needs a Google key and falls back to Heart. Matches DEFAULTS in web/lib/timing.ts.
+DEFAULT_VOICE = "gemini:Fola"
 # If a voice fails anywhere in the video, the whole video is redone with the next one (a video never mixes voices).
 VOICE_FALLBACKS = ["en-US-EmmaMultilingualNeural", "en-US-JennyNeural", "en-US-GuyNeural"]
 
