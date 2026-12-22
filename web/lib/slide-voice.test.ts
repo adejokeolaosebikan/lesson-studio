@@ -77,3 +77,18 @@ describe("narratorSummary", () => {
     expect(narratorSummary([{ recording: { src: "https://evil.example/x.webm" } }, {}], "Emma")).toBeNull();
   });
 });
+
+it("keeps webcam containers distinct from audio and persists the noise choice", () => {
+  expect(pickRecordingType(() => true, true)).toBe("video/webm;codecs=vp8,opus");
+  expect(pickRecordingType(t => t === "video/mp4", true)).toBe("video/mp4");
+  expect(pickRecordingType(t => t.startsWith("audio/"), true)).toBeNull();
+  expect(sniffVoice(bytes(0x1a, 0x45, 0xdf, 0xa3), true)).toBe("camera.webm");
+  expect(sniffVoice(ascii("ftypisom", 4), true)).toBe("camera.mp4");
+  for (const ext of ["camera.webm", "camera.mp4"] as const) {
+    const src = voiceAddress(USER, LESSON, "testTake", ext);
+    const take = { src, seconds: 8, denoise: false };
+    expect(normalizeRecording(take)).toEqual(take);
+    expect(parseVoiceParts(USER, LESSON, "testTake." + ext)?.type).toBe(ext.replace("camera.", "video/"));
+    expect(normalizeRecording({ ...take, src: src.replace("testTake", "../testTake") })).toBeUndefined();
+  }
+});
