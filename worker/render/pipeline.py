@@ -13,7 +13,7 @@ from .layers import Layer
 from .states import build_states
 from .timeline import build_timeline, srt
 from .video import draw_video, mix_audio
-from . import beats as beat_voice, own_voice
+from . import beats as beat_voice, gemini_voice, own_voice
 from .voice import duration, speak_all
 
 Progress = Callable[[str, float, str], None]
@@ -86,9 +86,13 @@ def narrate(sections, voice, rate, paths, own, on_slide, beat_out=None):
         # "never mix voices" fallback still covers the beat clips.
         pieces: list[tuple[int, str, str]] = []  # (slide, text, path)
         split: dict[int, list[dict]] = {}
+        one_take: dict[int, list[dict]] = {}
         for i in indices:
             b = beat_voice.usable(sections[i], i) if beat_out is not None else None
-            if b:
+            if b and gemini_voice.is_gemini(speaker):  # one take keeps the tone; card times come from the words afterwards
+                one_take[i] = b
+                pieces.append((i, sections[i]["narration"], paths[i]))
+            elif b:
                 split[i] = b
                 base = paths[i][:-4] if paths[i].endswith(".mp3") else paths[i]
                 pieces += [(i, x["say"], f"{base}_b{k + 1}.mp3") for k, x in enumerate(b)]
@@ -107,6 +111,9 @@ def narrate(sections, voice, rate, paths, own, on_slide, beat_out=None):
             if i not in split:
                 speakers[i], timings[i] = used, words[at]
                 at += 1
+                cards = beat_voice.card_times_from_words(one_take[i], timings[i]) if i in one_take else None
+                if cards:
+                    beat_out[i] = cards
                 continue
             n = len(split[i])
             clips = [p[2] for p in pieces[at:at + n]]

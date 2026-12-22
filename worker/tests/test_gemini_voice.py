@@ -50,12 +50,12 @@ def _fake_pcm(seconds: float) -> bytes:
     return b"\x00\x01" * int(24000 * seconds)
 
 
-def test_speak_records_each_sentence_and_returns_timings(monkeypatch, tmp_path):
+def test_speak_without_clear_pauses_records_each_sentence_and_returns_timings(monkeypatch, tmp_path):
     calls = []
     monkeypatch.setattr(g, "_request", lambda text, name, key: calls.append((text, name, key)) or _fake_pcm(1.0 if text.startswith("One") else 0.5))
     path = str(tmp_path / "a.mp3")
     words = g.speak("One here. Two there.", "gemini:Fola", "+0%", path, KEY)
-    assert calls == [("One here.", "Fola", KEY), ("Two there.", "Fola", KEY)]
+    assert calls == [("One here. Two there.", "Fola", KEY), ("One here.", "Fola", KEY), ("Two there.", "Fola", KEY)]
     assert abs(duration(path) - (1.0 + g.SENTENCE_GAP + 0.5)) < 0.2
     assert [w["w"] for w in words] == ["One", "here", "Two", "there"]
     assert abs(words[2]["t"] - (1.0 + g.SENTENCE_GAP)) < 0.01
